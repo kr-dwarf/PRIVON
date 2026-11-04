@@ -215,7 +215,7 @@ public sealed class JpDetectorTests
     [InlineData("0800-123-4567")]
     [InlineData("000-1234-5678")]
     [InlineData("2024-01-15")]            // a date
-    [InlineData("02-1234-5678")]          // not an assigned Japanese area shape (0A is only 03 / 06)
+    [InlineData("02-1234-5678")]          // not an assigned Japanese area shape (the two-digit area codes are 03, 04 and 06)
     [InlineData("0312345678")]            // a bare 10-digit run: not enough on its own
     [InlineData("100-0001")]              // a postal code
     [InlineData("090-123-4567")]          // a mobile prefix in a landline grouping
@@ -260,8 +260,8 @@ public sealed class JpDetectorTests
     [Theory]
     [InlineData("氏名：山田 太郎", "山田 太郎", RiskLevel.Level2, DetectionConfidence.High)]
     [InlineData("氏名: 山田太郎", "山田太郎", RiskLevel.Level2, DetectionConfidence.High)]
-    [InlineData("お名前　佐藤　花子", "佐藤　花子", RiskLevel.Level2, DetectionConfidence.High)]
-    [InlineData("氏名は田中一郎です", "田中一郎", RiskLevel.Level2, DetectionConfidence.High)]
+    [InlineData("お名前　佐藤　花子", "佐藤　花子", RiskLevel.Level1, DetectionConfidence.Medium)]   // a bare blank is no explicit boundary: asks, never rewrites silently
+    [InlineData("氏名は田中一郎です", "田中一郎", RiskLevel.Level1, DetectionConfidence.Medium)]   // the subject-particle form only ever asks
     [InlineData("フリガナ：ヤマダ タロウ", "ヤマダ タロウ", RiskLevel.Level2, DetectionConfidence.High)]
     [InlineData("氏名：Taro Yamada", "Taro Yamada", RiskLevel.Level2, DetectionConfidence.High)]
     [InlineData("名前: 佐藤花子", "佐藤花子", RiskLevel.Level1, DetectionConfidence.Medium)]

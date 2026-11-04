@@ -81,6 +81,10 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly TextBlock _unitedStatesNote;
 
     // PRIVON 0.4.1 -- the Japan ON/OFF control: same rules as the United States one above, independent of it.
+    // Said in every state in which the Japan control is shown: turning detection on does not re-check anything copied earlier (no automatic re-evaluation of an
+    // earlier clipboard generation exists); it applies to text copied afterward.
+    internal const string JapanNotRetroactiveNote = "Text copied before Japan detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+
     private readonly System.Windows.Controls.CheckBox _japanToggle;
     private readonly TextBlock _japanNote;
 
@@ -414,8 +418,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
                 "A Japan setting saved by a newer version exists and cannot be changed. The default (on) applies.",
             _ => null,
         };
-        _japanNote.Text = note ?? string.Empty;
-        _japanNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        _japanNote.Text = note is null ? JapanNotRetroactiveNote : note + " " + JapanNotRetroactiveNote;
+        _japanNote.Visibility = Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics
