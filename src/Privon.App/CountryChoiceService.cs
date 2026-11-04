@@ -1,3 +1,4 @@
+using Privon.JpProductIntegration;
 using Privon.Storage;
 using Privon.UsProductIntegration;
 
@@ -51,10 +52,12 @@ internal sealed class PrivonLocalCountryActivationStore(PrivonLocalStore store) 
 internal sealed class CountryChoiceService
 {
     public const string UnitedStatesId = "UnitedStates";
+    public const string JapanId = "Japan";
 
     private readonly ICountryChoiceStore _store;
     private readonly ICountryActivationStore? _activation;
     private readonly Func<bool>? _authorityUsable;
+    private readonly bool _offerJapan;
 
     public CountryChoiceService(PrivonLocalStore store)
         : this(new PrivonLocalCountryChoiceStore(store ?? throw new ArgumentNullException(nameof(store))))
@@ -68,20 +71,21 @@ internal sealed class CountryChoiceService
     }
 
     // The shipped opt-in (P1): the service also owns the activation record, and the control shows the effective state under the gate.
-    internal CountryChoiceService(ICountryChoiceStore store, ICountryActivationStore activation, Func<bool> authorityUsable)
+    internal CountryChoiceService(ICountryChoiceStore store, ICountryActivationStore activation, Func<bool> authorityUsable, bool offerJapan = false)
         : this(store)
     {
         ArgumentNullException.ThrowIfNull(activation);
         ArgumentNullException.ThrowIfNull(authorityUsable);
         _activation = activation;
         _authorityUsable = authorityUsable;
+        _offerJapan = offerJapan;
     }
 
     /// <summary>The shipped configuration: the real store for both records, and the owner's statement of whether the production authority is usable.</summary>
-    internal static CountryChoiceService ForShippedOptIn(PrivonLocalStore store, Func<bool> authorityUsable)
+    internal static CountryChoiceService ForShippedOptIn(PrivonLocalStore store, Func<bool> authorityUsable, bool offerJapan = false)
     {
         ArgumentNullException.ThrowIfNull(store);
-        return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable);
+        return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable, offerJapan);
     }
 
     /// <summary>The stored United States choice as the store can verify it right now.</summary>
@@ -93,14 +97,14 @@ internal sealed class CountryChoiceService
     /// </summary>
     public CountryChoiceRead SetUnitedStates(bool enabled)
     {
-        if (_activation is null) return SetChoice(enabled);
+        if (_activation is null) return SetChoice(UnitedStatesId, enabled);
 
         if (!_authorityUsable!())
         {
             throw new InvalidOperationException("United States detection is not available: the production authority is not fully usable.");
         }
 
-        var read = SetChoice(enabled);
+        var read = SetChoice(UnitedStatesId, enabled);
         if (enabled && _activation.Load(UnitedStatesId).State != CountryChoiceState.On)
         {
             _activation.Save(UnitedStatesId, CountryChoiceOrigin.SettingsUserAction);
@@ -113,16 +117,16 @@ internal sealed class CountryChoiceService
         return read;
     }
 
-    private CountryChoiceRead SetChoice(bool enabled)
+    private CountryChoiceRead SetChoice(string country, bool enabled)
     {
         var wanted = enabled ? CountryChoiceState.On : CountryChoiceState.Off;
 
-        var current = _store.Load(UnitedStatesId);
+        var current = _store.Load(country);
         if (current.State == wanted) return current;                    // a repeated request: nothing to write
 
-        _store.Save(UnitedStatesId, enabled, CountryChoiceOrigin.SettingsUserAction);
+        _store.Save(country, enabled, CountryChoiceOrigin.SettingsUserAction);
 
-        var after = _store.Load(UnitedStatesId);
+        var after = _store.Load(country);
         if (after.State != wanted)
         {
             throw new InvalidOperationException("The country choice was not read back as the requested choice.");
@@ -152,6 +156,52 @@ internal sealed class CountryChoiceService
             UsOptInGate.Unavailable => new UnitedStatesChoiceView(false, read.State, false, gate),
             UsOptInGate.Unverifiable => new UnitedStatesChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
             _ => new UnitedStatesChoiceView(false, read.State, choiceEditable, gate),
+        };
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ Japan (0.4.1)
+    // The Japan control follows EXACTLY the shipped U.S. opt-in rules, with its own country id: turning it ON records the country choice On and then the
+    // activation (each read back); turning it OFF records only the choice Off. The two packs share the store and nothing else -- a Japan request never
+    // reads or writes the United States records.
+
+    /// <summary>True when the composition serves a Japan pack, so the Settings control is offered.</summary>
+    public bool JapanOffered => _offerJapan && _activation is not null;
+
+    /// <summary>Stores the user's Japan choice and activation and returns the verified read-back. Throws, leaving the previous records as they were, when it cannot.</summary>
+    public CountryChoiceRead SetJapan(bool enabled)
+    {
+        if (!JapanOffered)
+        {
+            throw new InvalidOperationException("Japan detection is not offered by this composition.");
+        }
+
+        var read = SetChoice(JapanId, enabled);
+        if (enabled && _activation!.Load(JapanId).State != CountryChoiceState.On)
+        {
+            _activation.Save(JapanId, CountryChoiceOrigin.SettingsUserAction);
+            if (_activation.Load(JapanId).State != CountryChoiceState.On)
+            {
+                throw new InvalidOperationException("The Japan activation was not read back as the user's activation.");
+            }
+        }
+
+        return read;
+    }
+
+    /// <summary>What the Japan control shows: the EFFECTIVE state under the gate (nothing is ON before an intact activation), why, and whether it can be changed. Null when not offered.</summary>
+    public JapanChoiceView? ViewJapan(bool masterKeyUnavailable)
+    {
+        if (!JapanOffered) return null;
+
+        var read = _store.Load(JapanId);
+        bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
+        var activation = _activation!.Load(JapanId);
+        var gate = JpOptInGateRules.Resolve(activation.State);
+        return gate switch
+        {
+            JpOptInGate.OptedIn => new JapanChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
+            JpOptInGate.Unverifiable => new JapanChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
+            _ => new JapanChoiceView(false, read.State, choiceEditable, gate),
         };
     }
 }

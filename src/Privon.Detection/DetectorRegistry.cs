@@ -55,6 +55,15 @@ public sealed class DetectorRegistry
         ["kr.name"]            = 340,
         ["us.name"]            = 350,
         ["kr.company"]         = 360,
+        // ---- PRIVON 0.4.1 Japan pack (append-only; none of the 26 entries above is changed) ----
+        ["jp.my_number"]       =  35,
+        ["jp.passport"]        = 160,
+        ["jp.driver_license"]  =  36,
+        ["jp.residence_card"]  = 180,
+        ["jp.bank_account"]    = 190,
+        ["jp.phone"]           = 315,
+        ["jp.address"]         = 335,
+        ["jp.name"]            = 355,
     };
 
     private readonly Dictionary<string, DetectorRegistration> _byId;

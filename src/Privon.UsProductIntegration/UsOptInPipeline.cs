@@ -54,8 +54,9 @@ public static class UsOptInPipeline
         UsTaxpayerLabelSet? labels = null,
         CountrySettingObservation? unitedStatesSetting = null,
         Func<IReadOnlyList<IDetector>>? usDetectorFactory = null,
-        UsAuthoritySet? authority = null) =>
-        CreateWithRegistry(additionalDetectors, arbiterProvider, labels, unitedStatesSetting, usDetectorFactory, authority).Pipeline;
+        UsAuthoritySet? authority = null,
+        IReadOnlyList<CountryPackScope>? additionalScopes = null) =>
+        CreateWithRegistry(additionalDetectors, arbiterProvider, labels, unitedStatesSetting, usDetectorFactory, authority, additionalScopes).Pipeline;
 
     /// <summary>
     /// The same pipeline <see cref="Create"/> builds, together with the registry it was built FROM -- the one fact the pipeline itself does not
@@ -67,7 +68,8 @@ public static class UsOptInPipeline
         UsTaxpayerLabelSet? labels = null,
         CountrySettingObservation? unitedStatesSetting = null,
         Func<IReadOnlyList<IDetector>>? usDetectorFactory = null,
-        UsAuthoritySet? authority = null)
+        UsAuthoritySet? authority = null,
+        IReadOnlyList<CountryPackScope>? additionalScopes = null)
     {
         var usDetectors = (usDetectorFactory ?? (() => UsIntegrationCandidates.CreateDetectors(authority)))();
         var detectors = new List<IDetector>(usDetectors);
@@ -80,12 +82,17 @@ public static class UsOptInPipeline
         var provider = arbiterProvider ?? new UsTaxpayerFamilyArbiterProvider();
         var registry = DetectorRegistry.Create(detectors);
 
-        if (unitedStatesSetting is null)
+        // 0.4.1: another country pack (Japan) can share this pipeline through additionalScopes; the U.S. scope is built exactly as before.
+        var scopes = new List<CountryPackScope>();
+        if (unitedStatesSetting is not null) scopes.Add(UsScope(unitedStatesSetting.Value, authority));
+        if (additionalScopes is not null) scopes.AddRange(additionalScopes);
+
+        if (scopes.Count == 0)
         {
             return (new DetectionPipeline(registry, provider, sources), registry);
         }
 
-        return (new DetectionPipeline(registry, provider, sources, [UsScope(unitedStatesSetting.Value, authority)]), registry);
+        return (new DetectionPipeline(registry, provider, sources, scopes), registry);
     }
 
     /// <summary>

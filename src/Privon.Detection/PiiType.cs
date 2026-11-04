@@ -51,4 +51,10 @@ public enum PiiType
     UsSevis,
     UsDriverStateId,
     BankAccount,
+
+    // ---- appended by PRIVON 0.4.1 (Japan pack); ordinals 21..24. Ordinals 0..20 are untouched. ----
+    JpMyNumber,
+    JpPassport,
+    JpDriverLicense,
+    JpResidenceCard,
 }

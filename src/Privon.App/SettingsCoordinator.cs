@@ -173,6 +173,11 @@ internal sealed class SettingsCoordinator : IDisposable
             surface.UnitedStatesToggleRequested += (_, desired) => HandleCountryToggle(surface, desired);
         }
 
+        if (_countryChoices is { JapanOffered: true })
+        {
+            surface.JapanToggleRequested += (_, desired) => HandleJapanToggle(surface, desired);
+        }
+
         surface.ResetProtectionScopeRequested += (_, _) => HandleMutation(surface, () => _categoryService.Reset());
         surface.ResetExceptionsRequested += (_, _) => HandleMutation(surface, () => _exceptionService.Reset());
         surface.DeleteExceptionRequested += (_, value) =>
@@ -225,6 +230,32 @@ internal sealed class SettingsCoordinator : IDisposable
         try
         {
             _countryChoices.SetUnitedStates(desired);
+            stored = true;
+        }
+        catch
+        {
+            statusMessage = CountryChoiceFailureMessage;
+        }
+
+        RenderCurrentState(surface, statusMessage);
+        if (stored)
+        {
+            try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
+            catch { /* a subscriber's failure must never undo or hide a stored choice */ }
+        }
+    }
+
+    // PRIVON 0.4.1 -- the ONE path from a user's Japan ON/OFF input to the store; the same discipline as HandleCountryToggle (synchronous, ordered,
+    // re-rendered from what the store reads back, a failed save puts the control back with a message). It never touches the United States records.
+    private void HandleJapanToggle(ISettingsSurface surface, bool desired)
+    {
+        if (_disposed || _countryChoices is null) return;
+
+        string? statusMessage = null;
+        bool stored = false;
+        try
+        {
+            _countryChoices.SetJapan(desired);
             stored = true;
         }
         catch
@@ -363,7 +394,8 @@ internal sealed class SettingsCoordinator : IDisposable
             StatusMessage: statusMessage,
             ChromeNativeMessagingReadiness: chromeReadinessOverride ?? InspectChrome(),
             EdgeNativeMessagingReadiness: edgeReadinessOverride ?? InspectEdge(),
-            UnitedStatesChoice: _countryChoices?.ViewUnitedStates(unavailable)));
+            UnitedStatesChoice: _countryChoices?.ViewUnitedStates(unavailable),
+            JapanChoice: _countryChoices?.ViewJapan(unavailable)));
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- CHROME_PROVISIONING: the verified Chrome identity is resolved

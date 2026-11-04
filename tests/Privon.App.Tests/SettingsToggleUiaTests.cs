@@ -29,7 +29,7 @@ public sealed class SettingsToggleUiaTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    private static readonly string[] Names = ["_phoneToggle", "_emailToggle", "_unitedStatesToggle"];
+    private static readonly string[] Names = ["_phoneToggle", "_emailToggle", "_unitedStatesToggle", "_japanToggle"];
 
     public static IEnumerable<object[]> Toggles() => Names.Select(n => new object[] { n });
 
@@ -44,13 +44,15 @@ public sealed class SettingsToggleUiaTests : IDisposable
         {
             case "_phoneToggle": surface.PhoneToggleRequested += (_, desired) => sink.Add(desired); break;
             case "_emailToggle": surface.EmailToggleRequested += (_, desired) => sink.Add(desired); break;
+            case "_japanToggle": surface.JapanToggleRequested += (_, desired) => sink.Add(desired); break;
             default: surface.UnitedStatesToggleRequested += (_, desired) => sink.Add(desired); break;
         }
     }
 
-    private static SettingsViewState State(bool phone, bool email, bool? us, CountryChoiceState basis = CountryChoiceState.Missing, bool editable = true) => new(
+    private static SettingsViewState State(bool phone, bool email, bool? us, CountryChoiceState basis = CountryChoiceState.Missing, bool editable = true, bool? japan = null) => new(
         PhoneEnabled: phone, EmailEnabled: email, Exceptions: [], MasterKeyUnavailable: false, StatusMessage: null,
-        UnitedStatesChoice: us is { } enabled ? new UnitedStatesChoiceView(enabled, basis, editable) : null);
+        UnitedStatesChoice: us is { } enabled ? new UnitedStatesChoiceView(enabled, basis, editable) : null,
+        JapanChoice: japan is { } on ? new JapanChoiceView(on, basis, editable, on ? Privon.JpProductIntegration.JpOptInGate.OptedIn : Privon.JpProductIntegration.JpOptInGate.NotSelected) : null);
 
     // the call an accessibility client makes: the control's own peer, its real Toggle pattern
     private static IToggleProvider UiaToggle(CheckBox box)
@@ -79,7 +81,7 @@ public sealed class SettingsToggleUiaTests : IDisposable
             var box = Box(window, name);
             var sink = new List<bool>();
             Listen(window, name, sink);
-            window.RenderState(State(phone: true, email: true, us: true));
+            window.RenderState(State(phone: true, email: true, us: true, japan: true));
             var uia = UiaToggle(box);
 
             uia.Toggle();                                                  // On -> Off
@@ -107,7 +109,7 @@ public sealed class SettingsToggleUiaTests : IDisposable
             var box = Box(window, name);
             var sink = new List<bool>();
             Listen(window, name, sink);
-            window.RenderState(State(phone: true, email: true, us: true));
+            window.RenderState(State(phone: true, email: true, us: true, japan: true));
 
             MouseOrSpace(box);                                             // On -> Off
             MouseOrSpace(box);                                             // Off -> On
@@ -131,15 +133,15 @@ public sealed class SettingsToggleUiaTests : IDisposable
             var sink = new List<bool>();
             Listen(window, name, sink);
 
-            window.RenderState(State(phone: false, email: false, us: false));   // first render, everything off
-            window.RenderState(State(phone: true, email: true, us: true));      // a render that flips every control
-            window.RenderState(State(phone: true, email: true, us: true));      // the same render again
+            window.RenderState(State(phone: false, email: false, us: false, japan: false));   // first render, everything off
+            window.RenderState(State(phone: true, email: true, us: true, japan: true));      // a render that flips every control
+            window.RenderState(State(phone: true, email: true, us: true, japan: true));      // the same render again
             int afterRenders = sink.Count;
 
             UiaToggle(box).Toggle();                                            // ONE user change ...
             int afterChange = sink.Count;
-            window.RenderState(State(phone: false, email: false, us: false));   // ... the reload after a save shows the stored state ...
-            window.RenderState(State(phone: true, email: true, us: true));      // ... and a failed save puts the control back
+            window.RenderState(State(phone: false, email: false, us: false, japan: false));   // ... the reload after a save shows the stored state ...
+            window.RenderState(State(phone: true, email: true, us: true, japan: true));      // ... and a failed save puts the control back
             int afterReRender = sink.Count;
             window.Close();
             return (afterRenders, afterChange, afterReRender);
@@ -183,6 +185,7 @@ public sealed class SettingsToggleUiaTests : IDisposable
         public event EventHandler<bool>? PhoneToggleRequested { add => Real.PhoneToggleRequested += value; remove => Real.PhoneToggleRequested -= value; }
         public event EventHandler<bool>? EmailToggleRequested { add => Real.EmailToggleRequested += value; remove => Real.EmailToggleRequested -= value; }
         public event EventHandler<bool>? UnitedStatesToggleRequested { add => Real.UnitedStatesToggleRequested += value; remove => Real.UnitedStatesToggleRequested -= value; }
+        public event EventHandler<bool>? JapanToggleRequested { add => Real.JapanToggleRequested += value; remove => Real.JapanToggleRequested -= value; }
         public event EventHandler? ResetProtectionScopeRequested { add => Real.ResetProtectionScopeRequested += value; remove => Real.ResetProtectionScopeRequested -= value; }
         public event EventHandler<AddExceptionRequest>? AddExceptionRequested { add => Real.AddExceptionRequested += value; remove => Real.AddExceptionRequested -= value; }
         public event EventHandler<UserExceptionValue>? DeleteExceptionRequested { add => Real.DeleteExceptionRequested += value; remove => Real.DeleteExceptionRequested -= value; }

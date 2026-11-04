@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.ExceptionServices;
 using Privon.Browser;
 using Privon.Detection;
+using Privon.JpProductIntegration;
 using Privon.Storage;
 using Privon.UsProductIntegration;
 using Privon.Windows;
@@ -300,6 +301,10 @@ internal sealed class PrivonAppComposition : IDisposable
     // owns the readiness the tray shows, and tells Settings whether the production authority is usable. Disposed last, with the composition.
     private readonly UsGatedOptInOwner? _usGatedOwner;
 
+    // SHIPPED JAPAN OPT-IN (0.4.1; null when the composition has no Japan pack): layered over the U.S. owner above, it serves exactly what that owner
+    // serves until the user has explicitly activated Japan detection. Independent of the U.S. choice. Disposed with the composition.
+    private readonly JpGatedOptInOwner? _jpGatedOwner;
+
     /// <summary>
     /// PUBLIC_DIAGNOSTIC_DEFAULT_OFF (STEP43.1): the only constructor <c>App.xaml.cs</c> ever
     /// calls -- wires the real production <see cref="SessionLockNotificationAdapter"/>/
@@ -345,9 +350,11 @@ internal sealed class PrivonAppComposition : IDisposable
     internal static PrivonAppComposition CreateProduction()
     {
         UsGatedOptInOwner owner;
+        JpGatedOptInOwner japan;
         try
         {
             owner = UsGatedOptInOwner.CreateProduction(PrivonLocalStore.OpenOrCreate(ProductionStorageRootPath));
+            japan = JpGatedOptInOwner.CreateProduction(owner.Store!, owner);   // the very store the U.S. owner was built over (F-1)
         }
         catch
         {
@@ -356,7 +363,7 @@ internal sealed class PrivonAppComposition : IDisposable
 
         return new PrivonAppComposition(
             ProductionStorageRootPath, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
-            DiagnosticsEnabledFromEnvironment(), usGatedOwner: owner);
+            DiagnosticsEnabledFromEnvironment(), usGatedOwner: owner, jpGatedOwner: japan);
     }
 
     private static bool DiagnosticsEnabledFromEnvironment() =>
@@ -392,7 +399,8 @@ internal sealed class PrivonAppComposition : IDisposable
         Func<DetectionPipeline>? detectionPipelineSource = null,
         Func<UsReadinessReport>? usReadinessSource = null,
         bool offerUnitedStatesChoice = false,
-        UsGatedOptInOwner? usGatedOwner = null)
+        UsGatedOptInOwner? usGatedOwner = null,
+        JpGatedOptInOwner? jpGatedOwner = null)
     {
         ArgumentNullException.ThrowIfNull(storageRootPath);
         ArgumentNullException.ThrowIfNull(sessionLockNotification);
@@ -418,6 +426,15 @@ internal sealed class PrivonAppComposition : IDisposable
             _detectionPipelineSource = usGatedOwner.CurrentPipeline;
             _usReadinessSource = () => UsReadinessAdapter.From(usGatedOwner.CurrentReadiness());
             _offerUnitedStatesChoice = true;
+        }
+
+        if (jpGatedOwner is not null)
+        {
+            // Japan is layered over the U.S. owner: it serves the pipeline (which already contains whatever the U.S. owner serves) and adds the control.
+            if (usGatedOwner is null)
+                throw new ArgumentException("A gated Japan owner is layered over the gated U.S. owner.", nameof(jpGatedOwner));
+            _jpGatedOwner = jpGatedOwner;
+            _detectionPipelineSource = jpGatedOwner.CurrentPipeline;
         }
     }
 
@@ -569,7 +586,7 @@ internal sealed class PrivonAppComposition : IDisposable
         _userExceptionService = new UserExceptionService(store);
         _countryChoiceService = !_offerUnitedStatesChoice
             ? null
-            : _usGatedOwner is { } gated ? CountryChoiceService.ForShippedOptIn(store, () => gated.AuthorityUsable) : new CountryChoiceService(store);
+            : _usGatedOwner is { } gated ? CountryChoiceService.ForShippedOptIn(store, () => gated.AuthorityUsable, offerJapan: _jpGatedOwner is not null) : new CountryChoiceService(store);
 
         _operationGate = new ClipboardOperationGate();
         _lifecycle = new ClipboardDecisionScopeLifecycle();
@@ -767,6 +784,7 @@ internal sealed class PrivonAppComposition : IDisposable
         Step(() => _targetCapture?.Dispose());
         Step(() => _operationGate?.Dispose());
         Step(() => _diagnostics?.Dispose());
+        Step(() => _jpGatedOwner?.Dispose());
         Step(() => _usGatedOwner?.Dispose());
 
         if (firstFailure is not null)

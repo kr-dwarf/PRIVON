@@ -80,6 +80,10 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly System.Windows.Controls.CheckBox _unitedStatesToggle;
     private readonly TextBlock _unitedStatesNote;
 
+    // PRIVON 0.4.1 -- the Japan ON/OFF control: same rules as the United States one above, independent of it.
+    private readonly System.Windows.Controls.CheckBox _japanToggle;
+    private readonly TextBlock _japanNote;
+
     // PRIVON 0.3.1 Gate E5G.1C -- the minimum functional Chrome Native Messaging setup surface.
     // _chromeStatusText always reflects the most recent SettingsViewState.ChromeNativeMessagingReadiness
     // (RENDER_ONLY, same discipline as every other control here); the two action buttons are
@@ -170,6 +174,16 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _unitedStatesToggle.Checked += unitedStatesChanged;
         _unitedStatesToggle.Unchecked += unitedStatesChanged;
         _unitedStatesNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        _japanToggle = new System.Windows.Controls.CheckBox
+        {
+            Content = "Japan personal information detection",
+            Margin = new Thickness(16, 2, 16, 2),
+            Visibility = Visibility.Collapsed,
+        };
+        RoutedEventHandler japanChanged = (_, _) => { if (!_suppressToggleEvents) JapanToggleRequested?.Invoke(this, _japanToggle.IsChecked == true); };
+        _japanToggle.Checked += japanChanged;
+        _japanToggle.Unchecked += japanChanged;
+        _japanNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
 
         _resetProtectionScopeButton = new System.Windows.Controls.Button { Content = "Reset protection scope", Margin = new Thickness(16, 4, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         _resetProtectionScopeButton.Click += (_, _) => ConfirmThenRaise("Reset the protection scope to its defaults?", () => ResetProtectionScopeRequested?.Invoke(this, EventArgs.Empty));
@@ -225,6 +239,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_countryHeader);
         panel.Children.Add(_unitedStatesToggle);
         panel.Children.Add(_unitedStatesNote);
+        panel.Children.Add(_japanToggle);
+        panel.Children.Add(_japanNote);
         panel.Children.Add(exceptionsHeader);
         panel.Children.Add(typePanel);
         panel.Children.Add(_valueBox);
@@ -251,6 +267,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     public event EventHandler<bool>? PhoneToggleRequested;
     public event EventHandler<bool>? EmailToggleRequested;
     public event EventHandler<bool>? UnitedStatesToggleRequested;
+    public event EventHandler<bool>? JapanToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -286,6 +303,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             _phoneToggle.IsChecked = state.PhoneEnabled;
             _emailToggle.IsChecked = state.EmailEnabled;
             RenderUnitedStates(state.UnitedStatesChoice);
+            RenderJapan(state.JapanChoice);
+            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
@@ -362,6 +381,41 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         };
         _unitedStatesNote.Text = note ?? string.Empty;
         _unitedStatesNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // PRIVON 0.4.1 -- the Japan control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
+    private void RenderJapan(JapanChoiceView? view)
+    {
+        if (view is null)
+        {
+            _japanToggle.Visibility = Visibility.Collapsed;
+            _japanNote.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _japanToggle.Visibility = Visibility.Visible;
+        _japanToggle.IsChecked = view.Enabled;
+        _japanToggle.IsEnabled = view.Editable;
+
+        string? note = view.Gate switch
+        {
+            Privon.JpProductIntegration.JpOptInGate.NotSelected =>
+                "Japan detection has not been enabled. Japan detectors remain inactive until you enable this feature. Korean, Global and U.S. settings are not affected.",
+            Privon.JpProductIntegration.JpOptInGate.Unverifiable when view.Editable =>
+                "The Japan detection enablement record could not be verified, so Japan detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew.",
+            Privon.JpProductIntegration.JpOptInGate.Unverifiable =>
+                "The Japan detection enablement record could not be verified or was written by a newer version, so it cannot be changed. Japan detection is off.",
+            _ => null,
+        } ?? view.Basis switch
+        {
+            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
+                "The saved Japan setting could not be verified, so the default (on) applies.",
+            Privon.Storage.CountryChoiceState.UnknownVersion =>
+                "A Japan setting saved by a newer version exists and cannot be changed. The default (on) applies.",
+            _ => null,
+        };
+        _japanNote.Text = note ?? string.Empty;
+        _japanNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics

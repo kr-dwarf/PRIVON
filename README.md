@@ -184,6 +184,16 @@ your choice is kept across restarts.
 - The placeholder labels PRIVON writes are still Korean for U.S. values too (for example
   `[전화번호1]` for a phone number); this is current behavior.
 
+### Japan personal information detection (optional, off by default)
+
+Japan detection is **not enabled automatically** -- not on a new installation and not when you update. To enable it, open Settings, find **Country Scope**, and check
+**Japan personal information detection**. It is independent of the U.S. setting and of Korean and Global detection, none of which it changes. Once enabled, PRIVON also
+looks for Japanese My Number (with a valid check digit), passport, driver's licence and residence card numbers, bank account numbers, mobile / IP / fixed-line phone
+numbers, postal addresses and labelled personal names. Numbers of these kinds are recognized only next to a Japanese label (for example マイナンバー or 口座番号) and in the
+exact shape the official source gives; a bare run of digits is never treated as an identifier. Values of the highest sensitivity ask for your confirmation first, like
+the Korean ones. Uncheck the box to turn it off again; your choice is kept across restarts. If PRIVON cannot verify the saved enablement record, Japan detection stays
+off and Settings says so. What is and is not covered is listed in [docs/japan-pack.md](docs/japan-pack.md).
+
 ### Chrome connection and reconnection
 
 - **Not connected:** On a fresh installation, PRIVON performs one read-only readiness

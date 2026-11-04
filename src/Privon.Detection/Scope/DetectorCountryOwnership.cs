@@ -30,6 +30,17 @@ internal static class DetectorCountryOwnership
             case "us.bank_account":
                 owner = CountryPack.UnitedStates;
                 return true;
+            // PRIVON 0.4.1: the eight Japan identities (exact literals, same discipline as above).
+            case "jp.my_number":
+            case "jp.passport":
+            case "jp.driver_license":
+            case "jp.residence_card":
+            case "jp.bank_account":
+            case "jp.phone":
+            case "jp.address":
+            case "jp.name":
+                owner = CountryPack.Japan;
+                return true;
             default:
                 return false;
         }
