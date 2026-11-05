@@ -519,11 +519,15 @@ internal static class JpAddressCore
     // by 町/区/村/市 is a town name ("一番町"), not a number.
     private const string Num = @"(?:[0-9]{1,4}|[一二三四五六七八九十百]{1,4})";
 
+    // After "丁目" the house number is short: up to three elements of at most three digits ("8", "8-1", "8-1-5", "123-45"), set off from what follows (no digit, no hyphen and digit
+    // right after it). A longer or grouped number after "丁目" is an independent value (a card "4111-1111-1111-1111", an account "110-123-456789", an SSN "123-45-6789", a phone
+    // "202-555-0123"): the address then ends at "丁目" instead of swallowing a fragment of it.
+    //
     // Every numeric element starts at a digit-run boundary (a house number is never the tail of a longer number such as a Korean resident number or a card number) and never
     // starts with 0 (no house number does; a leading 0 is the trunk prefix of a phone number: 03-1234-5678, 010-1234-5678, 090-...). A chain that follows "+81 " is a phone number.
     // The chain's total length is capped in code (IsPhoneLike): a 9..11 digit chain is a phone number, not a house number.
     private static readonly Regex Block = JpPatterns.Make(
-        @"(?<![0-9])" + Num + @"丁目(?:[ ]?[1-9][0-9]{0,3}(?:" + JpPatterns.Hy + @"[0-9]{1,4}){0,2}(?![0-9])(?:番地|番|号室|号)?)?(?:の[0-9]{1,4})*" +
+        @"(?<![0-9])" + Num + @"丁目(?:[ ]?[1-9][0-9]{0,2}(?:" + JpPatterns.Hy + @"[0-9]{1,3}){0,2}(?!" + JpPatterns.Hy + @"?[0-9])(?:番地|番|号室|号)?)?(?:の[0-9]{1,4})*" +
         "|" + @"(?<![0-9])" + Num + @"(?:番地|番|号室|号)(?![町区村市])(?:の[0-9]{1,4})*" +
         "|" + @"(?<![0-9])(?<![0-9]" + JpPatterns.Hy + @")(?<![+][0-9]{1,3}[ ]?)[1-9][0-9]{0,3}(?:" + JpPatterns.Hy + @"[0-9]{1,4}){1,3}(?!" + JpPatterns.Hy + @"?[0-9])");
 
@@ -551,7 +555,7 @@ internal static class JpAddressCore
         @"|[ ](?:[^\s、。，,;；|]{1,25}?" + Keyword + Room + @"|[0-9]{1,4}(?:号室|号|階|F|f)))");
 
     private static readonly Regex PostalBefore = JpPatterns.Make(
-        @"(?:〒[ ]*)?(?<![0-9])[0-9]{3}(?:" + JpPatterns.Hy + @")?[0-9]{4}[ ]*$|〒[ ]*$");
+        @"(?:〒[ ]*)?(?<![0-9])(?<![0-9]" + JpPatterns.Hy + @")[0-9]{3}(?:" + JpPatterns.Hy + @")?[0-9]{4}[ ]*$|〒[ ]*$");
 
     public static IReadOnlyList<JpHit> Scan(string text)
     {
@@ -575,8 +579,10 @@ internal static class JpAddressCore
             for (var b = Block.Match(text, blockFrom, bodyEnd - blockFrom); b.Success; b = b.NextMatch())
             {
                 if (IsPhoneLike(b.Value)) continue;
-                if (addressEnd >= 0 && b.Index - addressEnd > 12) break;
-                if (addressEnd < 0 && b.Index - blockFrom > 40) break;
+
+                // The first house-number element follows the town name; every later one follows the previous with blanks ONLY. An address is never extended across another field's
+                // label, a name, or a sentence ("…2-8-1 氏名 山田太郎 電話 1234-5678"); a building name with a recognised keyword is the Tail's business.
+                if (addressEnd >= 0 ? !BlanksOnly(text, addressEnd, b.Index) : !IsTownName(text, blockFrom, b.Index)) break;
                 addressEnd = b.Index + b.Length;
             }
 
@@ -595,6 +601,33 @@ internal static class JpAddressCore
         }
 
         return hits;
+    }
+
+    // At most two blanks and nothing else between two house-number elements.
+    private static bool BlanksOnly(string text, int from, int to)
+    {
+        if (to - from > 2) return false;
+        for (int i = from; i < to; i++)
+        {
+            if (text[i] != ' ') return false;
+        }
+
+        return true;
+    }
+
+    // What lies between the municipality designator and the first house-number element is the town name: at most 40 characters in at most two blank-separated pieces, none of them
+    // the label of another field. "東京都新宿区 氏名 山田太郎 2-3" has no town name, so it has no address.
+    private static bool IsTownName(string text, int from, int to)
+    {
+        if (to - from > 40) return false;
+        var pieces = text.Substring(from, to - from).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (pieces.Length > 2) return false;
+        foreach (var piece in pieces)
+        {
+            if (JpNameCore.FieldWords.Contains(piece)) return false;
+        }
+
+        return true;
     }
 
     // The address body: Japanese characters, digits and hyphens; a run of one or two blanks is allowed BETWEEN body characters ("東京都 新宿区 西新宿2-8-1").

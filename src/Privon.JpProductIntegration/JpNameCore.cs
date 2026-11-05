@@ -41,7 +41,7 @@ internal static class JpNameCore
 
     // The labels of OTHER fields of a form or a table header. A value equal to one is a header cell, not a name; a name stops before one that follows it on the same line.
     // A closed list of explicit non-name field names -- no suffix rule, so a real name is never refused by its ending.
-    private static readonly HashSet<string> FieldWords = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> FieldWords = new(StringComparer.Ordinal)
     {
         "住所", "ご住所", "住まい", "電話", "電話番号", "お電話番号", "携帯", "携帯電話", "携帯番号", "連絡先", "ご連絡先", "生年月日", "誕生日", "年齢", "性別", "メール", "メールアドレス",
         "部署", "所属", "役職", "職業", "会社", "会社名", "勤務先", "学校", "学年", "出身", "本籍", "郵便番号", "郵便", "国籍", "備考", "年収", "続柄", "身長", "体重",
