@@ -8,8 +8,10 @@ using Privon.UsProductIntegration;
 
 namespace Privon.JpProductIntegration.Tests;
 
-// PRIVON 0.4.1 (041-JP-WP01R). One test group per reported defect B-1..B-8 plus the light fixes. Each group was written against the WP01 code first and observed
-// to FAIL on the behaviour (not on a compile error); the same tests now pass. SYNTHETIC data only.
+// PRIVON 0.4.1 (041-JP-WP01R). One test group per reported defect B-1..B-8 plus the light fixes. The tests were written against the WP01 code first and run: 85 of the
+// 139 cases FAILED on behaviour (not on a compile error) -- the defect-reproducing cases of B-1, B-2, B-3, B-4, B-5, B-6, B-7, B-8, E3 and the L1-L4 fixes. The remaining
+// cases PASSED already against WP01 and are regression GUARDS, not RED evidence: the linear-scaling ratio test, most negative cases of B-2/B-3/B-6/B-8 (a few B-2 gap-length negatives did fail), the positives of B-7,
+// the surrogate-shift/zero-width/fullwidth-plus cases of B-4, and the E1/E2 Japan ON/OFF equivalence cases. SYNTHETIC data only.
 public sealed class JpRemediationTests
 {
     private static IReadOnlyList<DetectionCandidate> Run(IDetector detector, string text) =>

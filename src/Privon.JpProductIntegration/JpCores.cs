@@ -129,6 +129,49 @@ internal sealed class JpText
         return Cache.GetValue(raw, Build);
     }
 
+    /// <summary>
+    /// A canonical value that is always a valid Unicode scalar sequence: an unpaired surrogate (a truncated emoji, a broken paste) becomes U+FFFD. The shared resolver rejects a
+    /// candidate whose canonical value is not valid, and a rejected candidate fails the WHOLE scan (Korean and Global protection included); the canonical value is only used to
+    /// compare and group values, never to rewrite text, so sanitizing it cannot move or shorten a raw span.
+    /// </summary>
+    public static string Sanitize(string value)
+    {
+        StringBuilder? sb = null;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                sb?.Append(c).Append(value[i + 1]);
+                i++;
+            }
+            else if (char.IsSurrogate(c))
+            {
+                sb ??= new StringBuilder(value.Length).Append(value, 0, i);
+                sb.Append('�');
+            }
+            else
+            {
+                sb?.Append(c);
+            }
+        }
+
+        return sb?.ToString() ?? value;
+    }
+
+    // Normalization of a valid code point cannot fail; the guard keeps an unexpected platform behaviour (for example an unassigned compatibility code point) from failing the scan.
+    private static string SafeNormalize(string s, NormalizationForm form)
+    {
+        try
+        {
+            return s.Normalize(form);
+        }
+        catch (ArgumentException)
+        {
+            return s;
+        }
+    }
+
     /// <summary>The exact raw span of a folded span.</summary>
     public RawSpan ToRaw(int start, int length)
     {
@@ -156,7 +199,7 @@ internal sealed class JpText
         for (int i = 0; i < raw.Length;)
         {
             char c = raw[i];
-            if (c is '​' or '‌' or '‍' or '﻿')
+            if (c is '\u200B' or '\u200C' or '\u200D' or '\uFEFF')
             {
                 i++;
                 continue;
@@ -167,37 +210,37 @@ internal sealed class JpText
                 int cp = char.ConvertToUtf32(c, raw[i + 1]);
                 string pair = raw.Substring(i, 2);
                 // compatibility ideographs of the supplementary plane have a canonical (NFC) unified form; every other pair stays as it is
-                Append(cp is >= 0x2F800 and <= 0x2FA1D ? pair.Normalize(NormalizationForm.FormC) : pair, i, i + 2);
+                Append(cp is >= 0x2F800 and <= 0x2FA1D ? SafeNormalize(pair, NormalizationForm.FormC) : pair, i, i + 2);
                 i += 2;
                 continue;
             }
 
-            if (c >= '！' && c <= '～')
+            if (c >= '\uFF01' && c <= '\uFF5E')
             {
                 Append(((char)(c - 0xFEE0)).ToString(), i, i + 1);
                 i++;
             }
-            else if (c == '　')
+            else if (c == '\u3000')
             {
                 Append(" ", i, i + 1);
                 i++;
             }
-            else if (c >= 'ｦ' && c <= 'ﾟ')
+            else if (c >= '\uFF66' && c <= '\uFF9F')
             {
-                if (c is not ('ﾞ' or 'ﾟ') && i + 1 < raw.Length && raw[i + 1] is 'ﾞ' or 'ﾟ')
+                if (c is not ('\uFF9E' or '\uFF9F') && i + 1 < raw.Length && raw[i + 1] is '\uFF9E' or '\uFF9F')
                 {
-                    Append(raw.Substring(i, 2).Normalize(NormalizationForm.FormKC), i, i + 2);   // a half-width kana + its (semi-)voiced mark
+                    Append(SafeNormalize(raw.Substring(i, 2), NormalizationForm.FormKC), i, i + 2);   // a half-width kana + its (semi-)voiced mark
                     i += 2;
                 }
                 else
                 {
-                    Append(c.ToString().Normalize(NormalizationForm.FormKC), i, i + 1);
+                    Append(SafeNormalize(c.ToString(), NormalizationForm.FormKC), i, i + 1);
                     i++;
                 }
             }
-            else if (c >= '豈' && c <= '﫿')
+            else if (c >= '\uF900' && c <= '\uFAFF')
             {
-                Append(c.ToString().Normalize(NormalizationForm.FormC), i, i + 1);
+                Append(SafeNormalize(c.ToString(), NormalizationForm.FormC), i, i + 1);
                 i++;
             }
             else
@@ -335,7 +378,11 @@ internal static class JpBankAccountCore
 {
     // After the seven digits: not an amount, not a decimal or a thousands-grouped number (普通預金 1234567円, 当座：5000000円, 1234567.5, 1234567,000).
     private const string NotAnAmount =
-        @"(?![0-9])(?![,.][0-9])(?![ ]{0,2}(?:円|万|億|ドル|ユーロ|%|件|個|人|台|枚|点|歳|才))";
+        @"(?![0-9])(?![.][0-9])(?![ ]{0,2}(?:円|万|億|ドル|ユーロ|%|件|個|人|台|枚|点|歳|才))";
+
+    // "1234567,000" after a plain label is a thousands-grouped amount; the same digits in a delimited row ("普通,1234567,001", "普通,1234567,0312345678") are a cell followed by
+    // another cell. The delimiter between the label and the value (a comma, a tab, a pipe) is what tells them apart.
+    private static readonly Regex ThousandsGroup = JpPatterns.Make(@"\G,[0-9]{3}(?![0-9])");
 
     // 1. "口座番号 1234567" -- the label says "number": a separator is optional.
     // 2. "口座: 1234567" / "口座<TAB>1234567" -- the short label needs a real separator.
@@ -351,6 +398,9 @@ internal static class JpBankAccountCore
         foreach (Match m in Labelled.Matches(text))
         {
             var v = m.Groups["v"];
+            int afterValue = v.Index + v.Length;
+            bool delimited = text.AsSpan(m.Index, v.Index - m.Index).IndexOfAny(",\t|、") >= 0;
+            if (!delimited && ThousandsGroup.Match(text, afterValue).Success) continue;        // an amount written with a thousands separator, not an account
             hits.Add(new JpHit(v.Index, v.Length, v.Value, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
 
@@ -469,10 +519,28 @@ internal static class JpAddressCore
     // by 町/区/村/市 is a town name ("一番町"), not a number.
     private const string Num = @"(?:[0-9]{1,4}|[一二三四五六七八九十百]{1,4})";
 
+    // Every numeric element starts at a digit-run boundary (a house number is never the tail of a longer number such as a Korean resident number or a card number) and never
+    // starts with 0 (no house number does; a leading 0 is the trunk prefix of a phone number: 03-1234-5678, 010-1234-5678, 090-...). A chain that follows "+81 " is a phone number.
+    // The chain's total length is capped in code (IsPhoneLike): a 9..11 digit chain is a phone number, not a house number.
     private static readonly Regex Block = JpPatterns.Make(
-        Num + @"丁目(?:[ ]?[0-9]{1,4}(?:" + JpPatterns.Hy + @"[0-9]{1,4}){0,2}(?:番地|番|号室|号)?)?(?:の[0-9]{1,4})*" +
-        "|" + Num + @"(?:番地|番|号室|号)(?![町区村市])(?:の[0-9]{1,4})*" +
-        "|[0-9]{1,4}(?:" + JpPatterns.Hy + @"[0-9]{1,4}){1,3}");
+        @"(?<![0-9])" + Num + @"丁目(?:[ ]?[1-9][0-9]{0,3}(?:" + JpPatterns.Hy + @"[0-9]{1,4}){0,2}(?![0-9])(?:番地|番|号室|号)?)?(?:の[0-9]{1,4})*" +
+        "|" + @"(?<![0-9])" + Num + @"(?:番地|番|号室|号)(?![町区村市])(?:の[0-9]{1,4})*" +
+        "|" + @"(?<![0-9])(?<![0-9]" + JpPatterns.Hy + @")(?<![+][0-9]{1,3}[ ]?)[1-9][0-9]{0,3}(?:" + JpPatterns.Hy + @"[0-9]{1,4}){1,3}(?!" + JpPatterns.Hy + @"?[0-9])");
+
+    private const int MaxChainDigits = 8;
+
+    // A hyphen-joined chain with more digits than any house number is a phone-number shape.
+    private static bool IsPhoneLike(string block)
+    {
+        if (block.IndexOfAny(['丁', '番', '号']) >= 0) return false;
+        int digits = 0;
+        foreach (char c in block)
+        {
+            if (c >= '0' && c <= '9') digits++;
+        }
+
+        return digits > MaxChainDigits;
+    }
 
     // A building name and room after the address. Recognised only through a building keyword; an unrecognised building name stays OUTSIDE the span (documented limit).
     private const string Keyword = "(?:ビルディング|ビル|マンション|ハイツ|コーポ|アパート|レジデンス|タワー|ヒルズ|荘|メゾン|パレス|コート|プラザ|ハウス)";
@@ -506,6 +574,7 @@ internal static class JpAddressCore
             int addressEnd = -1;
             for (var b = Block.Match(text, blockFrom, bodyEnd - blockFrom); b.Success; b = b.NextMatch())
             {
+                if (IsPhoneLike(b.Value)) continue;
                 if (addressEnd >= 0 && b.Index - addressEnd > 12) break;
                 if (addressEnd < 0 && b.Index - blockFrom > 40) break;
                 addressEnd = b.Index + b.Length;
@@ -562,313 +631,4 @@ internal static class JpAddressCore
         int cp = JpChars.At(text, i, out length);
         return JpChars.IsNameChar(cp) || (cp >= '0' && cp <= '9') || cp == '-' || (cp >= 0x2010 && cp <= 0x2015) || cp == 0x2212;
     }
-}
-
-internal static class JpNameCore
-{
-    private enum LabelKind { Specific, Reading, Generic, EnglishSpecific, EnglishGeneric }
-
-    // How the value is set off from its label. Only an explicit boundary lets a name be protected without asking; the subject-particle form and a bare blank only ever ask.
-    private enum Boundary { Explicit, Bracket, Particle, SpaceOnly }
-
-    private static readonly Regex Label = JpPatterns.Make(
-        @"(?<spec>氏[ ]?名|お名前|ご氏名|フルネーム|本名|(?<![ぁ-ヿ一-鿿々])[姓名](?=[ \t]{0,6}[:=]))" +
-        @"|(?<read>ふりがな|フリガナ|ヨミガナ|よみがな|読み仮名)" +
-        @"|(?<gen>名前)" +
-        @"|(?<![A-Za-z])(?<espec>Full[ ]?Name|Family[ ]?Name|Given[ ]?Name|First[ ]?Name|Last[ ]?Name|Surname)(?=[ \t]{0,6}[:=])" +
-        @"|(?<![A-Za-z])(?<egen>Name)(?=[ \t]{0,6}[:=])", ignoreCase: true);
-
-    // Endings that make "label は <value> <ending>" a statement of a name rather than a sentence about the field.
-    private static readonly string[] Copulas =
-    [
-        "でございます", "と申します", "と言います", "といいます", "でした", "ですが", "です", "だ",
-    ];
-
-    private static readonly string[] Honorifics = ["さま", "さん", "ちゃん", "くん", "様", "殿", "君"];
-
-    // Function words that begin a phrase, not a name ("氏名または名称", "名前を付けて保存").
-    private static readonly string[] FunctionPrefixes =
-    [
-        "及び", "および", "又は", "または", "若しくは", "もしくは", "並びに", "ならびに", "など", "等", "から", "まで", "について", "として", "による", "における", "に関",
-        "を入力", "を記入", "を教え", "を付け", "を確認", "を選択", "を変更", "を保存", "を登録", "を表示",
-    ];
-
-    // Words of an interface or a form that are never a person's name. A closed heuristic list, not a name authority.
-    private static readonly HashSet<string> NotNames = new(StringComparer.Ordinal)
-    {
-        "必須", "任意", "不要", "入力", "記入", "未入力", "未設定", "非公開", "公開", "表示", "非表示", "空欄", "変更", "保存", "登録", "確認", "選択", "削除", "解決", "検索",
-        "一覧", "情報", "住所", "名称", "電話", "番号", "メール", "なし", "あり", "不明", "同上", "省略", "匿名", "本人", "自分", "個人", "法人", "会社", "団体", "姓名", "氏名",
-        "名前", "お名前", "ふりがな", "フリガナ", "ヨミガナ", "よみがな",
-    };
-
-    private const int MaxTokenChars = 12;
-    private const int MaxTokens = 3;
-
-    public static IReadOnlyList<JpHit> Scan(string text)
-    {
-        var hits = new List<JpHit>();
-        int resume = 0;
-
-        foreach (Match label in Label.Matches(text))
-        {
-            if (label.Index < resume) continue;
-
-            var kind = label.Groups["spec"].Success ? LabelKind.Specific
-                : label.Groups["read"].Success ? LabelKind.Reading
-                : label.Groups["gen"].Success ? LabelKind.Generic
-                : label.Groups["espec"].Success ? LabelKind.EnglishSpecific
-                : LabelKind.EnglishGeneric;
-
-            if (!TryBoundary(text, label.Index + label.Length, out int valueStart, out var boundary, out char closer)) continue;
-
-            var hit = ReadValue(text, valueStart, kind, boundary, closer);
-            if (hit is null) continue;
-
-            hits.Add(hit.Value);
-            resume = hit.Value.Start + hit.Value.Length;
-        }
-
-        return hits;
-    }
-
-    // What follows the label: up to 6 blanks, then ONE of an explicit separator (: = | , 、), an opening bracket, a tab, a line break, the subject particle は/が, or
-    // nothing but blanks. Adjacent text ("氏名を", "名前解決") is no boundary at all.
-    private static bool TryBoundary(string t, int pos, out int valueStart, out Boundary boundary, out char closer)
-    {
-        valueStart = 0;
-        boundary = Boundary.SpaceOnly;
-        closer = '\0';
-
-        int p = pos;
-        int blanks = 0;
-        bool tab = false;
-        while (p < t.Length && blanks < 6 && (t[p] == ' ' || t[p] == '\t'))
-        {
-            if (t[p] == '\t') tab = true;
-            p++;
-            blanks++;
-        }
-
-        if (p >= t.Length) return false;
-        char c = t[p];
-
-        if (c is ':' or '=' or '|' or ',' or '、')
-        {
-            p++;
-            valueStart = SkipBlanksAndOneLine(t, p);
-            boundary = Boundary.Explicit;
-            return true;
-        }
-
-        if (c is '「' or '『' or '(')
-        {
-            valueStart = p + 1;
-            boundary = Boundary.Bracket;
-            closer = c == '「' ? '」' : c == '『' ? '』' : ')';
-            return true;
-        }
-
-        if (tab)
-        {
-            valueStart = SkipBlanksAndOneLine(t, p);
-            boundary = Boundary.Explicit;
-            return true;
-        }
-
-        if (c is '\r' or '\n')
-        {
-            valueStart = SkipBlanksAndOneLine(t, p);
-            boundary = Boundary.Explicit;
-            return true;
-        }
-
-        if (c is 'は' or 'が')
-        {
-            valueStart = p + 1;
-            boundary = Boundary.Particle;
-            return true;
-        }
-
-        if (blanks > 0)
-        {
-            valueStart = p;
-            boundary = Boundary.SpaceOnly;
-            return true;
-        }
-
-        return false;
-    }
-
-    // Up to 6 blanks, then at most ONE line break (then only blanks or table pipes): the label and its value are never further apart than that.
-    private static int SkipBlanksAndOneLine(string t, int p)
-    {
-        int n = 0;
-        while (p < t.Length && n < 6 && (t[p] == ' ' || t[p] == '\t')) { p++; n++; }
-        if (p < t.Length && (t[p] == '\r' || t[p] == '\n'))
-        {
-            if (t[p] == '\r' && p + 1 < t.Length && t[p + 1] == '\n') p++;
-            p++;
-            n = 0;
-            while (p < t.Length && n < 6 && (t[p] == ' ' || t[p] == '\t' || t[p] == '|')) { p++; n++; }
-        }
-
-        return p;
-    }
-
-    private static JpHit? ReadValue(string t, int start, LabelKind kind, Boundary boundary, char closer)
-    {
-        if (start >= t.Length) return null;
-
-        bool generic = kind is LabelKind.Generic or LabelKind.EnglishGeneric;
-        bool askOnly = generic || boundary is Boundary.Particle or Boundary.SpaceOnly;
-        var level = askOnly ? RiskLevel.Level1 : RiskLevel.Level2;
-        var confidence = askOnly ? DetectionConfidence.Medium : DetectionConfidence.High;
-        bool structured = boundary is Boundary.Explicit or Boundary.Bracket;
-
-        if (t[start] is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'))
-        {
-            // Latin-script names are read only after a Japanese specific label and an explicit boundary (氏名: Taro Yamada).
-            if (kind is not (LabelKind.Specific or LabelKind.Reading) || !structured) return null;
-            return ReadLatin(t, start, level, confidence, boundary, closer);
-        }
-
-        // Up to three tokens (family name, given name, ...) of Japanese name characters, a single blank between them. A token longer than any name, or a fourth
-        // token, means this is not a name: refuse it rather than cut it (a half-protected value is worse than a refused one).
-        int pos = start;
-        int end = start;
-        int tokens = 0;
-        while (true)
-        {
-            int tokenEnd = ReadToken(t, pos, out int runes);
-            if (runes == 0) break;
-            if (runes > MaxTokenChars) return null;
-            tokens++;
-            end = tokenEnd;
-            if (tokenEnd + 1 < t.Length && t[tokenEnd] == ' ' && IsNameCharAt(t, tokenEnd + 1))
-            {
-                if (tokens == MaxTokens) return null;
-                pos = tokenEnd + 1;
-                continue;
-            }
-
-            break;
-        }
-
-        if (tokens == 0) return null;
-
-        // An honorific as the last token is not part of the name.
-        int valueEnd = end;
-        string lastToken = t.Substring(pos, end - pos);
-        if (tokens > 1 && Array.IndexOf(Honorifics, lastToken) >= 0) valueEnd = pos - 1;
-
-        // A copula after the value is prose, not name: "山田太郎です". Single trailing hiragana are stripped only when no explicit boundary says the field is structured.
-        bool copula = false;
-        foreach (var suffix in Copulas)
-        {
-            if (valueEnd - start > suffix.Length && string.CompareOrdinal(t, valueEnd - suffix.Length, suffix, 0, suffix.Length) == 0)
-            {
-                if (suffix.Length == 1 && structured) continue;
-                valueEnd -= suffix.Length;
-                copula = true;
-                break;
-            }
-        }
-
-        if (boundary == Boundary.Particle && !copula) return null;     // "氏名は田中一郎": a sentence about the field, not a statement of a name
-
-        // The shape of what is left.
-        int letters = 0;
-        bool hasKanjiOrKatakana = false;
-        bool hasHiragana = false;
-        bool firstIsHiragana = false;
-        for (int i = start; i < valueEnd;)
-        {
-            int cp = JpChars.At(t, i, out int len);
-            i += len;
-            if (cp == ' ') continue;
-            if (letters == 0) firstIsHiragana = JpChars.IsHiragana(cp);
-            letters++;
-            if (JpChars.IsKanji(cp) || JpChars.IsKatakanaLetter(cp)) hasKanjiOrKatakana = true;
-            else if (JpChars.IsHiragana(cp)) hasHiragana = true;
-        }
-
-        if (letters < 2) return null;
-
-        string bare = string.Concat(t.AsSpan(start, valueEnd - start).ToString().Where(ch => ch != ' '));
-        if (NotNames.Contains(bare) || Array.IndexOf(Copulas, bare) >= 0 || Array.IndexOf(Honorifics, bare) >= 0) return null;
-        foreach (var prefix in FunctionPrefixes)
-        {
-            if (bare.StartsWith(prefix, StringComparison.Ordinal)) return null;
-        }
-
-        if (!hasKanjiOrKatakana)
-        {
-            // A hiragana-only run is a name only inside a structured field (or under a reading label) -- never when prose could follow it.
-            bool allowed = hasHiragana && (kind == LabelKind.Reading || (structured && !copula));
-            if (!allowed) return null;
-        }
-
-        if (!structured && firstIsHiragana && kind != LabelKind.Reading) return null;   // a phrase that starts with a particle, not a name
-
-        if (boundary == Boundary.Particle && (letters > 8 || tokens > 2)) return null;
-
-        if (boundary == Boundary.Bracket)
-        {
-            if (valueEnd >= t.Length || t[valueEnd] != closer) return null;
-        }
-        else if (boundary == Boundary.SpaceOnly)
-        {
-            // Only a value that fills the rest of its line: prose after it would mean the "value" is part of a sentence.
-            int q = valueEnd;
-            while (q < t.Length && t[q] == ' ') q++;
-            if (q < t.Length && t[q] is not ('\n' or '\r' or '|' or '\t' or ',' or '、')) return null;
-        }
-
-        return new JpHit(start, valueEnd - start, bare, level, confidence, ResolutionEvidence.C);
-    }
-
-    private static JpHit? ReadLatin(string text, int start, RiskLevel level, DetectionConfidence confidence, Boundary boundary, char closer)
-    {
-        int pos = start;
-        int tokens = 0;
-        int end = start;
-        while (tokens < 3 && pos < text.Length && IsUpperAscii(text[pos]))
-        {
-            int tokenEnd = pos + 1;
-            while (tokenEnd < text.Length && tokenEnd - pos <= 21 && (IsAsciiLetter(text[tokenEnd]) || text[tokenEnd] is '\'' or '’' or '-')) tokenEnd++;
-            if (tokenEnd - pos < 2) break;
-
-            tokens++;
-            end = tokenEnd;
-            if (tokenEnd < text.Length && text[tokenEnd] == ' ') pos = tokenEnd + 1;
-            else break;
-        }
-
-        if (tokens < 2) return null;
-        if (boundary == Boundary.Bracket && (end >= text.Length || text[end] != closer)) return null;
-        string canonical = string.Concat(text.AsSpan(start, end - start).ToString().Where(ch => ch != ' '));
-        return new JpHit(start, end - start, canonical, level, confidence, ResolutionEvidence.C);
-    }
-
-    // Name characters from <start>, at most MaxTokenChars + 1 (the caller refuses a longer run).
-    private static int ReadToken(string t, int start, out int runes)
-    {
-        int i = start;
-        runes = 0;
-        while (i < t.Length && runes <= MaxTokenChars)
-        {
-            int cp = JpChars.At(t, i, out int len);
-            if (!JpChars.IsNameChar(cp)) break;
-            i += len;
-            runes++;
-        }
-
-        return i;
-    }
-
-    private static bool IsNameCharAt(string t, int i) => JpChars.IsNameChar(JpChars.At(t, i, out _));
-
-    private static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-
-    private static bool IsUpperAscii(char c) => c >= 'A' && c <= 'Z';
 }

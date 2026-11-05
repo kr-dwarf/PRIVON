@@ -48,7 +48,7 @@ public abstract class JpCandidateDetectorBase : IDetector
                 text.ToRaw(hit.Start, hit.Length),
                 hit.Level,
                 hit.Confidence,
-                new CanonicalValue(_type, hit.Canonical),
+                new CanonicalValue(_type, JpText.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
                 Name,
                 DetectorId: Id,
                 Evidence: hit.Evidence,

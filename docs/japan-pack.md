@@ -1,4 +1,4 @@
-# Japan country pack (PRIVON 0.4.1, work packages 041-JP-WP01 and 041-JP-WP01R)
+# Japan country pack (PRIVON 0.4.1, work packages 041-JP-WP01, 041-JP-WP01R and 041-JP-WP01R2)
 
 This document records what the Japan pack detects, on what official basis, what it deliberately does **not** detect, and how it is wired into the product.
 It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing.
@@ -24,6 +24,14 @@ It is a scope statement, not a security guarantee: a detector finding a value is
 - **Japan cannot take Korean and Global protection down with it.** An exception from any detector fails the whole scan, so every Japan pattern is bounded (no
   unbounded blank runs, no unbounded line breaks) and the overlap bookkeeping is linear. Tests scan hostile inputs of 100,000+ characters and require both a bounded time
   and that Korean / Global candidates are identical with Japan on and off.
+- **Neighbouring values keep their own spans.** An address ends at its own house number: a house-number chain starts at a digit boundary, never starts with `0`, and has at most
+  8 digits, so a phone number (`03-1234-5678`, `010-1234-5678`, `+81 3-...`), a resident registration number or a card number that follows an address is never absorbed into it. (WP01
+  let the address swallow a following phone number, which hid it when Address was OFF, and let an adjacent Level 3 value suppress the address.) A name ends before the label of the next
+  field on the line (住所, 電話, 生年月日 …).
+- **Malformed Unicode cannot fail the scan.** The shared resolver rejects a candidate whose canonical value is not a valid scalar sequence, and a rejection fails the whole scan
+  (Korean and Global protection included). Japan canonical values are therefore sanitized (an unpaired surrogate becomes U+FFFD in the canonical value only; the raw span is
+  untouched and never split). This was a defect introduced by WP01 (the address and name canonical values were raw text); the shipped Korean/Global detectors did not fail on the
+  same inputs in the probes run for WP01R2 (not an exhaustive proof).
 - **Character forms.** The Japan detectors fold their own copy of the text (full-width letters, digits and punctuation, the ideographic space, half-width katakana with
   voiced marks and U+FF70, compatibility ideographs, zero-width characters) and map every span back to exact raw UTF-16 positions. A surrogate-pair kanji is one character and
   a span never splits it. The shared `TextNormalizer` is not used or changed, and no global NFKC is applied.
@@ -38,10 +46,10 @@ It is a scope statement, not a security guarantee: a detector finding a value is
 | `jp.passport` | 160 | 3 | Japanese label (旅券 / パスポート, with or without 番号 / No.) + 2 letters + 7 digits | PPC "individual identification code" list names the passport number. The 2+7 shape is confirmed from secondary sources only (see *Not verified against a primary text*). |
 | `jp.driver_license` | 36 | 3 | label with 番号 / No. (運転免許証番号, 免許証番号 …) + 12 digits; the short labels (免許証, 運転免許証, 免許) need a real separator (`:`, `\|`, tab, line break), not just a blank | PPC list names the driver's licence number. The 12-digit structure (committee code, year, serial, check digit, reissue count) follows the National Police Agency document "運転免許証の番号の形式及び内容について" as quoted by secondary sources; its check digit is **not** public, so none is checked. |
 | `jp.residence_card` | 180 | 3 | label (在留カード番号 / Residence Card No.) + 2 letters + 8 digits + 2 letters | Immigration Services Agency specimen card ("AB12345678CD"). |
-| `jp.bank_account` | 190 | 3 | `口座番号`, or `口座` / `預金口座` with a real separator, or `普通/当座/貯蓄` + exactly 7 digits that are **not an amount** (no 円 / 万 / ドル … after them, no decimal or thousands grouping) | Zengin transfer format: 7-digit account number (bank code 4, branch 3). |
+| `jp.bank_account` | 190 | 3 | `口座番号`, or `口座` / `預金口座` with a real separator, or `普通/当座/貯蓄` + exactly 7 digits that are **not an amount** (no 円 / 万 / ドル … after them, no decimal, and no thousands group such as `1234567,000` after a plain label). In a delimited row the next cell is not a thousands group: `普通,1234567,0312345678` and `普通,1234567,001` give the account `1234567` exactly (the bare ten-digit phone run is still not claimed) | Zengin transfer format: 7-digit account number (bank code 4, branch 3). |
 | `jp.phone` | 315 | 2 | mobile `070/080/090` and IP `050` (3-4-4, separators optional), `060` + 1..9 (see below), `+81` forms, and **hyphenated** fixed-line numbers (`0A-BBBB-CCCC` for 03/04/06; 3-3-4, 4-2-4, 5-1-4 elsewhere); toll-free and other service prefixes are excluded | Sōmu-shō numbering plan: 070/080/090/050 are 11 digits, fixed-line numbers 10 digits. Two-digit area codes are 03, 04 and 06 (the city of Tokorozawa prints `04-2998-1111`). |
-| `jp.address` | 335 | 2 | one of the 47 prefectures + a municipality designator (市 区 町 村 郡) + a house-number element (丁目/番地/番/号, kanji numerals, a bare number after 丁目, or hyphen-joined numbers); one or two blanks between components are allowed; a preceding `〒` postal code is included, and so is a building/room tail introduced by a building keyword (ビル, マンション, ハイツ, タワー …) | Japan Post postal-code data lists the 47 prefectures; no postal-code authority snapshot is embedded. |
-| `jp.name` | 355 | 2 (explicit boundary) / 1 (generic label, subject-particle form, bare blank) | label + an **explicit boundary** (`: = \| , 、`, a tab, a line break, or `「…」` / `(…)`) + Japanese-script value (up to three tokens separated by one blank). Specific labels: 氏名, お名前, フルネーム, 本名, 姓, 名, ふりがな …; generic: 名前, `Name:`. The form `氏名は田中一郎です` is read only as a question (Level 1) and only with a copula. Adjacent text is no boundary (`氏名を入力してください`, `氏名または名称`, `名前を付けて保存`, `名前解決` are never names). | Context only; no official name list exists. A closed list of interface words and function words is excluded (a heuristic, not a name authority). |
+| `jp.address` | 335 | 2 | one of the 47 prefectures + a municipality designator (市 区 町 村 郡) + a house-number element (丁目/番地/番/号, kanji numerals, a bare number after 丁目, or hyphen-joined numbers); one or two blanks between components are allowed; a hyphen chain is a house number only if it starts at a digit boundary, does not start with 0 and has at most 8 digits; a preceding `〒` postal code is included, and so is a building/room tail introduced by a building keyword (ビル, マンション, ハイツ, タワー …) | Japan Post postal-code data lists the 47 prefectures; no postal-code authority snapshot is embedded. |
+| `jp.name` | 355 | 2 (explicit boundary) / 1 (generic label, subject-particle form, bare blank) | label + an **explicit boundary** (`: = \| , 、`, a tab, a line break, or `「…」` / `(…)`) + Japanese-script value (up to three tokens separated by one blank). Specific labels: 氏名, お名前, フルネーム, 本名, 姓, 名, ふりがな …; generic: 名前, `Name:`. The form `氏名は田中一郎です` is read only as a question (Level 1) and only with a copula. Adjacent text is no boundary (`氏名を入力してください`, `氏名または名称`, `名前を付けて保存`, `名前解決` are never names). A name stops before the label of the next field on the line; a space-separated name followed by such a label (`氏名 山田太郎 生年月日 …`, `お名前 佐藤花子 電話 …`) is read as a labelled record (Level 2). A table header cell that is itself a field name (`電話番号`, `年齢`, `性別`, `生年月日`, `メールアドレス`, `部署`, `住所` …; a closed list, no suffix rule) is never a name. After a structured label with a specific label a name may begin with a function word (`等々力 太郎`, `からさわ たろう`); a bare function word is never a name. | Context only; no official name list exists. A closed list of interface words and function words is excluded (a heuristic, not a name authority). |
 
 Level 3 values always ask for the user's decision, as Korean and U.S. Level 3 values do; Level 2 values are protected without asking.
 
@@ -54,9 +62,13 @@ WP01; it is not a claim that 060 numbers are in use, and the policy was not wide
 
 ### Japan Post Bank
 
-Japan Post Bank transfer instructions use a **5-digit `記号` and an 8-digit `番号`**
-([official page](https://www.jp-bank.japanpost.jp/kojin/sokin/furikomi/kj_sk_fm_furikomi.html)), not the 7-digit Zengin account number. `jp.bank_account` reads only the
-7-digit form, so an 8-digit Japan Post Bank `番号` is deliberately not matched and is never confused with an ordinary bank account. A dedicated detector is **DEFERRED**.
+Japan Post Bank's own account identifier is a **5-digit `記号` and a `番号`** of 8 digits (7 or fewer for some account kinds)
+([official page](https://www.jp-bank.japanpost.jp/kojin/sokin/furikomi/kj_sk_fm_furikomi.html)); the page says these cannot be used for transfers from other banks, which use
+`店名`, `預金種目` and a `口座番号` instead. The digit count of that inbound `口座番号` and the rule that derives it from `記号・番号` are given only in images on the official pages
+and were **not verified** here. Consequences, stated exactly: `jp.bank_account` does not read `記号・番号` pairs at all; an 8-digit `番号` is not matched; a labelled `口座番号`
+of exactly 7 digits is matched whichever bank it belongs to (the detector knows labels and shapes, not banks), which for a Japan Post Bank inbound `口座番号` of 7 digits would
+protect it. An earlier version of this page claimed a Japan Post Bank number could never be confused with an ordinary account number; that was not established and is withdrawn.
+A dedicated Japan Post Bank detector is **DEFERRED**.
 
 ## Deferred (DEFERRED — not implemented, on purpose)
 
@@ -67,6 +79,7 @@ Japan Post Bank transfer instructions use a **5-digit `記号` and an 8-digit `�
 | Postal code alone | Identifies an area, not a dwelling; it is included only when it prefixes an address. |
 | Municipality-only addresses (no prefecture, e.g. `西新宿2丁目8`), prefecture + municipality with no house number | Needs the full municipal list; an area is not a dwelling. A text whose address cannot be delimited is **not claimed at all**, so it is never half-protected. |
 | A building name that has no recognised building keyword | The address span ends at the house number; the building name stays outside it (a documented limit, not a claim of full coverage). |
+| Contiguous ten-digit fixed-line numbers inside a CSV cell (`普通,1234567,0312345678`) | A bare digit run; only the account is claimed (see the bank row). |
 | Header-row tables (labels in one row, values in the next) and CSV with a header | Pairing columns needs table structure; pairing rows by position would risk joining different rows. |
 | Honorific patterns (山田様, 田中さん) and names without a label | Too ambiguous without a name authority. |
 | English-label passport and driver's licence | The same shapes exist in other countries' documents. |
