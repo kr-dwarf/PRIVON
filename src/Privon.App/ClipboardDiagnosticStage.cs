@@ -85,4 +85,25 @@ internal enum ClipboardDiagnosticStage
     /// record answering "how did this attempt end." See
     /// <see cref="ClipboardDiagnosticTerminalReason"/>.</summary>
     AttemptTerminal,
+
+    // ---- 041-JP-TRIGGER-03 (non-release diagnostic): emitted ONLY when the coordinator was built with intake diagnostics on. Appended last so
+    // every earlier value keeps its number. ----
+
+    /// <summary>The coordinator's foreground handler received a foreground signal (carries the monitor's signal id and the new item id).</summary>
+    ForegroundSignalReceived,
+
+    /// <summary>An item was written to the shared mailbox; carries how many items were pending just before the write (1 means the write replaced the older one).</summary>
+    IntakeEnqueued,
+
+    /// <summary>The worker dequeued an item (either trigger).</summary>
+    IntakeDequeued,
+
+    /// <summary>The intake captured the foreground target and the authorization decision was made (either trigger).</summary>
+    IntakeCaptured,
+
+    /// <summary>The intake tried to claim the evaluation of a generation (either trigger): success, or why it was refused.</summary>
+    ClaimAttempted,
+
+    /// <summary>An item ended in the intake before the privacy pipeline ran (unauthorized, claim refused, exception) or a bounded retry stopped.</summary>
+    IntakeTerminal,
 }

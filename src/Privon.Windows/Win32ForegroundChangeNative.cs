@@ -41,7 +41,7 @@ namespace Privon.Windows;
 /// reentrant invocation is inherently safe -- there is no nested work for a reentrant call to race
 /// against.
 /// </summary>
-internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative
+internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative, IForegroundChangeNativeDiagnostics
 {
     private const uint WM_APP = 0x8000;
     private const uint ShutdownMessageId = WM_APP + 1;
@@ -70,6 +70,17 @@ internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative
     private GCHandle _winEventProcHandle;
     private nint _hookHandle;
     private nint _ownerHwnd;
+
+    // 041-JP-TRIGGER-03 (non-release diagnostic): hook-callback counters. Written ONLY with interlocked/volatile operations from the
+    // WinEvent callback (no I/O, no allocation, no waiting), read by the owner thread. Disabled (a single volatile read) unless the
+    // monitor enabled them because a diagnostic subscriber exists.
+    private volatile bool _countersEnabled;
+    private long _callbacksObserved;
+    private long _callbacksAccepted;
+    private long _postFailures;
+    private long _lastHwnd;
+    private long _lastEventTimeMs;
+    private long _lastCallbackTicks;
 
     public Win32ForegroundChangeNative()
     {
@@ -208,10 +219,36 @@ internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative
         // Bounded, reentrancy-safe, touches no shared mutable state beyond a single PostMessageW call
         // (see this type's own WINEVENT_CALLBACK_CONTRACT doc) -- never resolves identity, never raises
         // any managed event directly, never blocks.
-        if (!IsAcceptableForegroundEvent(eventType, hwnd)) return;
+        if (!IsAcceptableForegroundEvent(eventType, hwnd))
+        {
+            if (_countersEnabled) ObserveCallback(accepted: false, posted: false, hwnd, dwmsEventTime);
+            return;
+        }
 
-        NativeMethods.PostMessageW(_ownerHwnd, ForegroundChangedMessageId, IntPtr.Zero, IntPtr.Zero);
+        bool posted = NativeMethods.PostMessageW(_ownerHwnd, ForegroundChangedMessageId, IntPtr.Zero, IntPtr.Zero);
+        if (_countersEnabled) ObserveCallback(accepted: true, posted, hwnd, dwmsEventTime);
     }
+
+    public void EnableCounters() => _countersEnabled = true;
+
+    /// <summary>Counts one hook callback. Interlocked/volatile operations only; internal so a test can drive it without a real hook.</summary>
+    internal void ObserveCallback(bool accepted, bool posted, nint hwnd, uint eventTimeMs)
+    {
+        Interlocked.Increment(ref _callbacksObserved);
+        if (accepted) Interlocked.Increment(ref _callbacksAccepted);
+        if (accepted && !posted) Interlocked.Increment(ref _postFailures);
+        Interlocked.Exchange(ref _lastHwnd, hwnd);
+        Interlocked.Exchange(ref _lastEventTimeMs, eventTimeMs);
+        Interlocked.Exchange(ref _lastCallbackTicks, System.Diagnostics.Stopwatch.GetTimestamp());
+    }
+
+    public ForegroundHookCounters ReadCounters() => new(
+        Interlocked.Read(ref _callbacksObserved),
+        Interlocked.Read(ref _callbacksAccepted),
+        Interlocked.Read(ref _postFailures),
+        Interlocked.Read(ref _lastHwnd),
+        (uint)Interlocked.Read(ref _lastEventTimeMs),
+        Interlocked.Read(ref _lastCallbackTicks));
 
     private static class NativeMethods
     {

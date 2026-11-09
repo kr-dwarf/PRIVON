@@ -47,6 +47,10 @@ public sealed class ForegroundTargetInspector : IDisposable
     public ForegroundTargetSnapshot Capture() =>
         ForegroundIdentityCapture.TryCapture(_source, out var snapshot) ? snapshot : default;
 
+    /// <summary>041-JP-TRIGGER-03 (non-release diagnostic) -- <see cref="Capture()"/> plus the step that failed when the result is unresolved.</summary>
+    public ForegroundTargetSnapshot Capture(out ForegroundCaptureFailureStep failureStep) =>
+        ForegroundIdentityCapture.TryCapture(_source, out var snapshot, out failureStep) ? snapshot : default;
+
     /// <summary>
     /// PRIVON 0.3.0 Gate 1C.1 -- disposes the underlying <see cref="IForegroundTargetSource"/> if it
     /// holds disposable native resources (the real production <c>Win32ForegroundTargetSource</c>

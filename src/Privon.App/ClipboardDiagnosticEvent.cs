@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Privon.Windows;
 
 namespace Privon.App;
@@ -100,6 +101,113 @@ internal sealed class ClipboardDiagnosticEvent
     /// proof that a deliberately sensitive-looking exception <c>Message</c> never reaches this
     /// field.</summary>
     public string? ExceptionTypeName { get; init; }
+
+    // ---- 041-JP-TRIGGER-03 (non-release diagnostic): monotonic time and the intake observations. Numbers, flags and enums only. ----
+
+    /// <summary><see cref="Stopwatch.GetTimestamp"/> at construction: monotonic, comparable across threads and with the Windows-layer
+    /// observations of the same process (unlike <see cref="CapturedAtUtc"/>, which is wall-clock).</summary>
+    public long MonotonicTicks { get; init; } = Stopwatch.GetTimestamp();
+
+    /// <summary>Which trigger produced the item this observation is about.</summary>
+    public ClipboardCoordinatorTriggerKind? Trigger { get; init; }
+
+    /// <summary>Correlates every observation of ONE mailbox item (assigned when the item is written; 0 / absent when intake diagnostics are off).</summary>
+    public long? ItemId { get; init; }
+
+    /// <summary>The Windows-layer foreground signal id (<c>ForegroundChangeMonitor.CurrentSignalId</c>) the item was created for; absent for clipboard items.</summary>
+    public long? SignalId { get; init; }
+
+    /// <summary>Items pending in the mailbox just before this item was written (absent when the mailbox cannot count).</summary>
+    public int? PendingBeforeWrite { get; init; }
+
+    public PackageIdentityResolution? PackageIdentity { get; init; }
+    public ForegroundCaptureFailureStep? CaptureFailure { get; init; }
+    public ClipboardAuthorizationKind? AuthorizationKind { get; init; }
+    public TargetGateRejection? GateRejection { get; init; }
+    public bool? ClaimSucceeded { get; init; }
+    public ClaimFailureKind? ClaimFailure { get; init; }
+    public ClipboardEvaluationState? EvaluationStateObserved { get; init; }
+    public long? CurrentGenerationAfter { get; init; }
+    public IntakeEndReason? IntakeEnd { get; init; }
+
+    public static ClipboardDiagnosticEvent ForegroundSignalReceived(long observedGeneration, long itemId, long signalId) => new()
+    {
+        AttemptId = observedGeneration,
+        Stage = ClipboardDiagnosticStage.ForegroundSignalReceived,
+        Trigger = ClipboardCoordinatorTriggerKind.ForegroundChanged,
+        ItemId = itemId,
+        SignalId = signalId == 0 ? null : signalId,
+    };
+
+    /// <param name="writeStartedTicks">The monotonic time taken just BEFORE the mailbox write: the event itself is built after the write (it carries
+    /// the result), by which time the worker may already have dequeued the item, so its own construction time would misorder the trace.</param>
+    public static ClipboardDiagnosticEvent IntakeEnqueued(
+        long attemptId, ClipboardCoordinatorTriggerKind trigger, long itemId, long signalId, int? pendingBeforeWrite, bool accepted, long writeStartedTicks) => new()
+        {
+            MonotonicTicks = writeStartedTicks,
+            AttemptId = attemptId,
+            Stage = ClipboardDiagnosticStage.IntakeEnqueued,
+            Trigger = trigger,
+            ItemId = itemId,
+            SignalId = signalId == 0 ? null : signalId,
+            PendingBeforeWrite = pendingBeforeWrite,
+            MailboxAccepted = accepted,
+        };
+
+    public static ClipboardDiagnosticEvent IntakeDequeued(long attemptId, ClipboardCoordinatorTriggerKind trigger, long itemId, long signalId) => new()
+    {
+        AttemptId = attemptId,
+        Stage = ClipboardDiagnosticStage.IntakeDequeued,
+        Trigger = trigger,
+        ItemId = itemId,
+        SignalId = signalId == 0 ? null : signalId,
+    };
+
+    public static ClipboardDiagnosticEvent IntakeCaptured(
+        long attemptId, ClipboardCoordinatorTriggerKind trigger, long itemId, long signalId, ForegroundTargetSnapshot target,
+        ForegroundCaptureFailureStep captureFailure, ClipboardAuthorizationKind authorizationKind, TargetGateRejection gateRejection) => new()
+        {
+            AttemptId = attemptId,
+            Stage = ClipboardDiagnosticStage.IntakeCaptured,
+            Trigger = trigger,
+            ItemId = itemId,
+            SignalId = signalId == 0 ? null : signalId,
+            TargetResolved = target.IsResolved,
+            TargetProcessId = target.IsResolved ? target.ProcessId : null,
+            TargetProcessName = target.IsResolved ? target.ProcessName : null,
+            PackageIdentity = target.IsResolved ? target.PackageIdentity : null,
+            CaptureFailure = captureFailure,
+            AuthorizationKind = authorizationKind,
+            TargetAuthorized = authorizationKind != ClipboardAuthorizationKind.Outside,
+            GateRejection = gateRejection,
+        };
+
+    public static ClipboardDiagnosticEvent ClaimAttempted(
+        long claimedGeneration, ClipboardCoordinatorTriggerKind trigger, long itemId, long signalId, bool succeeded,
+        ClaimFailureKind failure, ClipboardEvaluationState? stateObserved, long? currentGenerationAfter) => new()
+        {
+            AttemptId = claimedGeneration,
+            Stage = ClipboardDiagnosticStage.ClaimAttempted,
+            Trigger = trigger,
+            ItemId = itemId,
+            SignalId = signalId == 0 ? null : signalId,
+            ClaimSucceeded = succeeded,
+            ClaimFailure = failure,
+            EvaluationStateObserved = stateObserved,
+            CurrentGenerationAfter = currentGenerationAfter,
+        };
+
+    public static ClipboardDiagnosticEvent IntakeTerminal(
+        long attemptId, ClipboardCoordinatorTriggerKind trigger, long itemId, long signalId, IntakeEndReason reason, string? exceptionTypeName = null) => new()
+        {
+            AttemptId = attemptId,
+            Stage = ClipboardDiagnosticStage.IntakeTerminal,
+            Trigger = trigger,
+            ItemId = itemId,
+            SignalId = signalId == 0 ? null : signalId,
+            IntakeEnd = reason,
+            ExceptionTypeName = exceptionTypeName,
+        };
 
     public static ClipboardDiagnosticEvent AppClipboardChangeReceived(
         long attemptId, uint sequenceNumber, bool hasReliableSequence, bool hasUnicodeText) => new()
@@ -213,6 +321,7 @@ internal sealed class ClipboardDiagnosticEvent
         var parts = new List<string>
         {
             $"ts={CapturedAtUtc:O}",
+            $"monoUs={(long)(MonotonicTicks * 1_000_000.0 / Stopwatch.Frequency)}",
             $"attempt={AttemptId}",
             $"stage={Stage}",
         };
@@ -222,6 +331,10 @@ internal sealed class ClipboardDiagnosticEvent
             if (value is not null) parts.Add($"{name}={value}");
         }
 
+        Add("trigger", Trigger);
+        Add("item", ItemId);
+        Add("signal", SignalId);
+        Add("pendingBeforeWrite", PendingBeforeWrite);
         Add("sequenceNumber", SequenceNumber);
         Add("hasReliableSequence", HasReliableSequence);
         Add("hasUnicodeText", HasUnicodeText);
@@ -230,6 +343,15 @@ internal sealed class ClipboardDiagnosticEvent
         Add("targetProcessId", TargetProcessId);
         Add("targetProcessName", TargetProcessName);
         Add("targetAuthorized", TargetAuthorized);
+        Add("packageIdentity", PackageIdentity);
+        Add("captureFailure", CaptureFailure);
+        Add("authorizationKind", AuthorizationKind);
+        Add("gateRejection", GateRejection);
+        Add("claimSucceeded", ClaimSucceeded);
+        Add("claimFailure", ClaimFailure);
+        Add("evaluationState", EvaluationStateObserved);
+        Add("currentGenerationAfter", CurrentGenerationAfter);
+        Add("intakeEnd", IntakeEnd);
         Add("readOutcome", ReadOutcome);
         Add("writeOutcome", WriteOutcome);
         Add("clipboardMutated", ClipboardMutated);

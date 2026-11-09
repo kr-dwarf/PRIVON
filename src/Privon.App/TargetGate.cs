@@ -51,7 +51,7 @@ namespace Privon.App;
 /// </summary>
 internal static class TargetGate
 {
-    private const string SupportedChatGptProcessName = "ChatGPT";
+    internal const string SupportedChatGptProcessName = "ChatGPT";
 
     /// <summary>See this type's own SUPPORTED_IDENTITY_0_2_1 doc above.</summary>
     private const string SupportedPackageFamilyName = "OpenAI.Codex_2p2nqsd0c76g0";
@@ -80,7 +80,7 @@ internal static class TargetGate
     /// packaged process (however it might otherwise present) can never satisfy this rule, keeping
     /// the ChatGPT and Claude rules structurally mutually exclusive (see <see cref="Match"/>).
     /// </summary>
-    private const string SupportedClaudeProcessName = "claude";
+    internal const string SupportedClaudeProcessName = "claude";
 
     /// <summary>See this type's own CLAUDE_RULE doc above -- the ONE approved current publisher
     /// identity (Windows Multi-AI Authorization Contract Freeze, Gate 0B, real Authenticode

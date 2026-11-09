@@ -648,6 +648,10 @@ internal sealed class PrivonAppComposition : IDisposable
             _diagnostics = new FileClipboardDiagnosticRecorder(FileClipboardDiagnosticRecorder.CreateDefaultFilePath());
             _monitor.DiagnosticObserved += (_, windowsEvent) => _diagnostics.RecordWindowsEvent(windowsEvent);
             _monitor.WriteDiagnosticObserved += (_, writeEvent) => _diagnostics.RecordWriteDiagnosticEvent(writeEvent);
+
+            // 041-JP-TRIGGER-03 (non-release diagnostic): the foreground monitor's own observations, into the same file. Subscribed here, in
+            // BuildGraph, i.e. strictly before the monitor is started, so its hook counters are enabled before the hook exists.
+            _foregroundChangeMonitor.DiagnosticObserved += (_, foregroundEvent) => _diagnostics.RecordForegroundEvent(foregroundEvent);
         }
 
         _protectionStatus = new ClipboardProtectionStatusTracker(_diagnostics);
@@ -664,7 +668,8 @@ internal sealed class PrivonAppComposition : IDisposable
             _verifier,
             diagnostics: (IClipboardDiagnosticRecorder?)_protectionStatus ?? _diagnostics,
             foregroundTrigger: foregroundTrigger,
-            webAuthorizationSource: _webAuthorizationSource);
+            webAuthorizationSource: _webAuthorizationSource,
+            intakeDiagnostics: _enableDiagnostics);
 
         _resolver = new ClipboardDecisionActionResolver(
             _operationGate,
