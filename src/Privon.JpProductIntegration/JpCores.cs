@@ -554,14 +554,86 @@ internal static class JpAddressCore
         @"\G(?:[ァ-ヺー・一-鿿々A-Za-z0-9]{1,25}?" + Keyword + Room +
         @"|[ ](?:[^\s、。，,;；|]{1,25}?" + Keyword + Room + @"|[0-9]{1,4}(?:号室|号|階|F|f)))");
 
-    // 041-JP-TRIGGER-16 (D1). A building name WITHOUT a recognised keyword ("新宿ハイム", "サニーテラス") followed by its room ("101号室", "3階", "3F") used to stay outside the span, in
-    // plain text beside a protected address. It is part of the address when ALL of this holds: it directly follows the last house-number element (at most two blanks, or none, like every component of an address);
-    // the name is ONE token of 2..25 letters (katakana, kanji, ASCII letters; digits only after the first character) -- never a hiragana word, so a sentence ("に行きます 3階") is not a
-    // building; it is not a field label (備考, 電話 ...); and it is immediately followed by a room designator (a number plus 号室/号/階/F). The room designator is the evidence: a name
-    // with no room, or an independent number after it ("新宿ハイム 03-1234-5678"), is not claimed. Only used when the keyword Tail did not match; the span ends at the room, so the
-    // text after it is never taken, and a line break (not a blank) still ends the address.
+    // 041-JP-TRIGGER-16 (D1) / -18 (boundary refinement). A building name WITHOUT a recognised keyword ("新宿ハイム", "サニーテラス") followed by its room ("101号室", "3階", "3F") used to
+    // stay outside the span, in plain text beside a protected address. The candidate is ONE token of 2..25 letters (katakana, kanji, ASCII letters; digits only after the first
+    // character; never a hiragana word, so a sentence "に行きます 3階" is no building) that directly follows the last house-number element (at most two blanks, like every component of an
+    // address) and is immediately followed by a designator: a number plus 号室/号/階/F/f. The designator is the evidence, and BuildingTailLength decides whether it is enough:
+    //   * 号室 (a room) is specific to a dwelling and is enough for any such token;
+    //   * 階 / 号 / F / f also end ordinary text ("会議 3階", "台風 5号", "TEL 03F"), so they need a second piece of evidence: the token contains a katakana letter, as nearly every
+    //     name of a building without a keyword does ("ハイム", "テラス", "グランド新宿"); a kanji-only or ASCII-only name with only such a mark is NOT claimed (documented limit);
+    //   * a token that STARTS with a field label ("氏名山田太郎", "電話番号...") is that field glued to its value, never a building;
+    //   * the designator must END a word: "3階建て" (storeys), "3号線", "3号館", "3Fax" are not floors/rooms of this address and are never cut in the middle.
+    // A name with no designator, or an independent number after it ("新宿ハイム 03-1234-5678"), is not claimed. Only used when the keyword Tail did not match; the span ends at the
+    // designator, so the text after it is never taken, and a line break (not a blank) still ends the address.
     private static readonly Regex KeywordlessTail = JpPatterns.Make(
-        @"\G[ ]{0,2}(?<name>[ァ-ヺー・一-鿿々A-Za-z][ァ-ヺー・一-鿿々A-Za-z0-9]{1,24}?)[ ]{0,2}[0-9]{1,4}(?:号室|号|階|F|f)");
+        @"\G[ ]{0,2}(?<name>[ァ-ヺー・一-鿿々A-Za-z][ァ-ヺー・一-鿿々A-Za-z0-9]{1,24}?)[ ]{0,2}[0-9]{1,4}(?<mark>号室|号|階|F|f)");
+
+    // 041-JP-TRIGGER-18. A building whose KEYWORD is only the front part of its name ("パークハウス新宿 101号室", "グランドメゾン新宿 12階"): the keyword Tail stops at the keyword and used
+    // to leave the rest of the name and the room in plain text. When the keyword Tail matched WITHOUT a room, the rest of the name may follow it DIRECTLY (no blank; a blank-separated
+    // rest is several tokens, a documented limit) and is claimed together with its designator. The keyword already proves the building, so any designator is enough here; the word-end
+    // rule above still applies.
+    private static readonly Regex KeywordContinuation = JpPatterns.Make(
+        @"\G(?<name>[ァ-ヺー・一-鿿々A-Za-z][ァ-ヺー・一-鿿々A-Za-z0-9]{0,24}?)[ ]{0,2}[0-9]{1,4}(?<mark>号室|号|階|F|f)");
+
+    private static readonly Regex EndsWithDesignator = JpPatterns.Make(@"(?:号室|号|階|F|f)$");
+
+    // The length of the building/room tail that follows the address at <from> (0 = none). The keyword Tail decides first and is unchanged; the two rules above only add to it.
+    private static int BuildingTailLength(string text, int from)
+    {
+        var tail = Tail.Match(text, from);
+        if (tail.Success)
+        {
+            if (EndsWithDesignator.IsMatch(tail.Value)) return tail.Length;
+
+            var rest = KeywordContinuation.Match(text, from + tail.Length);
+            return rest.Success && EndsAtWordBoundary(text, rest) ? tail.Length + rest.Length : tail.Length;
+        }
+
+        var building = KeywordlessTail.Match(text, from);
+        if (!building.Success) return 0;
+
+        string name = building.Groups["name"].Value;
+        if (StartsWithFieldLabel(name)) return 0;
+        if (building.Groups["mark"].Value != "号室" && !HasKatakanaLetter(name)) return 0;
+
+        return EndsAtWordBoundary(text, building) ? building.Length : 0;
+    }
+
+    private static bool StartsWithFieldLabel(string name)
+    {
+        foreach (var label in JpNameCore.FieldWords)
+        {
+            if (name.StartsWith(label, StringComparison.Ordinal)) return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasKatakanaLetter(string name)
+    {
+        foreach (char c in name)
+        {
+            if (JpChars.IsKatakanaLetter(c)) return true;
+        }
+
+        return false;
+    }
+
+    // "3階建て" (storeys), "3号線" (a route), "3号館" (a building number), "3Fax" are not a floor or room of the address: the designator must not be the beginning of a longer word.
+    private static bool EndsAtWordBoundary(string text, Match m)
+    {
+        int end = m.Index + m.Length;
+        if (end >= text.Length) return true;
+
+        char next = text[end];
+        return m.Groups["mark"].Value switch
+        {
+            "階" => next != '建',
+            "号" => next is not ('線' or '館' or '棟'),
+            "F" or "f" => !char.IsAsciiLetterOrDigit(next),
+            _ => true,
+        };
+    }
 
     private static readonly Regex PostalBefore = JpPatterns.Make(
         @"(?:〒[ ]*)?(?<![0-9])(?<![0-9]" + JpPatterns.Hy + @")[0-9]{3}(?:" + JpPatterns.Hy + @")?[0-9]{4}[ ]*$|〒[ ]*$");
@@ -597,16 +669,7 @@ internal static class JpAddressCore
 
             if (addressEnd < 0) continue;
 
-            var tail = Tail.Match(text, addressEnd);
-            if (tail.Success)
-            {
-                addressEnd += tail.Length;
-            }
-            else
-            {
-                var building = KeywordlessTail.Match(text, addressEnd);
-                if (building.Success && !JpNameCore.FieldWords.Contains(building.Groups["name"].Value)) addressEnd += building.Length;
-            }
+            addressEnd += BuildingTailLength(text, addressEnd);
 
             int start = pref.Index;
             int lookBack = Math.Min(start, 16);
