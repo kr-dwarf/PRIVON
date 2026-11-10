@@ -736,7 +736,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     {
         // 041-JP-TRIGGER-08: the window the hook announced for THIS signal, read now (synchronously, on the monitor's thread) and carried in the item. 0 when the trigger
         // offers no hint or reading it fails -- a failing hint must never cost the signal itself.
-        long announcedWindow = ReadAnnouncedWindow();
+        long announcedWindow = ReadAnnouncedHandle();
 
         if (!_intakeDiagnostics)
         {
@@ -1256,7 +1256,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         }
     }
 
-    private long ReadAnnouncedWindow()
+    private long ReadAnnouncedHandle()
     {
         try { return (_foregroundTrigger as IForegroundSignalHint)?.AnnouncedWindow ?? 0; }
         catch { return 0; }
