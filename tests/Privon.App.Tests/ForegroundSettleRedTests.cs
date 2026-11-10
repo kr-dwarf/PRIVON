@@ -644,7 +644,8 @@ public class ForegroundSettleRedTests
         await AssertNothingWasReEvaluatedAsync(rig);
     }
 
-    // RED: the hint belongs to the signal it arrived with. A later change of the trigger's current hint must not change what an already-queued signal means.
+    // RED: the hint is read ONCE, when the signal's handler runs, and travels in the work item. A later change of the trigger's current value must not change what an
+    // already-queued item means. (It is the latest announcement at that moment, not a guaranteed per-event association -- see IForegroundSignalHint.)
     [Fact]
     public async Task A6_TheHintIsTakenWhenTheSignalArrives_NotWhenTheWorkerRuns()
     {

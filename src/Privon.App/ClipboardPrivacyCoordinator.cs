@@ -734,8 +734,9 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// </summary>
     private void OnForegroundChanged(object? sender, EventArgs e)
     {
-        // 041-JP-TRIGGER-08: the window the hook announced for THIS signal, read now (synchronously, on the monitor's thread) and carried in the item. 0 when the trigger
-        // offers no hint or reading it fails -- a failing hint must never cost the signal itself.
+        // 041-JP-TRIGGER-08 / -10: the window of the latest accepted foreground announcement, read now (synchronously, on the monitor's thread) and carried in the item. It is a
+        // NON-AUTHORITATIVE hint and need not belong to the announcement that raised THIS signal. 0 when the trigger offers no hint or reading it fails -- a failing hint
+        // must never cost the signal itself.
         long announcedWindow = ReadAnnouncedHandle();
 
         if (!_intakeDiagnostics)
@@ -1271,9 +1272,10 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// ARMING (every condition must be provable; any doubt returns <c>null</c> = the behavior before this change, with the item ending as unauthorized):
     ///   1. the lifecycle offers a read-only evaluation state and the current generation is NOT evaluated (a missing state view is never assumed to mean "not evaluated");
     ///   2. a reliable clipboard sequence is known for that generation (so "the same clipboard" can be verified later);
-    ///   3. the window the hook announced for THIS signal is owned by a process that the unchanged <see cref="TargetGate"/> would accept, and that process is not the one the
-    ///      capture already reported (the capture disagrees with the announcement -- the lag). The announcement is a HINT: it only decides whether a re-capture is worth
-    ///      making, it is never the authorization, and a missing / unresolvable / throwing hint source means "no".
+    ///   3. the window of the latest accepted foreground announcement (read when this signal arrived; not guaranteed to be the one that raised it) is owned by a process
+    ///      that the unchanged <see cref="TargetGate"/> would accept, and that process is not the one the capture already reported (the capture disagrees with the
+    ///      announcement -- the lag). The announcement is a HINT: it only decides whether a re-capture is worth making, it is never the authorization, and a missing /
+    ///      unresolvable / throwing hint source means "no".
     ///
     /// EACH ATTEMPT (at most <see cref="ForegroundRecoveryRetriesContractDefault"/>): wait the fixed interval through the <see cref="IClipboardRetryDelay"/> seam; stop if the
     /// coordinator is no longer running (Stop / Dispose) or the generation changed (a newer copy has its own trigger); capture the foreground AGAIN and judge it with the

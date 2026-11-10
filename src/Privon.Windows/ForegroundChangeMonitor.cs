@@ -50,9 +50,23 @@ namespace Privon.Windows;
 /// responsibility belongs entirely to a future App-owned layer (Phase 0.2C), never here.
 ///
 /// EVENT_MODEL: <see cref="ForegroundChanged"/> is a plain, metadata-free <see cref="EventHandler"/> --
-/// no HWND, PID, process name, or window title of any kind is ever exposed (STEP56's frozen
+/// the EVENT itself carries no HWND, PID, process name, or window title of any kind (STEP56's frozen
 /// EVENT_PAYLOAD = NONE decision, matching <see cref="SessionLockMonitor.Locked"/>'s own identical
-/// shape).
+/// shape). That decision is unchanged.
+///
+/// ANNOUNCED_WINDOW_HINT (041-JP-TRIGGER-10, Controller-approved NARROW amendment of the STEP56 contract; nothing
+/// else in STEP56 is amended): SEPARATELY from the event, <see cref="LastAnnouncedWindow"/> offers the window
+/// handle of the most recent ACCEPTED foreground announcement, as a NON-AUTHORITATIVE HINT. Its terms are exactly:
+///   1. the event stays the payload-free <see cref="EventHandler"/>; the hint is not part of it;
+///   2. the value is "the latest accepted announcement at the moment it is read". It is NOT a record of which
+///      announcement raised which signal: announcements that arrive before an earlier signal is dequeued overwrite
+///      one another, so a signal may read the window of a LATER announcement. A one-to-one event-to-window
+///      correspondence is neither provided nor to be assumed;
+///   3. a reader may use it ONLY to decide whether a fresh re-capture is worth making (that decision itself is
+///      the subscriber's, never this monitor's);
+///   4. it authorizes nothing: the only authorization is a NEW target capture judged by the unchanged TargetGate;
+///   5. this monitor still exposes no PID, process name or title -- who owns a window is resolved elsewhere, as a
+///      hint again (see <see cref="IForegroundOwnerSource"/>).
 ///
 /// CALLBACK_THREAD_CONTRACT: <see cref="ForegroundChanged"/> is raised synchronously on the dedicated
 /// owner thread -- never marshaled, never invoked via the thread pool -- exactly mirroring
@@ -100,9 +114,11 @@ public sealed class ForegroundChangeMonitor : IDisposable
     private long _announcedWindow;
 
     /// <summary>
-    /// 041-JP-TRIGGER-08. The window the hook announced for the signal currently being delivered (0 = unknown). Set on the owner thread BEFORE the subscribers run, so a
-    /// subscriber that runs synchronously on that thread reads the window of the signal it is handling. A plain number, kept OUT of the event itself (the event stays
-    /// the payload-free <see cref="EventHandler"/>): it names a window, not an owner and not a verdict, and a subscriber may use it only as a hint.
+    /// 041-JP-TRIGGER-08 / -10. The window handle of the latest ACCEPTED foreground announcement as of the moment this signal started to be delivered (0 = none or unknown).
+    /// Set on the owner thread BEFORE the subscribers run. A NON-AUTHORITATIVE HINT (see this type's ANNOUNCED_WINDOW_HINT terms): it is the NEWEST announcement, not
+    /// necessarily the one that raised THIS signal -- a signal can read the window of a later announcement -- so it must never be treated as "the window of this event".
+    /// A plain number, kept OUT of the payload-free event; it names a window, not an owner and not a verdict. Its only permitted use is deciding whether a fresh
+    /// re-capture is worth making; the final authorization is always a new target capture judged by TargetGate.
     /// </summary>
     public long LastAnnouncedWindow => Volatile.Read(ref _announcedWindow);
 

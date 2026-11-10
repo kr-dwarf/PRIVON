@@ -1,10 +1,11 @@
 namespace Privon.Windows;
 
 /// <summary>
-/// 041-JP-TRIGGER-08. The window handle the foreground hook most recently ANNOUNCED (0 = none yet). Kept by the native layer with one interlocked write in the hook
-/// callback (no I/O, no allocation, no waiting) and handed out by <see cref="ForegroundChangeMonitor.LastAnnouncedWindow"/> while a signal is delivered. A number only:
-/// it says nothing about who owns the window and is never an authorization. OPTIONAL companion of <see cref="IForegroundChangeNative"/>: a native layer without it
-/// simply announces no window.
+/// 041-JP-TRIGGER-08 / -10. The window handle the foreground hook most recently ANNOUNCED (0 = none yet). Kept by the native layer with one interlocked write in the hook
+/// callback (no I/O, no allocation, no waiting) and handed out by <see cref="ForegroundChangeMonitor.LastAnnouncedWindow"/> when a signal is delivered. It is the LATEST
+/// accepted announcement, overwritten by every later one: it is not tied to the announcement that raised a particular signal (see the monitor's ANNOUNCED_WINDOW_HINT
+/// terms). A number only: it says nothing about who owns the window and is never an authorization. OPTIONAL companion of <see cref="IForegroundChangeNative"/>: a native
+/// layer without it simply announces no window.
 /// </summary>
 internal interface IForegroundChangeNativeAnnouncement
 {

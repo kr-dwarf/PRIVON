@@ -54,8 +54,9 @@ internal readonly record struct ClipboardCoordinatorWorkItem
     /// <summary>041-JP-TRIGGER-03 (non-release diagnostic): the Windows-layer foreground signal id this item was created for (0 = none / unknown). Never read by any decision.</summary>
     public long SignalId { get; }
 
-    /// <summary>041-JP-TRIGGER-08: the window the foreground hook announced for THIS signal, taken when the signal arrived (0 = unknown / not a foreground item).
-    /// A hint for the coordinator's re-capture decision only; never an authorization.</summary>
+    /// <summary>041-JP-TRIGGER-08 / -10: the window of the latest accepted foreground announcement as read when the signal arrived (0 = unknown / not a foreground item).
+    /// Not guaranteed to belong to the announcement that raised THIS signal (see <see cref="IForegroundSignalHint"/>). A hint for the coordinator's re-capture decision only;
+    /// never an authorization.</summary>
     public long AnnouncedWindow { get; }
 
     private ClipboardCoordinatorWorkItem(ClipboardCoordinatorTriggerKind kind, long clipboardGeneration, long itemId, long signalId, long announcedWindow = 0)

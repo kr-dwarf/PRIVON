@@ -40,7 +40,8 @@ internal sealed class ClipboardForegroundTrigger : IClipboardForegroundTrigger, 
     /// <summary>041-JP-TRIGGER-03 (non-release diagnostic): the id of the signal being delivered (0 when the monitor has no diagnostic subscriber).</summary>
     public long CurrentSignalId => _monitor.CurrentSignalId;
 
-    /// <summary>041-JP-TRIGGER-08: the window the hook announced for the signal being delivered (a hint only; see <see cref="IForegroundSignalHint"/>).</summary>
+    /// <summary>041-JP-TRIGGER-08 / -10: the window of the latest accepted foreground announcement (a NON-AUTHORITATIVE hint, not necessarily the announcement that raised
+    /// the signal being delivered; see <see cref="IForegroundSignalHint"/>).</summary>
     public long AnnouncedWindow => _monitor.LastAnnouncedWindow;
 
     public void Start() => _monitor.Start();
