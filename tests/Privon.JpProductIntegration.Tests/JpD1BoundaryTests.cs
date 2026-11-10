@@ -87,9 +87,9 @@ public sealed class JpD1BoundaryTests
     }
 
     // Documented limit, pinned so a later change of it is a decision and not an accident: a kanji-only or ASCII-only name with only a floor mark (no 号室) has nothing that
-    // separates it from the ordinary words above, so it is not claimed.
+    // separates it from the ordinary words above, so it is not claimed. (041-JP-TRIGGER-19: the Controller approved ONE exception, a name that ends with the building noun 館;
+    // "安田生命館 12階" moved from this limit to JpD1BuildingNounTests, which also pins the candidates that were NOT added.)
     [Theory]
-    [InlineData("東京都新宿区西新宿2-8-1 安田生命館 12階")]
     [InlineData("東京都新宿区西新宿2-8-1 ABC 3F")]
     public void D1b_documented_limit_a_name_with_no_katakana_and_only_a_floor_mark_is_not_claimed(string text)
     {

@@ -560,7 +560,8 @@ internal static class JpAddressCore
     // address) and is immediately followed by a designator: a number plus 号室/号/階/F/f. The designator is the evidence, and BuildingTailLength decides whether it is enough:
     //   * 号室 (a room) is specific to a dwelling and is enough for any such token;
     //   * 階 / 号 / F / f also end ordinary text ("会議 3階", "台風 5号", "TEL 03F"), so they need a second piece of evidence: the token contains a katakana letter, as nearly every
-    //     name of a building without a keyword does ("ハイム", "テラス", "グランド新宿"); a kanji-only or ASCII-only name with only such a mark is NOT claimed (documented limit);
+    //     name of a building without a keyword does ("ハイム", "テラス", "グランド新宿"), or the name ends with the building noun 館 (BuildingNouns, TRIGGER-19, "安田生命館 12階"); any other
+    //     kanji-only or ASCII-only name with only such a mark is NOT claimed (documented limit);
     //   * a token that STARTS with a field label ("氏名山田太郎", "電話番号...") is that field glued to its value, never a building;
     //   * the designator must END a word: "3階建て" (storeys), "3号線", "3号館", "3Fax" are not floors/rooms of this address and are never cut in the middle.
     // A name with no designator, or an independent number after it ("新宿ハイム 03-1234-5678"), is not claimed. Only used when the keyword Tail did not match; the span ends at the
@@ -594,7 +595,7 @@ internal static class JpAddressCore
 
         string name = building.Groups["name"].Value;
         if (StartsWithFieldLabel(name)) return 0;
-        if (building.Groups["mark"].Value != "号室" && !HasKatakanaLetter(name)) return 0;
+        if (building.Groups["mark"].Value != "号室" && !HasKatakanaLetter(name) && !EndsWithBuildingNoun(name)) return 0;
 
         return EndsAtWordBoundary(text, building) ? building.Length : 0;
     }
@@ -608,6 +609,16 @@ internal static class JpAddressCore
 
         return false;
     }
+
+    // 041-JP-TRIGGER-19 (Controller-approved, LIMITED). The building nouns that, at the END of a name, are the second piece of evidence for the weak marks (階 / 号 / F / f) when the name
+    // has no katakana letter ("安田生命館 12階"). A closed list, deliberately ONE entry:
+    //   館  -- the ending of building-use words that the Building Standard Law material names (映画館, 体育館, 旅館) and of the names of halls and annexes (会館, 本館, 別館).
+    // Candidates considered and NOT added, because no primary source or repository evidence supports them as building-name endings in an address (a building name is chosen by its owner
+    // and no address standard defines it): 邸 (a person's residence), 棟 (a unit or wing count, "A棟"), 寮 (colloquial; the statute's word is 寄宿舎). Each is pinned as a limit by a test, so
+    // adding one is a decision. An ASCII-only name ("ABC 3F") is never widened: nothing separates it from "TEL 03F".
+    private static readonly char[] BuildingNouns = ['館'];
+
+    private static bool EndsWithBuildingNoun(string name) => name.Length > 0 && Array.IndexOf(BuildingNouns, name[^1]) >= 0;
 
     private static bool HasKatakanaLetter(string name)
     {
