@@ -181,4 +181,41 @@ public class ForegroundAnnouncementTests
             typeof(IForegroundOwnerSource).GetMethods(),
             m => m.Name.Contains("Confirm", StringComparison.OrdinalIgnoreCase));
     }
+
+    // ---------------------------------------------------------------- 041-JP-TRIGGER-10 I-2: consecutive announcements -- OBSERVED, NOT GUARANTEED
+    // This records what happens when announcement B arrives before the signal of announcement A is dequeued. It documents a property of the hint (the NEWEST announcement
+    // wins); it is NOT a promise that an event is tied to its own window. What the coordinator does with such signals is pinned in ForegroundSettleRedTests (I2a, I2b).
+    [Fact]
+    public async Task Monitor_WhenALaterAnnouncementArrivesBeforeAnEarlierSignalIsDequeued_TheEarlierSignalReadsTheLaterWindow()
+    {
+        var native = new FakeForegroundChangeNative();
+        var monitor = new ForegroundChangeMonitor(native);
+        var seen = new ConcurrentQueue<long>();
+        using var firstEntered = new ManualResetEventSlim(false);
+        using var releaseFirst = new ManualResetEventSlim(false);
+        int calls = 0;
+        monitor.ForegroundChanged += (_, _) =>
+        {
+            seen.Enqueue(monitor.LastAnnouncedWindow);
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                firstEntered.Set();
+                releaseFirst.Wait(WaitTimeout);                                   // hold the owner thread inside the first signal so the next two messages queue up
+            }
+        };
+
+        monitor.Start();
+        native.AnnouncedWindowToReport = 11;                                      // announcement X
+        native.RaiseForegroundChanged();
+        Assert.True(firstEntered.Wait(WaitTimeout));
+        native.AnnouncedWindowToReport = 22;                                      // announcement A ... its signal is queued
+        native.RaiseForegroundChanged();
+        native.AnnouncedWindowToReport = 33;                                      // ... announcement B overwrites the value before A's signal is dequeued
+        native.RaiseForegroundChanged();
+        releaseFirst.Set();
+        await WaitUntilAsync(() => seen.Count == 3);
+        monitor.Stop();
+
+        Assert.Equal([11L, 33L, 33L], seen.ToArray());                            // A's signal read B's window: no one-to-one linkage, and none is claimed
+    }
 }

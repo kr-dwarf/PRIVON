@@ -1,5 +1,6 @@
 using System.Reflection;
 using Privon.App;
+using Privon.Core;
 using Privon.Windows;
 
 namespace Privon.App.Tests;
@@ -142,11 +143,12 @@ public class ForegroundSettleRedTests
         public FakeClipboardNotificationLifecycle? FakeLifecycle { get; init; }
         public FakeWebClipboardAuthorizationSource? Web { get; init; }
         public FakeClipboardDiagnosticRecorder? Diagnostics { get; init; }
+        public ClipboardProtectionStatusTracker? Tracker { get; init; }
     }
 
     private static Rig CreateRig(
         Func<int, ForegroundTargetSnapshot> script, bool fakeLifecycle = false, bool blockDelays = false, bool withWebSource = false, TimeSpan? stopTimeout = null,
-        bool providesHint = true, bool providesOwners = true, bool intakeDiagnostics = false)
+        bool providesHint = true, bool providesOwners = true, bool intakeDiagnostics = false, bool withStatusTracker = false)
     {
         var transport = new FakeClipboardReadTransport
         {
@@ -162,6 +164,8 @@ public class ForegroundSettleRedTests
         var gate = new ClipboardOperationGate();
         TestTrigger trigger = providesHint ? new SignalTrigger() : new PlainTrigger();
         var diagnostics = new FakeClipboardDiagnosticRecorder();   // legacy trace is always recorded; only the intake observations depend on the flag
+        // 041-JP-TRIGGER-10: optionally the REAL status tracker (watchdog off) in front of the fake recorder, so the displayed protection state can be observed.
+        var tracker = withStatusTracker ? new ClipboardProtectionStatusTracker(diagnostics, Timeout.InfiniteTimeSpan) : null;
         var retry = new FakeClipboardRetryDelay { BlockUntilReleased = blockDelays };
         var web = withWebSource ? new FakeWebClipboardAuthorizationSource() : null;
 
@@ -185,14 +189,14 @@ public class ForegroundSettleRedTests
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, capture, processor, writes, notification, publisher, gate,
             new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
-            stopTimeoutOverride: stopTimeout, diagnostics: diagnostics, foregroundTrigger: trigger, retryDelay: retry, webAuthorizationSource: web,
+            stopTimeoutOverride: stopTimeout, diagnostics: (IClipboardDiagnosticRecorder?)tracker ?? diagnostics, foregroundTrigger: trigger, retryDelay: retry, webAuthorizationSource: web,
             intakeDiagnostics: intakeDiagnostics);
         coordinator.Start();
 
         return new Rig
         {
             Coordinator = coordinator, Transport = transport, Capture = capture, Processor = processor, Writes = writes, Trigger = trigger,
-            Gate = gate, RetryDelay = retry, Lifecycle = lifecycle, FakeLifecycle = fake, Web = web, Diagnostics = diagnostics,
+            Gate = gate, RetryDelay = retry, Lifecycle = lifecycle, FakeLifecycle = fake, Web = web, Diagnostics = diagnostics, Tracker = tracker,
         };
     }
 
@@ -715,5 +719,151 @@ public class ForegroundSettleRedTests
         // ON additionally shows every F capture (the first one and the two re-captures); the legacy trace is the same as ever
         Assert.Equal(3, on.ForegroundCaptures);
         Assert.Contains(on.LegacyTrace, line => line.StartsWith("AttemptTerminal|1|Success"));
+    }
+
+    // ============================================================================================================ TRIGGER-10 I-2: consecutive announcements
+    // Announcements that arrive before an earlier signal is dequeued overwrite one another, so a signal can carry the window of a LATER announcement (the Windows-layer test
+    // ForegroundAnnouncementTests shows that). These tests pin what the COORDINATOR does with such signals: nothing here claims that an event is tied to its own window.
+    // They show that a wrong or stale hint can only cost a bounded number of captures -- it never reads the clipboard of an unauthorized foreground, never bypasses
+    // TargetGate, and the shared DropOldest mailbox keeps the total work bounded.
+
+    private static IReadOnlyList<ClipboardDiagnosticEvent> IntakeEvents(Rig rig, ClipboardDiagnosticStage stage) =>
+        rig.Diagnostics!.Events.Where(e => e.Stage == stage).ToArray();
+
+    // Two foreground signals queue up behind a busy worker: DropOldest keeps only the newest, so the bounded re-evaluation happens ONCE, for that item.
+    [Fact]
+    public async Task I2a_TwoSignalsQueuedBehindABusyWorker_OnlyTheNewestIsProcessed_SoTheBoundedWorkHappensOnce()
+    {
+        var rig = CreateRig(_ => Notepad, intakeDiagnostics: true);
+        await SeedPendingCopyAsync(rig);                                                     // clipboard item: capture 0
+
+        await rig.Gate.WaitAsync();                                                          // the worker dequeues the next item and waits for the gate
+        try
+        {
+            rig.Trigger.Raise(1, NotepadWindow);                                             // X: an unrelated announcement, dequeued and waiting
+            await WaitUntilAsync(() => IntakeEvents(rig, ClipboardDiagnosticStage.IntakeDequeued).Count >= 2);
+            rig.Trigger.Raise(2, ChatGptWindow);                                             // A: pending
+            rig.Trigger.Raise(3, ChatGptWindow);                                             // B: replaces A (DropOldest)
+            await WaitUntilAsync(() => IntakeEvents(rig, ClipboardDiagnosticStage.IntakeEnqueued).Count >= 4);
+        }
+        finally
+        {
+            rig.Gate.Release();
+        }
+
+        await WaitUntilAsync(() => rig.Capture.Calls >= 6);                                  // seed 1 + X 1 + B (first capture + 3 re-captures) 4
+        await QuiesceAsync(rig);
+        rig.Coordinator.Stop();
+
+        var enqueued = IntakeEvents(rig, ClipboardDiagnosticStage.IntakeEnqueued);
+        Assert.Equal([0, 0, 0, 1], enqueued.Select(e => e.PendingBeforeWrite).ToArray());     // the write of B found A pending: it replaced it
+        var itemA = enqueued[2].ItemId;
+        Assert.DoesNotContain(itemA, IntakeEvents(rig, ClipboardDiagnosticStage.IntakeDequeued).Select(e => e.ItemId));   // A was never processed
+
+        Assert.Equal(6, rig.Capture.Calls);
+        Assert.Equal(3, rig.RetryDelay.CallCount);                                           // one bounded re-evaluation, not two
+        Assert.Equal(0, rig.Transport.ReadCallCount);                                        // the foreground never became ChatGPT: nothing was read
+        Assert.Equal(ClipboardEvaluationState.NotEvaluated, rig.Lifecycle!.EvaluationState);
+    }
+
+    // A newer signal arriving while an item is waiting does NOT cancel that item early (the only stop conditions are shutdown, a newer generation, a different unsupported
+    // foreground, and the count): the item finishes its bounded wait, the newer signals wait their turn in the DropOldest mailbox, and each processed item is bounded on its own.
+    [Fact]
+    public async Task I2b_ASignalArrivingDuringTheWait_WaitsItsTurn_AndEachProcessedItemIsBoundedSeparately()
+    {
+        var rig = CreateRig(_ => Notepad, blockDelays: true, intakeDiagnostics: true);
+        await SeedPendingCopyAsync(rig);
+
+        rig.Trigger.Raise(1, ChatGptWindow);                                                 // A: its first wait is requested and held
+        Assert.True(rig.RetryDelay.WaitUntilEntered(TimeSpan.FromSeconds(1)),
+            "an unauthorized F capture with a pending generation and a verifiable hint must request a short delay");     // RED/GREEN anchor
+        rig.Trigger.Raise(2, ChatGptWindow);                                                 // B: pending behind A
+        rig.Trigger.Raise(3, ChatGptWindow);                                                 // C: replaces B
+
+        rig.RetryDelay.BlockUntilReleased = false;                                           // from here on the (fake) waits elapse at once
+        rig.RetryDelay.ReleaseAll();
+
+        await WaitUntilAsync(() => rig.Capture.Calls >= 9);                                  // seed 1 + A (1 + 3) + C (1 + 3)
+        await QuiesceAsync(rig);
+        rig.Coordinator.Stop();
+
+        var foregroundItems = IntakeEvents(rig, ClipboardDiagnosticStage.IntakeEnqueued).Where(e => e.Trigger == ClipboardCoordinatorTriggerKind.ForegroundChanged).ToArray();
+        var itemB = foregroundItems[1].ItemId;
+        Assert.DoesNotContain(itemB, IntakeEvents(rig, ClipboardDiagnosticStage.IntakeDequeued).Select(e => e.ItemId));   // B was replaced and never processed
+
+        Assert.Equal(9, rig.Capture.Calls);
+        Assert.Equal(6, rig.RetryDelay.CallCount);                                           // 3 for A and 3 for C: bounded per processed item, never cumulative growth
+        Assert.Equal(0, rig.Transport.ReadCallCount);
+        Assert.Equal(ClipboardEvaluationState.NotEvaluated, rig.Lifecycle!.EvaluationState);
+    }
+
+    // ============================================================================================================ TRIGGER-10 I-4: the Limited state after a sequence abandon
+    // SequenceChangedSinceNotification is reported to the status tracker as a failed scan (Limited). It must not stay stuck: the notification that explains the changed
+    // sequence starts a normal new generation, and a completed scan of that generation releases the failure.
+
+    [Fact]
+    public async Task L1_AfterTheSequenceAbandon_ANormalNewGenerationReleasesTheLimitedState()
+    {
+        var rig = CreateRig(i => i < 2 ? Notepad : ChatGpt, withStatusTracker: true);
+        rig.Transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(300, true, "synthetic newer clipboard text"));
+        await SeedPendingCopyAsync(rig, sequence: 296);
+
+        await RaiseForegroundAndSettleAsync(rig);                                            // re-evaluation reads sequence 300 != 296 -> abandoned
+        var limited = rig.Tracker!.Current;
+        Assert.Equal(ProtectionState.Limited, limited.State);
+        Assert.True(limited.UnresolvedFailure);
+        Assert.True(limited.UnprotectedTextMayRemain);
+        Assert.False(limited.ClaimsProtected);
+        Assert.Equal(0, rig.Processor.CallCount);
+
+        // the notification that explains sequence 300 arrives: an ordinary new generation on the (authorized) foreground
+        rig.Transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(310, true, "synthetic clipboard text"));
+        rig.Transport.RaiseChanged(Copy(310));
+        await WaitUntilAsync(() => rig.Processor.CallCount >= 1);
+        await QuiesceAsync(rig);
+        rig.Coordinator.Stop();
+
+        var released = rig.Tracker.Current;
+        Assert.Equal(ProtectionState.Verified, released.State);
+        Assert.False(released.UnresolvedFailure);
+        Assert.True(released.ClaimsProtected);
+        Assert.False(released.UnprotectedTextMayRemain);
+        Assert.True(released.CompletedAttempts > limited.CompletedAttempts);
+        Assert.Equal(2, rig.Lifecycle!.CurrentGeneration);
+    }
+
+    // A copy on an UNSUPPORTED app afterwards scans nothing, so by the tracker's own design (a failure is released only by a COMPLETED scan) the Limited state stays --
+    // and is released as soon as that generation is really scanned on a supported foreground.
+    [Fact]
+    public async Task L2_ACopyOnAnUnsupportedAppKeepsTheLimitedState_UntilAScanCompletes()
+    {
+        int chatGptNow = 0;
+        var rig = CreateRig(i => i < 2 ? Notepad : i == 2 ? ChatGpt : (Volatile.Read(ref chatGptNow) == 1 ? ChatGpt : Notepad), withStatusTracker: true);
+        rig.Transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(300, true, "synthetic newer clipboard text"));
+        await SeedPendingCopyAsync(rig, sequence: 296);
+        await RaiseForegroundAndSettleAsync(rig);
+        Assert.Equal(ProtectionState.Limited, rig.Tracker!.Current.State);
+
+        rig.Transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(310, true, "synthetic clipboard text"));
+        rig.Transport.RaiseChanged(Copy(310));                                               // copied while Notepad is in front
+        await WaitUntilAsync(() => rig.Capture.Calls >= 4);
+        await QuiesceAsync(rig);
+
+        var stillLimited = rig.Tracker.Current;
+        Assert.Equal(ProtectionState.Limited, stillLimited.State);                           // nothing was scanned: the failure is NOT released
+        Assert.True(stillLimited.UnresolvedFailure);
+        Assert.Equal(UnscannedReason.UnsupportedTarget, stillLimited.LastNotScanned);
+        Assert.Equal(0, rig.Processor.CallCount);
+
+        Volatile.Write(ref chatGptNow, 1);
+        rig.Trigger.Raise(2);                                                                // the user switches to ChatGPT (stable): the pending generation is scanned
+        await WaitUntilAsync(() => rig.Processor.CallCount >= 1);
+        await QuiesceAsync(rig);
+        rig.Coordinator.Stop();
+
+        var released = rig.Tracker.Current;
+        Assert.Equal(ProtectionState.Verified, released.State);
+        Assert.False(released.UnresolvedFailure);
+        Assert.Equal(UnscannedReason.None, released.LastNotScanned);
     }
 }
