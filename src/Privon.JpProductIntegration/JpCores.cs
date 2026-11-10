@@ -554,6 +554,15 @@ internal static class JpAddressCore
         @"\G(?:[ァ-ヺー・一-鿿々A-Za-z0-9]{1,25}?" + Keyword + Room +
         @"|[ ](?:[^\s、。，,;；|]{1,25}?" + Keyword + Room + @"|[0-9]{1,4}(?:号室|号|階|F|f)))");
 
+    // 041-JP-TRIGGER-16 (D1). A building name WITHOUT a recognised keyword ("新宿ハイム", "サニーテラス") followed by its room ("101号室", "3階", "3F") used to stay outside the span, in
+    // plain text beside a protected address. It is part of the address when ALL of this holds: it directly follows the last house-number element (at most two blanks, or none, like every component of an address);
+    // the name is ONE token of 2..25 letters (katakana, kanji, ASCII letters; digits only after the first character) -- never a hiragana word, so a sentence ("に行きます 3階") is not a
+    // building; it is not a field label (備考, 電話 ...); and it is immediately followed by a room designator (a number plus 号室/号/階/F). The room designator is the evidence: a name
+    // with no room, or an independent number after it ("新宿ハイム 03-1234-5678"), is not claimed. Only used when the keyword Tail did not match; the span ends at the room, so the
+    // text after it is never taken, and a line break (not a blank) still ends the address.
+    private static readonly Regex KeywordlessTail = JpPatterns.Make(
+        @"\G[ ]{0,2}(?<name>[ァ-ヺー・一-鿿々A-Za-z][ァ-ヺー・一-鿿々A-Za-z0-9]{1,24}?)[ ]{0,2}[0-9]{1,4}(?:号室|号|階|F|f)");
+
     private static readonly Regex PostalBefore = JpPatterns.Make(
         @"(?:〒[ ]*)?(?<![0-9])(?<![0-9]" + JpPatterns.Hy + @")[0-9]{3}(?:" + JpPatterns.Hy + @")?[0-9]{4}[ ]*$|〒[ ]*$");
 
@@ -589,7 +598,15 @@ internal static class JpAddressCore
             if (addressEnd < 0) continue;
 
             var tail = Tail.Match(text, addressEnd);
-            if (tail.Success) addressEnd += tail.Length;
+            if (tail.Success)
+            {
+                addressEnd += tail.Length;
+            }
+            else
+            {
+                var building = KeywordlessTail.Match(text, addressEnd);
+                if (building.Success && !JpNameCore.FieldWords.Contains(building.Groups["name"].Value)) addressEnd += building.Length;
+            }
 
             int start = pref.Index;
             int lookBack = Math.Min(start, 16);
