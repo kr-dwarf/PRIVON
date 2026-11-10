@@ -17,7 +17,7 @@ namespace Privon.App;
 /// this deferred) -- <see cref="PrivonAppComposition"/> is the first, and only, production
 /// consumer.
 /// </summary>
-internal sealed class ClipboardForegroundTrigger : IClipboardForegroundTrigger, IForegroundSignalIdSource, IDisposable
+internal sealed class ClipboardForegroundTrigger : IClipboardForegroundTrigger, IForegroundSignalIdSource, IForegroundSignalHint, IDisposable
 {
     private readonly ForegroundChangeMonitor _monitor;
 
@@ -39,6 +39,9 @@ internal sealed class ClipboardForegroundTrigger : IClipboardForegroundTrigger, 
 
     /// <summary>041-JP-TRIGGER-03 (non-release diagnostic): the id of the signal being delivered (0 when the monitor has no diagnostic subscriber).</summary>
     public long CurrentSignalId => _monitor.CurrentSignalId;
+
+    /// <summary>041-JP-TRIGGER-08: the window the hook announced for the signal being delivered (a hint only; see <see cref="IForegroundSignalHint"/>).</summary>
+    public long AnnouncedWindow => _monitor.LastAnnouncedWindow;
 
     public void Start() => _monitor.Start();
 

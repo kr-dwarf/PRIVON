@@ -97,6 +97,14 @@ public sealed class ForegroundChangeMonitor : IDisposable
     public event EventHandler<ForegroundMonitorDiagnosticEvent>? DiagnosticObserved;
 
     private long _signalId;
+    private long _announcedWindow;
+
+    /// <summary>
+    /// 041-JP-TRIGGER-08. The window the hook announced for the signal currently being delivered (0 = unknown). Set on the owner thread BEFORE the subscribers run, so a
+    /// subscriber that runs synchronously on that thread reads the window of the signal it is handling. A plain number, kept OUT of the event itself (the event stays
+    /// the payload-free <see cref="EventHandler"/>): it names a window, not an owner and not a verdict, and a subscriber may use it only as a hint.
+    /// </summary>
+    public long LastAnnouncedWindow => Volatile.Read(ref _announcedWindow);
 
     /// <summary>
     /// The id of the signal currently being delivered to <see cref="ForegroundChanged"/> subscribers (0 when diagnostics are off or no
@@ -277,6 +285,8 @@ public sealed class ForegroundChangeMonitor : IDisposable
 
     private void RaiseForegroundChanged()
     {
+        Volatile.Write(ref _announcedWindow, (_native as IForegroundChangeNativeAnnouncement)?.LastAnnouncedWindow ?? 0);
+
         // 041-JP-TRIGGER-03: the id exists only while diagnostics are on; with no subscriber this is one null check.
         bool diagnostics = DiagnosticObserved is not null;
         long signalId = 0;

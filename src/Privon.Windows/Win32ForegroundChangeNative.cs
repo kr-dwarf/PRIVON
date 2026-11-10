@@ -41,7 +41,7 @@ namespace Privon.Windows;
 /// reentrant invocation is inherently safe -- there is no nested work for a reentrant call to race
 /// against.
 /// </summary>
-internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative, IForegroundChangeNativeDiagnostics
+internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative, IForegroundChangeNativeDiagnostics, IForegroundChangeNativeAnnouncement
 {
     private const uint WM_APP = 0x8000;
     private const uint ShutdownMessageId = WM_APP + 1;
@@ -75,6 +75,9 @@ internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative, IFo
     // WinEvent callback (no I/O, no allocation, no waiting), read by the owner thread. Disabled (a single volatile read) unless the
     // monitor enabled them because a diagnostic subscriber exists.
     private volatile bool _countersEnabled;
+
+    // 041-JP-TRIGGER-08: the window of the most recent ACCEPTED foreground announcement. Always kept (one interlocked write), independent of diagnostics.
+    private long _lastAnnouncedWindow;
     private long _callbacksObserved;
     private long _callbacksAccepted;
     private long _postFailures;
@@ -219,7 +222,7 @@ internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative, IFo
         // Bounded, reentrancy-safe, touches no shared mutable state beyond a single PostMessageW call
         // (see this type's own WINEVENT_CALLBACK_CONTRACT doc) -- never resolves identity, never raises
         // any managed event directly, never blocks.
-        if (!IsAcceptableForegroundEvent(eventType, hwnd))
+        if (!AcceptAnnouncement(eventType, hwnd))
         {
             if (_countersEnabled) ObserveCallback(accepted: false, posted: false, hwnd, dwmsEventTime);
             return;
@@ -230,6 +233,17 @@ internal sealed class Win32ForegroundChangeNative : IForegroundChangeNative, IFo
     }
 
     public void EnableCounters() => _countersEnabled = true;
+
+    /// <summary>The acceptance rule of the hook callback, plus the record of the announced window (BEFORE the signal is posted, so a message dequeued later always
+    /// sees at least this window). Interlocked write only; internal so a test can drive it without a real hook.</summary>
+    internal bool AcceptAnnouncement(uint eventType, nint hwnd)
+    {
+        if (!IsAcceptableForegroundEvent(eventType, hwnd)) return false;
+        Interlocked.Exchange(ref _lastAnnouncedWindow, hwnd);
+        return true;
+    }
+
+    public long LastAnnouncedWindow => Interlocked.Read(ref _lastAnnouncedWindow);
 
     /// <summary>Counts one hook callback. Interlocked/volatile operations only; internal so a test can drive it without a real hook.</summary>
     internal void ObserveCallback(bool accepted, bool posted, nint hwnd, uint eventTimeMs)

@@ -31,6 +31,20 @@ internal enum IntakeEndReason
 
     /// <summary>A bounded autonomous retry stopped because the fresh claim was refused.</summary>
     RetryStoppedClaimRejected,
+
+    // ---- 041-JP-TRIGGER-08: the foreground re-evaluation (appended last) ----
+
+    /// <summary>The coordinator was no longer running when the foreground re-evaluation was about to re-capture.</summary>
+    RecoveryStoppedShutdown,
+
+    /// <summary>A newer clipboard generation appeared while the foreground re-evaluation was waiting.</summary>
+    RecoveryStoppedGenerationMoved,
+
+    /// <summary>The foreground moved on to a different, unsupported process while the foreground re-evaluation was waiting.</summary>
+    RecoveryStoppedTargetSwitched,
+
+    /// <summary>Every bounded re-capture still saw an unsupported or unresolved foreground.</summary>
+    RecoveryExhausted,
 }
 
 /// <summary>Which condition made <c>TryBeginEvaluation</c> refuse a claim. Derived after the fact from the generation and the evaluation

@@ -77,4 +77,10 @@ internal enum ClipboardDiagnosticTerminalReason
     /// that evaluation). Appended last so every earlier value keeps its number.
     /// </summary>
     DecisionKeptOriginal,
+
+    /// <summary>
+    /// 041-JP-TRIGGER-08 -- a foreground re-evaluation read the clipboard, but its sequence differs from the one the notification that created this generation announced:
+    /// a newer change exists whose own notification has not arrived yet. Nothing was processed or written; the evaluation was abandoned. Appended last.
+    /// </summary>
+    SequenceChangedSinceNotification,
 }
