@@ -129,10 +129,18 @@ The U.S. categories are separate and optional; see
 ## When Confirmation Is Needed (NeedsDecision)
 
 Values judged to carry the highest sensitivity (Level 3) are protected at once: when a copy
-contains one, PRIVON rewrites everything it detected in that copy (Level 1, 2 and 3 alike) in
-one verified write, without waiting for you (0.4.1; only while a supported AI app is the
-foreground app). The original text is not kept anywhere and there is no "use the original
-once" action.
+contains one, PRIVON protects, in one verified write and without waiting for you, every value
+its policy would protect or ask about in that copy (Level 1, 2 and 3 alike; 0.4.1; only while a
+supported AI app is the foreground app). Values the policy leaves alone stay as they are:
+anything you switched off in Settings, anything you trusted or excepted, and low-confidence
+Level 1 matches.
+
+PRIVON does not store the original text and offers no way to restore it or to "use the original
+once". While a copy is being processed the original exists in memory, and during the protecting
+write PRIVON briefly holds a rollback copy of it so that a failed write can put the clipboard
+back as it was. If PRIVON cannot build the protected text safely (for example a value that has to
+be protected has no canonical form), it writes nothing and shows an error status: the original
+text then stays on the clipboard and the tray status says so.
 
 Values that still need your confirmation (Level 1 on its own) are not replaced immediately.
 Instead, PRIVON shows you a confirmation window and lets you decide. The same window is the

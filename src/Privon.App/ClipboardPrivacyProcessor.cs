@@ -254,7 +254,8 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     // 041-JP-TRIGGER-23. Only when a Level 3 candidate needs a decision: the base decisions of this attempt's OWN assignments are overlaid so every NeedsDecision candidate becomes Protect
     // (a plain record `with`, exactly the overlay the resolver applies to a final choice -- CandidatePolicyEvaluator is not touched), a brand-new AliasMap is used for exactly this one
     // AliasAssigner.Assign call (FRESH_ALIASMAP) and the replacement is applied to the SAME authorized snapshot text. A NeedsDecision candidate that carries no canonical value cannot be
-    // given an alias, so "everything detected is protected" could not be promised: then no write plan is made and the existing decision path stays exactly as it was.
+    // given an alias, so "everything the policy protects or asks about is protected" could not be promised: then no write plan is made. (Since 041-JP-TRIGGER-25 ProcessWithAssignments ends such an
+    // attempt before it gets here, so this check is defense in depth that can no longer be reached through the production chain.)
     private static bool TryBuildAutoProtectPlan(string text, IReadOnlyList<AliasAssignment> assignments, out ClipboardWritePlan plan)
     {
         plan = null!;
@@ -483,6 +484,18 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
                 case CandidateDisposition.NeedsDecision: needsDecisionCount++; break;
                 case CandidateDisposition.Bypass: bypassCount++; break;
             }
+        }
+
+        // 041-JP-TRIGGER-25 (O-3 security refinement) -- FAIL CLOSED on a candidate that cannot be named. A candidate the policy must PROTECT (it needs an alias) or ASK ABOUT (it needs a decision
+        // item) has to carry a canonical value. Before this check such a candidate was silently left out of the decision plan and out of the resolver's overlay, so beside a second normal value
+        // the user could press Protect All and get Verified while the canonical-less raw value was still in the written text. The attempt now ends HERE, before any alias, plan, prompt or write:
+        // the caller reports it as a processing failure (ProtectionState.Error, the exception TYPE only, "the original text may remain"), nothing is written, nothing claims protection and
+        // nothing is deleted. A Bypass candidate (category OFF, trusted, low-confidence Level 1) needs no canonical and is never forced into protection. This runs in the evaluation every path
+        // shares (Process, ProcessWithAutoProtect, the resolver's fresh evaluation, the one-revision pass). The message names no value.
+        foreach (var decision in decisions)
+        {
+            if (decision.Disposition is CandidateDisposition.Protect or CandidateDisposition.NeedsDecision && decision.Candidate.Candidate.Canonical is null)
+                throw new InvalidOperationException("A candidate that must be protected or decided carries no canonical value; the attempt is ended before any plan or write.");
         }
 
         // ALIAS_MAP_LIFETIME_FOR_CLIPBOARD (Phase 3B STEP11 audit, frozen): PER_PROCESS_ATTEMPT
