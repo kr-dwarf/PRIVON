@@ -128,8 +128,19 @@ The U.S. categories are separate and optional; see
 
 ## When Confirmation Is Needed (NeedsDecision)
 
-For values judged to carry higher sensitivity, PRIVON does not replace them immediately.
-Instead, it shows you a confirmation window and lets you decide.
+Values judged to carry the highest sensitivity (Level 3) are protected at once: when a copy
+contains one, PRIVON rewrites everything it detected in that copy (Level 1, 2 and 3 alike) in
+one verified write, without waiting for you (0.4.1; only while a supported AI app is the
+foreground app). The original text is not kept anywhere and there is no "use the original
+once" action.
+
+Values that still need your confirmation (Level 1 on its own) are not replaced immediately.
+Instead, PRIVON shows you a confirmation window and lets you decide. The same window is the
+fallback when the automatic protection could not write the protected text (for example the
+clipboard stayed busy) and the copy is provably still the same: the original text is then still
+on the clipboard until you protect it, and the tray status says so. If the copy changed, the
+foreground app changed or PRIVON was stopped, nothing is offered and the tray status shows
+that the text was not protected.
 
 This confirmation window offers exactly one action: **Protect All**. Clicking it
 protects every item that needed a decision, then closes the window.
@@ -420,7 +431,8 @@ v0.4.0-beta desktop release package has been published.)
 - 320 real trials writing to the actual Windows clipboard: lower/medium-risk personal
   information was automatically protected and verified in every case that required it;
   higher-risk (NeedsDecision) values were correctly left for manual confirmation rather
-  than silently auto-protected.
+  than silently auto-protected. (That measurement predates the 0.4.1 revision above, which
+  protects Level 3 values at once.)
 - Real Windows + real ChatGPT Windows Desktop clipboard-protection smoke test: passed,
   including copying content in another application before switching to ChatGPT.
 - Historical desktop smoke checks confirmed that unsupported applications were not

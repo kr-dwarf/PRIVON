@@ -86,7 +86,7 @@ public sealed class ClipboardRawResidueTests : IDisposable
     {
         private uint _sequence;
 
-        public Rig(Func<DetectionPipeline> source, GatedWrite? write = null, IClipboardWriteTransport? writeOverride = null)
+        public Rig(Func<DetectionPipeline> source, GatedWrite? write = null, IClipboardWriteTransport? writeOverride = null, bool legacyDecisionFlow = false)
         {
             Lifecycle = new ClipboardDecisionScopeLifecycle();
             Tracker = new ClipboardProtectionStatusTracker(scanWatchdog: Timeout.InfiniteTimeSpan);
@@ -94,7 +94,7 @@ public sealed class ClipboardRawResidueTests : IDisposable
             Processor = new ClipboardPrivacyProcessor(source, new FakeTrustExceptionProvider());
             Handoff = new FakeClipboardComposerVerificationHandoff();
             Coordinator = new ClipboardPrivacyCoordinator(
-                Read, Target, Processor, writeOverride ?? Gated, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(),
+                Read, Target, legacyDecisionFlow ? new PreRevisionClipboardProcessor(Processor) : Processor, writeOverride ?? Gated, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(),
                 Handoff, new FakeClipboardComposerVerificationInvalidation(), diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
         }
@@ -130,9 +130,9 @@ public sealed class ClipboardRawResidueTests : IDisposable
         public void Dispose() => Coordinator.Dispose();
     }
 
-    private Rig NewRig(Func<DetectionPipeline> source, GatedWrite? write = null, IClipboardWriteTransport? writeOverride = null)
+    private Rig NewRig(Func<DetectionPipeline> source, GatedWrite? write = null, IClipboardWriteTransport? writeOverride = null, bool legacyDecisionFlow = false)
     {
-        var rig = new Rig(source, write, writeOverride);
+        var rig = new Rig(source, write, writeOverride, legacyDecisionFlow);
         _disposables.Add(rig);
         _disposables.Add(rig.Tracker);
         return rig;
@@ -399,53 +399,57 @@ public sealed class ClipboardRawResidueTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => rig.Coordinator.Start());
     }
 
-    // ===== 5. Level 3 and the user's decision: the raw text stays until the user decides, and the status says so ================
+    // ===== 5. Level 3: protected at once (041-JP-TRIGGER-23); the user's decision is only the fallback ============================================
 
     [Fact]
-    public async Task ALevel3Candidate_IsNeverRewrittenOrWritten_UntilTheUserDecides_AndTheStatusSaysTheRawTextRemains()
+    public async Task ALevel3Candidate_IsProtectedAtOnce_AndOnlyTheVerifiedRewriteIsReportedAsProtected()
     {
         var rig = NewRig(UsPipeline);
 
         var status = await rig.ScanAsync(UsSsn);
 
-        Assert.Equal(ProtectionState.NeedsDecision, status.State);
-        Assert.True(status.UnprotectedTextMayRemain);
-        Assert.False(status.ClaimsProtected);
-        Assert.Equal(0, rig.Gated.CallCount);
-        var presentation = ProtectionStatusPresenter.Present(status);
-        Assert.Contains("original text remains on the clipboard", presentation.Detail);
+        Assert.Equal(ProtectionState.Verified, status.State);
+        Assert.False(status.UnprotectedTextMayRemain);
+        Assert.True(status.ClaimsProtected);
+        Assert.Equal(1, rig.Gated.CallCount);
+        Assert.DoesNotContain("321-54-9876", rig.Gated.Texts[0]);
+        Assert.False(rig.Lifecycle.HasActiveScope);                          // no decision prompt for a protected copy
     }
 
     [Fact]
-    public async Task AProtectCandidateBesideALevel3One_StaysRawUntilTheDecision_ByDesign_AndTheStatusSaysSo()
+    public async Task AProtectCandidateBesideALevel3One_IsProtectedInTheSameWrite()
     {
         var rig = NewRig(UsPipeline);
 
         var status = await rig.ScanAsync("연락처 010-1234-5678 " + UsSsn);
 
-        // NEEDSDECISION_BLOCKS_REPLACEMENT (frozen): one pending decision holds back the WHOLE rewrite, so the phone number is not replaced either.
-        Assert.Equal(ProtectionState.NeedsDecision, status.State);
-        Assert.Equal(0, rig.Gated.CallCount);
-        Assert.True(status.UnprotectedTextMayRemain);
+        // NEEDSDECISION_BLOCKS_REPLACEMENT is revised for the clipboard path only: the Level 3 value makes the WHOLE copy protected, the phone number included.
+        Assert.Equal(ProtectionState.Verified, status.State);
+        Assert.Equal(1, rig.Gated.CallCount);
+        Assert.DoesNotContain("010-1234-5678", rig.Gated.Texts[0]);
+        Assert.DoesNotContain("321-54-9876", rig.Gated.Texts[0]);
     }
 
     [Fact]
-    public async Task IfTheUserNeverDecides_TheStateDoesNotDecayIntoReadyOrVerified()
+    public async Task IfTheWriteKeepsFailing_TheFallbackDecisionStaysPending_AndTheStateDoesNotDecayIntoReadyOrVerified()
     {
         var rig = NewRig(UsPipeline);
-        await rig.ScanAsync(UsSsn);
+        rig.Gated.DefaultResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false);
+        rig.Copy(UsSsn);
+        await WaitAsync(() => rig.Lifecycle.HasActiveScope);                 // the existing retries, then the validated fallback
 
         await Task.Delay(300);                                               // no resolver call: the prompt was closed or ignored
 
         Assert.Equal(ProtectionState.NeedsDecision, rig.Tracker.Current.State);
         Assert.True(rig.Tracker.Current.UnprotectedTextMayRemain);
+        Assert.False(rig.Tracker.Current.ClaimsProtected);
         Assert.True(rig.Lifecycle.HasActiveScope);                           // and the pending decision is still answerable, not silently gone
     }
 
     [Fact]
     public async Task AFailedWriteAfterTheUsersProtectDecision_LeavesTheStatusUnprotected_NeverVerified()
     {
-        var rig = NewRig(UsPipeline);
+        var rig = NewRig(UsPipeline, legacyDecisionFlow: true);     // 041-JP-TRIGGER-23: the subject is the pending decision of the pre-revision flow
         await rig.ScanAsync(UsSsn);
         var scope = rig.Lifecycle.GetActiveScope()!;
         var item = Assert.Single(scope.Items);

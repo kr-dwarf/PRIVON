@@ -1001,7 +1001,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         if (!claimed)
             return;
 
-        var outcome = await RunPrivacyPipelineAsync(expectedTarget, authorization, claimedGeneration, requiredSequence).ConfigureAwait(false);
+        var outcome = await RunPrivacyPipelineAsync(expectedTarget, authorization, claimedGeneration, requiredSequence, finalAttempt: MaxAttemptsContractDefault <= 1).ConfigureAwait(false);
 
         for (int attempt = 2; outcome == ClipboardAttemptOutcome.AutonomousRetryEligible && attempt <= MaxAttemptsContractDefault; attempt++)
         {
@@ -1048,7 +1048,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             if (!reclaimed)
                 return;
 
-            outcome = await RunPrivacyPipelineAsync(freshTarget, freshAuthorization, claimedGeneration, requiredSequence).ConfigureAwait(false);
+            outcome = await RunPrivacyPipelineAsync(freshTarget, freshAuthorization, claimedGeneration, requiredSequence, finalAttempt: attempt == MaxAttemptsContractDefault).ConfigureAwait(false);
         }
     }
 
@@ -1101,7 +1101,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// the returned value or reachable from it.
     /// </summary>
     private async Task<ClipboardAttemptOutcome> RunPrivacyPipelineAsync(
-        ForegroundTargetSnapshot target, ClipboardAuthorization authorization, long claimedGeneration, uint? requiredSequence = null)
+        ForegroundTargetSnapshot target, ClipboardAuthorization authorization, long claimedGeneration, uint? requiredSequence = null, bool finalAttempt = false)
     {
         // Gate 031F5C -- the attempt-scoped freshness verifier, derived ONCE from `authorization`
         // (never threaded as a separate/drifting bool or SupportedWebTarget? parameter). null for
@@ -1144,7 +1144,8 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 return ClipboardAttemptOutcome.Done;
             }
 
-            var outcome = _processor.Process(target, snapshot);
+            // 041-JP-TRIGGER-23 (O-3): the auto-protect entry. Identical to Process unless a Level 3 candidate needs a decision (see IClipboardPrivacyProcessor.ProcessWithAutoProtect).
+            var outcome = _processor.ProcessWithAutoProtect(target, snapshot);
             Diagnose(ClipboardDiagnosticEvent.PolicyEvaluated(
                 claimedGeneration,
                 outcome.Result.CandidateCount,
@@ -1211,6 +1212,21 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                     return ClipboardAttemptOutcome.Done;
                 }
 
+                // 041-JP-TRIGGER-23 (O-3). The write of an auto-protect outcome (a decision plan travels with it) failed on the LAST attempt of the existing bounded retry, with a failure that
+                // is retryable by nature and did not touch the clipboard. Only then, and only when the SAME copy is proven to still be there, the user's existing decision prompt is
+                // offered as the fallback -- exactly what the clipboard coordinator did before this revision for every such copy. Any other failure (a changed sequence or target, a mutated
+                // or unverified clipboard, a rolled-back write, Stop, a newer generation) offers nothing and is reported below as a rejected write: never as protected, never as a prompt.
+                if (finalAttempt
+                    && outcome.DecisionPlan is not null
+                    && !writeResult.ClipboardMutated
+                    && ClipboardAutonomousRetryClassifier.IsAutonomousRetryEligible(writeResult.Outcome)
+                    && await TryOfferDecisionFallbackAsync(target, snapshot, outcome.DecisionPlan, claimedGeneration).ConfigureAwait(false))
+                {
+                    Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(claimedGeneration, ClipboardDiagnosticTerminalReason.DecisionPending));
+                    _notificationLifecycle.CompleteEvaluation(claimedGeneration);
+                    return ClipboardAttemptOutcome.Done;
+                }
+
                 Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(claimedGeneration, ClipboardDiagnosticTerminalReason.WriteRejected));
                 ReportOutcome(claimedGeneration, ClipboardEvaluationOutcomeClassifier.ClassifyWrite(writeResult.Outcome));
                 return ClipboardAutonomousRetryClassifier.IsAutonomousRetryEligible(writeResult.Outcome)
@@ -1255,6 +1271,47 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 claimedGeneration, ClipboardDiagnosticTerminalReason.ProcessingException, ex.GetType().Name));
             return ClipboardAttemptOutcome.Done;
         }
+    }
+
+    private bool IsRunningNow()
+    {
+        lock (_gate)
+        {
+            return _phase == CoordinatorPhase.Running;
+        }
+    }
+
+    /// <summary>
+    /// 041-JP-TRIGGER-23 (O-3) -- the fallback of the auto-protect write. True only when every one of these holds RIGHT NOW (nothing from before the failed write is trusted): the coordinator is
+    /// still running, the generation is still the attempt's own, the foreground is STILL the same authorized process the copy was read for (a fresh capture through the router, no Web
+    /// call reused), a fresh guarded read succeeds with a reliable clipboard sequence EQUAL to the attempt's, and the text is equal to the attempt's (compared in memory, never kept). Then the
+    /// decision session is published for that generation (the publisher's own atomic generation check still applies). Otherwise nothing is published. The raw text is only compared and handed
+    /// to the existing publisher, as the decision path always did; it is never logged or stored here.
+    /// </summary>
+    private async Task<bool> TryOfferDecisionFallbackAsync(
+        ForegroundTargetSnapshot target, ClipboardTextSnapshot snapshot, ClipboardDecisionPlan decisionPlan, long claimedGeneration)
+    {
+        if (!IsRunningNow() || _notificationLifecycle.CurrentGeneration != claimedGeneration) return false;
+
+        var fresh = _targetCapture.Capture();
+        if (!fresh.IsResolved || fresh.ProcessId != target.ProcessId) return false;
+
+        var authorization = await ClipboardAuthorizationRouter.AuthorizeAsync(fresh, _webAuthorizationSource).ConfigureAwait(false);
+        if (authorization.Kind == ClipboardAuthorizationKind.Outside) return false;
+
+        IClipboardAuthorizationFreshness? freshness = authorization.TryGetWeb(out _, out var webFreshness) ? webFreshness : null;
+        var again = await _transport.ReadTextSnapshotAsync(fresh, freshness).ConfigureAwait(false);
+        if (again.Outcome != ClipboardReadOutcome.Success) return false;
+
+        var current = again.Snapshot!.Value;
+        if (!current.HasReliableSequence || current.SequenceNumber != snapshot.SequenceNumber) return false;
+        if (!string.Equals(current.Text, snapshot.Text, StringComparison.Ordinal)) return false;
+
+        if (!IsRunningNow() || _notificationLifecycle.CurrentGeneration != claimedGeneration) return false;
+
+        bool published = _decisionSessionPublisher.TryPublish(claimedGeneration, snapshot.Text, decisionPlan);
+        Diagnose(ClipboardDiagnosticEvent.DecisionSessionPublishAttempted(claimedGeneration, decisionPlan.Items.Count, published));
+        return published;
     }
 
     private long ReadAnnouncedHandle()

@@ -544,16 +544,17 @@ public sealed class ShippedProtectionWarningTests : IDisposable
     }
 
     [Fact]
-    public async Task AResidentRegistrationNumber_WaitsForTheUser_ShownAsNeedsDecision_WithNothingWritten()
+    public async Task AResidentRegistrationNumber_IsProtectedAtOnce_ShownAsVerified_WithNoWarning()
     {
+        // 041-JP-TRIGGER-23 (O-3, Controller-approved revision): a Level 3 value no longer waits with the raw text on the clipboard.
         using var flow = new Flow(this);
 
         await flow.CopyAsync("901231-1234567");
 
-        Assert.Equal(0, flow.Write.CallCount);
-        Assert.Equal(ProtectionState.NeedsDecision, Last(flow.Tray).State);
+        Assert.Equal(1, flow.Write.CallCount);
+        Assert.Equal(ProtectionState.Verified, Last(flow.Tray).State);
         Assert.Equal(0, Balloons(flow.Tray));
-        Assert.True(flow.Tracker.Current.UnprotectedTextMayRemain);
+        Assert.False(flow.Tracker.Current.UnprotectedTextMayRemain);
     }
 
     [Fact]

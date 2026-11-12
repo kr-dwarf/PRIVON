@@ -122,7 +122,7 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
             Processor = new ClipboardPrivacyProcessor(source, new FakeTrustExceptionProvider());
             Handoff = new HookedHandoff();
             Coordinator = new ClipboardPrivacyCoordinator(
-                Read, Target, Processor, Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), Gate,
+                Read, Target, new PreRevisionClipboardProcessor(Processor), Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), Gate,
                 Handoff, new FakeClipboardComposerVerificationInvalidation(), diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
             Resolver = NewResolver(resolverRecorder, wireResolverToTracker);
