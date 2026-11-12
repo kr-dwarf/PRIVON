@@ -552,6 +552,9 @@ public sealed class ShippedProtectionWarningTests : IDisposable
         await flow.CopyAsync("901231-1234567");
 
         Assert.Equal(1, flow.Write.CallCount);
+        string written = Assert.Single(flow.Write.ReceivedReplacementTexts);
+        Assert.DoesNotContain("901231", written, StringComparison.Ordinal);        // 041-JP-TRIGGER-25: the real written text carries no raw value ...
+        Assert.Contains("[주민등록번호1]", written, StringComparison.Ordinal);       // ... only its alias
         Assert.Equal(ProtectionState.Verified, Last(flow.Tray).State);
         Assert.Equal(0, Balloons(flow.Tray));
         Assert.False(flow.Tracker.Current.UnprotectedTextMayRemain);

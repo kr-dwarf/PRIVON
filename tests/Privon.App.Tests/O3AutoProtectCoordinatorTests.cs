@@ -445,6 +445,113 @@ public sealed class O3AutoProtectCoordinatorTests
         Assert.DoesNotContain("901231", status);
     }
 
+    // ------------------------------------------------------------------------------------------------------------------ the fallback's OWN boundary (041-JP-TRIGGER-25)
+    //
+    // The retry loop already stops for Stop / a newer generation BEFORE it reaches the fallback. These tests hold the fallback's own guarded re-read in flight (the four attempts are scripted, the
+    // fifth read is the fallback's) and let the world change DURING it, then hand back the SAME copy (same sequence, same text), so the only thing that can stop the publication is the fallback's
+    // own re-check after the read -- remove it and these tests fail.
+
+    private static async Task<Harness> StartWithTheFallbackInsideItsRereadAsync(Harness h)
+    {
+        h.Write.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false);
+        h.Transport.ScriptReadResults(RawRead(), RawRead(), RawRead(), RawRead());
+        h.Transport.HoldReadsUntilReleased = true;                                   // the fifth read is the fallback's own re-validation
+        h.Transport.RaiseChanged(TextNotification);
+        Assert.True(await WaitUntilAsync(() => h.Transport.PendingHeldReadCount >= 1), "the fallback never reached its guarded re-read");
+        return h;
+    }
+
+    [Fact]
+    public async Task R9_Stop_during_the_fallbacks_own_guarded_reread_publishes_nothing_even_if_the_same_copy_comes_back()
+    {
+        using var h = CreateStarted();
+        await StartWithTheFallbackInsideItsRereadAsync(h);
+
+        var stop = Task.Run(() => h.Coordinator.Stop());
+        Assert.True(await WaitUntilAsync(() => h.Transport.StopCallCount >= 1));
+        h.Transport.ReleaseNextRead(RawRead());                                      // the SAME copy: same sequence, same text
+        Assert.True(await WaitUntilAsync(() => stop.IsCompleted));
+        await stop;
+
+        Assert.Equal(0, h.Publisher!.CallCount);
+        Assert.Equal(4, h.Write.CallCount);                                          // and nothing was written after the teardown began
+        Assert.False(h.Tracker.Current.ClaimsProtected);
+    }
+
+    [Fact]
+    public async Task R6_a_generation_succession_during_the_fallbacks_own_reread_publishes_nothing_for_the_old_generation()
+    {
+        using var h = CreateStarted();
+        await StartWithTheFallbackInsideItsRereadAsync(h);
+
+        long advanced = h.Lifecycle!.AdvanceOnClipboardNotification();               // a newer copy arrived: generation 2
+        Assert.Equal(2L, advanced);
+        h.Transport.HoldReadsUntilReleased = false;
+        h.Transport.ReleaseNextRead(RawRead());                                      // the old copy's re-read returns the SAME sequence and text
+        Assert.True(await FinishedAsync(h));
+
+        Assert.DoesNotContain(1L, h.Publisher!.ReceivedExpectedGenerations);         // nothing for the superseded generation
+        Assert.Equal(ClipboardDiagnosticTerminalReason.WriteRejected, Terminals(h).First(t => t != ClipboardDiagnosticTerminalReason.UnauthorizedTarget));
+    }
+
+    [Fact]
+    public async Task R6_a_new_copy_notification_during_the_fallbacks_own_reread_publishes_nothing_for_the_old_copy()
+    {
+        using var h = CreateStarted();
+        await StartWithTheFallbackInsideItsRereadAsync(h);
+
+        h.Transport.RaiseChanged(TextNotification);                                  // the real notification path: the generation moves synchronously
+        Assert.True(await WaitUntilAsync(() => h.Lifecycle!.CurrentGeneration >= 2));
+        h.Transport.HoldReadsUntilReleased = false;
+        h.Transport.ReleaseNextRead(RawRead());
+        Assert.True(await WaitUntilAsync(() => h.Publisher!.CallCount >= 1));        // the NEW copy gets its own fallback after its own retries
+        Assert.True(await FinishedAsync(h));
+
+        Assert.DoesNotContain(1L, h.Publisher!.ReceivedExpectedGenerations);
+        Assert.Contains(2L, h.Publisher.ReceivedExpectedGenerations);
+    }
+
+    [Fact]
+    public async Task R13_a_session_lock_during_the_fallbacks_own_reread_installs_no_decision_scope()
+    {
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        var publisher = new ClipboardDecisionSessionPublisher(lifecycle);
+        var published = new List<ClipboardDecisionScope>();
+        publisher.ScopePublished += (_, scope) => published.Add(scope);
+        using var h = CreateStarted(lifecycle, publisher);
+        await StartWithTheFallbackInsideItsRereadAsync(h);
+
+        lifecycle.Reset();                                                           // what the session-lock callback does
+        h.Transport.HoldReadsUntilReleased = false;
+        h.Transport.ReleaseNextRead(RawRead());
+        Assert.True(await FinishedAsync(h));
+
+        Assert.False(lifecycle.HasActiveScope);
+        Assert.Empty(published);
+        Assert.False(h.Tracker.Current.ClaimsProtected);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ a rejected publication is a rejected write, not a pending decision
+
+    [Fact]
+    public async Task R5_when_the_decision_publisher_returns_false_the_attempt_is_a_rejected_write_never_a_pending_decision()
+    {
+        using var h = CreateStarted();
+        h.Publisher!.ResultToReturn = false;                                         // e.g. the generation went stale at the very last moment
+        ConfigureFourBusyWrites(h);
+
+        h.Transport.RaiseChanged(TextNotification);
+        Assert.True(await WaitUntilAsync(() => h.Publisher.CallCount >= 1));
+        Assert.True(await FinishedAsync(h));
+
+        Assert.Equal(1, h.Publisher.CallCount);                                      // it was attempted
+        Assert.DoesNotContain(ClipboardDiagnosticTerminalReason.DecisionPending, Terminals(h));
+        Assert.Equal(ClipboardDiagnosticTerminalReason.WriteRejected, Terminals(h).Last());
+        Assert.Equal(ProtectionState.Limited, h.Tracker.Current.State);
+        Assert.False(h.Tracker.Current.ClaimsProtected);
+        Assert.True(h.Tracker.Current.UnprotectedTextMayRemain);
+    }
+
     // ------------------------------------------------------------------------------------------------------------------ R14: nothing else moved
 
     [Fact]

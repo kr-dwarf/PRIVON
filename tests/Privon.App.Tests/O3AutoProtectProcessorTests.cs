@@ -178,6 +178,22 @@ public sealed class O3AutoProtectProcessorTests
     }
 
     [Fact]
+    public void R14_the_only_production_implementation_overrides_ProcessWithAutoProtect_so_nothing_silently_falls_back_to_Process()
+    {
+        // The interface default of ProcessWithAutoProtect delegates to Process: an implementation that forgot to override it (or a decorator added later) would silently bring back the
+        // pre-revision behavior. The production composition builds exactly ClipboardPrivacyProcessor and hands it to the coordinator.
+        var implementers = typeof(IClipboardPrivacyProcessor).Assembly.GetTypes()
+            .Where(t => !t.IsInterface && typeof(IClipboardPrivacyProcessor).IsAssignableFrom(t)).ToArray();
+        Assert.Equal([typeof(ClipboardPrivacyProcessor)], implementers);
+
+        var map = typeof(ClipboardPrivacyProcessor).GetInterfaceMap(typeof(IClipboardPrivacyProcessor));
+        int index = Array.FindIndex(map.InterfaceMethods, m => m.Name == nameof(IClipboardPrivacyProcessor.ProcessWithAutoProtect));
+        Assert.True(index >= 0);
+        Assert.NotNull(map.TargetMethods[index]);
+        Assert.Equal(typeof(ClipboardPrivacyProcessor), map.TargetMethods[index].DeclaringType);     // overridden by the class, not the interface's default body
+    }
+
+    [Fact]
     public void R14_the_outcome_still_carries_no_raw_text()
     {
         var outcome = Processor().ProcessWithAutoProtect(ChatGpt, Snapshot($"{Phone} {Rrn}"));

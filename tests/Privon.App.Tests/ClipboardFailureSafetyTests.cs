@@ -190,6 +190,40 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task ALevel3FallbackDecision_ProtectAll_WritesTheProtectedText_AndOnlyThenIsVerified()
+    {
+        // 041-JP-TRIGGER-25: the whole fallback chain with the real processor, publisher, lifecycle and resolver: the automatic write fails four times (nothing changed), the validated fallback
+        // publishes the decision, the user presses Protect All, the resolver's guarded write succeeds -- and only that verified rewrite releases the pending state.
+        var rig = NewRig(() => Build(CountrySettingObservation.AuthenticatedOn));
+        rig.Write.ScriptWriteResults(
+            ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false), ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false),
+            ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false), ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false),
+            ClipboardWriteResult.Success(resultSequence: 9));
+        rig.Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, UsSsn));
+        rig.Read.RaiseChanged(new ClipboardChangeNotification(1, true, true));
+        await WaitAsync(() => rig.Lifecycle.HasActiveScope);
+
+        Assert.Equal(ProtectionState.NeedsDecision, rig.Tracker.Current.State);
+        Assert.False(rig.Tracker.Current.ClaimsProtected);
+        Assert.Equal(4, rig.Write.CallCount);                                    // nothing was verified yet
+
+        var scope = rig.Lifecycle.GetActiveScope()!;
+        var resolver = new ClipboardDecisionActionResolver(
+            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, rig.Read, rig.Write, rig.Processor, new FakeClipboardComposerVerificationHandoff(), diagnostics: rig.Tracker);
+        ClipboardDecisionActionResult last = default;
+        foreach (var item in scope.Items)
+            last = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
+
+        Assert.Equal(ClipboardDecisionActionOutcome.Applied, last.Outcome);
+        Assert.True(last.ScopeCommitted);
+        Assert.Equal(5, rig.Write.CallCount);
+        Assert.DoesNotContain("321-54-9876", rig.Write.ReceivedReplacementTexts[^1]);
+        Assert.Equal(ProtectionState.Verified, rig.Tracker.Current.State);
+        Assert.True(rig.Tracker.Current.ClaimsProtected);
+        Assert.False(rig.Tracker.Current.UnprotectedTextMayRemain);
+    }
+
+    [Fact]
     public async Task ACompletedScanThatFindsNothing_IsReady_WhichIsNotProtected()
     {
         var rig = NewRig(() => Build(CountrySettingObservation.AuthenticatedOn));
