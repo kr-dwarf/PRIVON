@@ -66,7 +66,13 @@ internal sealed class SettingsCoordinator : IDisposable
     internal const string NoCandidateMessage = "The value you entered could not be recognized. Please check it.";
     internal const string MultipleCandidateMessage = "Please enter only one value.";
     internal const string TypeMismatchMessage = "The value does not match the selected type.";
-    internal const string CountryChoiceFailureMessage = "Could not save the country setting. The previous setting remains in effect.";
+    internal const string CountryChoiceFailureMessage = "Could not save the country setting. The setting shown is what could be read from storage just now; it may differ from what you asked for.";
+    // G5-R2-01 -- shown INSTEAD of CountryChoiceFailureMessage when a country save failed and the settings then could not be read back at all. SettingsWindow keys its
+    // "cannot be confirmed" notes on this exact value.
+    internal const string CountrySettingsUnreadableMessage = "Could not save the country setting, and the country settings could not be read back just now. Their current state cannot be confirmed.";
+    // CD-1 -- the OTHER case: the save succeeded (it was read back and verified when it was made) but the settings could not be read again for the redraw. Distinct from the
+    // message above: here the change WAS stored. SettingsWindow treats both messages as "state cannot be confirmed".
+    internal const string CountrySavedUnreadableMessage = "The country setting was saved, but the country settings could not be read back just now. Their current state cannot be confirmed.";
     internal const string MasterKeyUnavailableBanner =
         "Saved settings are currently unavailable.\nRunning with protective defaults.";
 
@@ -122,6 +128,19 @@ internal sealed class SettingsCoordinator : IDisposable
 
     /// <summary>Raised after a United States choice was stored AND read back as the requested one -- never for a failed or unverified save.</summary>
     internal event EventHandler? CountryChoiceChanged;
+
+    /// <summary>
+    /// Raised after a country save attempt that did NOT end as a verified stored choice (including a save that failed part-way). It is a display signal only: the
+    /// subscriber must not treat it as "nothing changed" (one of the two records may have been written) and must not start any detection work. It is raised
+    /// even when the re-render of the Settings surface itself failed. Success keeps using <see cref="CountryChoiceChanged"/>, unchanged.
+    /// </summary>
+    internal event EventHandler? CountryChoiceSaveFailed;
+
+    private void RaiseCountryChoiceSaveFailed()
+    {
+        try { CountryChoiceSaveFailed?.Invoke(this, EventArgs.Empty); }
+        catch { /* a subscriber's failure must never reach the Settings surface or hide the failure message */ }
+    }
 
     /// <summary>The tray's single Settings entry point. ONE_CURRENT_SETTINGS_WINDOW: activates the
     /// existing surface if one is already open; otherwise constructs a fresh one, wires it, renders
@@ -220,7 +239,8 @@ internal sealed class SettingsCoordinator : IDisposable
     // PRIVON 0.4.0 T-1 -- the ONE path from a user's United States ON/OFF input to the store. It is reached only from the surface event above, which
     // exists only when the capability was supplied. The save is synchronous on the dispatcher thread, so requests are applied in the order they arrive
     // (a rapid ON, OFF, ON is stored as ON, OFF, ON and ends as the last), a repeated identical request writes nothing, and the surface is ALWAYS
-    // re-rendered from what the store reads back -- a failed or unverified save puts the control back to the last verified state with a message.
+    // re-rendered from what the store reads back, with a message when the save failed. A failure part-way can leave one of the two records changed, so the
+    // control shows what could be read back, not necessarily the state before the attempt.
     private void HandleCountryToggle(ISettingsSurface surface, bool desired)
     {
         if (_disposed || _countryChoices is null) return;
@@ -237,16 +257,54 @@ internal sealed class SettingsCoordinator : IDisposable
             statusMessage = CountryChoiceFailureMessage;
         }
 
-        RenderCurrentState(surface, statusMessage);
-        if (stored)
+        // A failed save is announced exactly once, after the surface was redrawn, and nothing reaches the UI callback: no display may keep a state drawn before the attempt.
+        if (!stored)
         {
-            try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
-            catch { /* a subscriber's failure must never undo or hide a stored choice */ }
+            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
+            RaiseCountryChoiceSaveFailed();
+            return;
+        }
+
+        // CD-1: the redraw never throws and the success notification is attempted exactly once, even when the stored choice could not be read back for the redraw.
+        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
+        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
+        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
+    }
+
+    // G5-R2-01 / CD-1 -- the surface update after a country save attempt, failed OR stored; it never throws. Normally this is RenderCurrentState (what the store reads back).
+    // If that re-read or render throws, no state drawn before the attempt may stay on screen (not the unsaved checkbox, not an earlier healthy state): both country controls
+    // are drawn indeterminate, read-only and unverifiable, with <paramref name="unreadableMessage"/> saying whether the change was NOT saved (failed save) or WAS saved (stored
+    // choice) and that the state cannot be confirmed. That second draw repeats no country read, retries no save and calls no pipeline. If even it throws, the Settings surface
+    // is closed (it re-reads everything when reopened) rather than left showing stale state.
+    private void RenderAfterCountrySave(ISettingsSurface surface, string? statusMessage, string unreadableMessage)
+    {
+        try
+        {
+            RenderCurrentState(surface, statusMessage);
+        }
+        catch
+        {
+            try
+            {
+                RenderCurrentState(surface, unreadableMessage, countryChoiceUnreadable: true);
+            }
+            catch
+            {
+                try { surface.Close(); }
+                catch { /* nothing further can be shown; it must not reach the UI callback */ }
+            }
         }
     }
 
+    // The country controls as drawn when the settings could not be read back: effective state off/unverifiable, not editable (SettingsWindow shows them as indeterminate).
+    private static readonly UnitedStatesChoiceView UnreadableUnitedStatesView = new(
+        Enabled: false, Basis: Privon.Storage.CountryChoiceState.Unauthenticated, Editable: false, Gate: Privon.UsProductIntegration.UsOptInGate.Unverifiable);
+    private static readonly JapanChoiceView UnreadableJapanView = new(
+        Enabled: false, Basis: Privon.Storage.CountryChoiceState.Unauthenticated, Editable: false, Gate: Privon.JpProductIntegration.JpOptInGate.Unverifiable);
+
     // PRIVON 0.4.1 -- the ONE path from a user's Japan ON/OFF input to the store; the same discipline as HandleCountryToggle (synchronous, ordered,
-    // re-rendered from what the store reads back, a failed save puts the control back with a message). It never touches the United States records.
+    // re-rendered from what the store reads back, with a message when the save failed). It never writes the United States entry, but a save over a missing,
+    // damaged or stale shared file replaces that file as a whole.
     private void HandleJapanToggle(ISettingsSurface surface, bool desired)
     {
         if (_disposed || _countryChoices is null) return;
@@ -263,12 +321,17 @@ internal sealed class SettingsCoordinator : IDisposable
             statusMessage = CountryChoiceFailureMessage;
         }
 
-        RenderCurrentState(surface, statusMessage);
-        if (stored)
+        // Same discipline as HandleCountryToggle: the failure is announced once, after the redraw, and the failure path never throws.
+        if (!stored)
         {
-            try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
-            catch { /* a subscriber's failure must never undo or hide a stored choice */ }
+            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
+            RaiseCountryChoiceSaveFailed();
+            return;
         }
+
+        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
+        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
+        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
     }
 
     // COMMANDER CORRECTION (Gate E5G.1C) -- FAILED_ACTION_MUST_SURFACE: unlike every other mutation
@@ -380,7 +443,8 @@ internal sealed class SettingsCoordinator : IDisposable
         ISettingsSurface surface,
         string? statusMessage = null,
         NativeMessagingRegistrationReadiness? chromeReadinessOverride = null,
-        NativeMessagingRegistrationReadiness? edgeReadinessOverride = null)
+        NativeMessagingRegistrationReadiness? edgeReadinessOverride = null,
+        bool countryChoiceUnreadable = false)
     {
         var categories = _categoryService.Load();
         var exceptions = _exceptionService.List();
@@ -394,8 +458,9 @@ internal sealed class SettingsCoordinator : IDisposable
             StatusMessage: statusMessage,
             ChromeNativeMessagingReadiness: chromeReadinessOverride ?? InspectChrome(),
             EdgeNativeMessagingReadiness: edgeReadinessOverride ?? InspectEdge(),
-            UnitedStatesChoice: _countryChoices?.ViewUnitedStates(unavailable),
-            JapanChoice: _countryChoices?.ViewJapan(unavailable)));
+            // countryChoiceUnreadable is used only by RenderAfterCountrySave: no country store read is made then.
+            UnitedStatesChoice: countryChoiceUnreadable ? UnreadableUnitedStatesView : _countryChoices?.ViewUnitedStates(unavailable),
+            JapanChoice: countryChoiceUnreadable ? (_countryChoices?.JapanOffered == true ? UnreadableJapanView : null) : _countryChoices?.ViewJapan(unavailable)));
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- CHROME_PROVISIONING: the verified Chrome identity is resolved

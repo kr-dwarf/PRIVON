@@ -26,7 +26,7 @@ namespace Privon.JpProductIntegration;
 /// <summary>Where the explicit Japan opt-in stands. <see cref="NotSelected"/> is the zero value: nothing runs until the user chose it.</summary>
 public enum JpOptInGate
 {
-    /// <summary>The user has never explicitly activated Japan detection: no Japan detector exists in the pipeline.</summary>
+    /// <summary>No verified activation record was found for Japan (never activated, or the record is absent from a missing or replaced file; this is not proof of the user's earlier intent): no Japan detector exists in the pipeline.</summary>
     NotSelected = 0,
 
     /// <summary>An activation record exists but cannot be verified (corrupt, unauthenticated, newer format, no usable key): Japan detection stays off.</summary>
@@ -50,7 +50,7 @@ public static class JpOptInGateRules
 /// <summary>What the store can say about the user's explicit activation of the Japan pack right now.</summary>
 public interface IJpActivationSource
 {
-    /// <summary><see cref="CountryChoiceState.On"/> only for an intact user-action record; Missing when never activated; any other state when it cannot be verified. Throwing is read as "cannot be verified".</summary>
+    /// <summary><see cref="CountryChoiceState.On"/> only for an intact user-action record; Missing when no verified activation record is found for Japan (not proof that it was never activated); any other state when it cannot be verified. Throwing is read as "cannot be verified".</summary>
     CountryChoiceState Read();
 }
 

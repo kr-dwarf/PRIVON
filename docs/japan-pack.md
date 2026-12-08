@@ -10,11 +10,12 @@ It is a scope statement, not a security guarantee: a detector finding a value is
   Global pipeline, plus the U.S. pack if the user turned that on).
 - **Not retroactive.** Turning Japan detection on does not re-check what was copied before: text already on the clipboard stays as it was until it is copied again.
   The Settings note says so.
-- **Independent of the United States pack.** Each pack has its own stored choice and its own activation record (country ids `Japan` and `UnitedStates` in the same
-  authenticated store files). Turning one on or off never reads, writes or changes the other.
+- **Independent of the United States pack.** Each pack has its own stored choice and its own activation record (separate per-country entries, ids `Japan` and
+  `UnitedStates`, in the same two authenticated store files). Turning one on or off does not write the other's entry while the shared file is intact. A save over
+  a missing, damaged, unauthenticated or stale file replaces that file as a whole and discards the other country's entry in it (see Cross-pack findings, item 4).
 - **Fail toward protection once on.** After an intact activation, only an authenticated *Off* choice stops the pack; a missing, damaged, unauthenticated or
   newer-format choice record keeps it running. An activation record that cannot be verified keeps Japan *off* and the screen says so (it is not shown as a choice
-  the user made).
+  the user made). The 0.4.1 candidate also shows this saved state as one tray menu line (see "Not done" below); it reports saved settings only.
 - **No fixed digit-length detection.** A bare run of digits is never treated as a Japanese identifier. Every identifier below needs a Japanese label next to it, the
   exact shape the official source gives, and (for My Number) a valid check digit.
 - **Label and value must be close.** Between a label and its value there may be a few blanks, one separator (`: = # | , 、` or the particle は/が), a tab, or **one**
@@ -92,7 +93,7 @@ A dedicated Japan Post Bank detector is **DEFERRED**.
 | ゆうちょ銀行 記号・番号 detector | Different structure (see above). |
 | Accounts of 6 or fewer digits | A wider shape than the Zengin format. |
 | Re-checking text copied before Japan was turned on | No automatic re-evaluation of an earlier clipboard generation. |
-| Tray readiness line for Japan | The U.S. pack has a readiness line because it depends on official-source data; Japan has none. Settings states the Japan gate. Candidate for a later work package. |
+| Detector readiness for Japan | The U.S. pack's tray line also reports whether its official-source data is usable; Japan needs no such data. The Japan tray line of the 0.4.1 candidate (menu text and tooltip) reports the saved enablement record and setting only; it does not show that detectors are running or that anything was protected. It has not been tested. |
 | Corporate number (法人番号) | An organisation identifier, not personal information. |
 
 ## Not verified against a primary text (reported, not hidden)
@@ -107,12 +108,18 @@ A dedicated Japan Post Bank detector is **DEFERRED**.
 
 1. **070-XXXX-XXXX is both a Korean VoIP number and a Japanese mobile number.** With Japan on, `kr.phone` (rank 300) and `jp.phone` (rank 315) find the same span; the
    frozen resolver keeps the lower rank, so Korean behaviour is unchanged and the value is protected as a phone number either way. (`JpOwnerTests`)
-2. **The shipped Korean detectors find none of the Japanese identifiers** (including 090/080 numbers): with Japan off they are not protected at all. This is why the
-   pack exists; it is also why the opt-in matters. (`JpOwnerTests`)
+2. **The shipped Korean detectors do not recognise the Japanese-labelled identifiers this pack targets** (the tests in `JpOwnerTests` cover the 090/080 numbers): with
+   Japan off the Japan pack's detectors do not run, and a shape the Korean detectors also recognise is still found by them (finding 1, 070 numbers). This is why the
+   pack exists; it is also why the opt-in matters.
 3. **Ranks 35 and 36** (`jp.my_number`, `jp.driver_license`) sit just below `kr.bank_account` (40) so a labelled, valid My Number or licence number is not
    mislabelled as a generic Korean bank account when a Korean account keyword is nearby. No Korean or U.S. rank changed.
-4. Both packs' activation records live in one authenticated file (`country-activation.bin`, a list keyed by country id, like the choice file). If that file is
-   damaged, **both** gates read *cannot be verified* and both packs stay off until re-enabled; this is the existing store semantics, not a Japan rule.
+4. Both packs' **activation** records live in one authenticated file (`country-activation.bin`) and their **choice** records in another (`country-settings.bin`); each
+   file is a list keyed by country id. If the activation file is damaged, **both** gates read *cannot be verified* and both packs stay off until re-enabled. Saving a
+   setting while a file is missing, damaged, unauthenticated or older than one already seen replaces that file as a whole (`PrivonLocalStore.SaveChoice`), which
+   discards the other country's entry in it: after an activation-file replacement the other pack reads *no activation record* (off); after a choice-file replacement the
+   other pack's saved on/off choice is gone, and for an already-activated pack the default (on) rule applies. A single bad record inside an intact file does not
+   discard the others. None of this is a Japan rule; it is the existing store semantics. There is no automatic repair or re-enablement, and no atomicity across the
+   two files is claimed.
 5. The shared resolver compares candidates pairwise, so a text with tens of thousands of candidates is slow in the resolver itself (equally for Korean candidates);
    the Japan detectors are linear and the resolver was not changed.
 
@@ -124,4 +131,5 @@ A dedicated Japan Post Bank detector is **DEFERRED**.
 - New assembly `Privon.JpProductIntegration` (detectors, gate, owner). It is layered over the U.S. owner: `UsOptInPipeline` gained an optional `additionalScopes`
   parameter so one pipeline can serve both packs.
 - `Privon.App`: `CountryChoiceService` (Japan choice + activation), `SettingsViewState.JapanChoice`, `ISettingsSurface.JapanToggleRequested`, the Settings
-  checkbox, and `PrivonAppComposition.CreateProduction` composes both owners over the one store.
+  checkbox, and `PrivonAppComposition.CreateProduction` composes both owners over the one store. The 0.4.1 candidate adds `JapanReadiness` (a read-only projection of the
+  saved state) and `IJapanReadinessSurface` (the tray menu line); neither touches detection.

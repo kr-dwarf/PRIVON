@@ -7,9 +7,12 @@
 **PRIVON — turn on privacy protection before you use AI.**
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.0-beta release line. The earlier
-> v0.3.2-beta has already been published on GitHub. This document does not claim that
-> v0.4.0-beta has been publicly published; check the
+> 1.0-level stability. This document describes the v0.4.1-beta release line, which is in
+> preparation: its release verification is pending (see
+> [Verification Status](#verification-status)). The earlier
+> v0.3.2-beta and v0.4.0-beta have already been published on GitHub (see
+> [Release provenance](#release-provenance)). This document does not claim that
+> v0.4.1-beta has been publicly published; check the
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page for the releases that are
 > actually published, and see [Release provenance](#release-provenance) for the verified
 > release state.
@@ -82,9 +85,9 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the official QA target for v0.4.0-beta. Earlier beta
-  releases documented Windows 10 / 11; no new Windows 10 verification is claimed for
-  v0.4.0-beta.
+- Windows 11 (64-bit, win-x64) — the intended QA target for v0.4.1-beta (its release
+  verification is pending). Earlier beta releases documented Windows 10 / 11; no new
+  Windows 10 verification is claimed for v0.4.1-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the authenticated **Claude Desktop** application. Name-only
   lookalikes and unrecognized identities are not accepted.
@@ -188,14 +191,15 @@ update. To enable it, open Settings, find **Country Scope**, and check **United 
 personal information detection**. Until you do, the tray menu shows "U.S. Detection: Not
 Enabled (Korean and Global detection remain active)" and no U.S. detector runs. Once enabled,
 PRIVON also looks for U.S. SSN/ITIN/ATIN, MBI, SEVIS, passport, A-Number, I-94, driver's
-license / state ID, bank account, phone, address and name values; some high-sensitivity
-values (for example an SSN) ask for your confirmation first, like the Korean ones. Uncheck
+license / state ID, bank account, phone, address and name values. How the highest-sensitivity
+values of a copy are handled is described under "When Confirmation Is Needed" above. Uncheck
 the box to turn it off again; Korean and Global detection are not affected either way, and
 your choice is kept across restarts.
 
 - "U.S. Detection: 13/13 Ready (Verified Official Sources)" means the detectors and their
   official-source data are ready to run. It is not protection of anything you copied, and it
-  does not mean a send is safe.
+  does not mean a send is safe. "Verified" in that line refers to the official-source data;
+  it is unrelated to the protection status "Last rewrite to protected form verified".
 - If PRIVON cannot verify the saved enablement record, or cannot verify the official-source
   data, U.S. detection stays off and Settings and the tray say so ("Enablement Record
   Unverifiable" / "Unavailable"). That is not a choice you made; you can enable it again in
@@ -206,12 +210,17 @@ your choice is kept across restarts.
 ### Japan personal information detection (optional, off by default)
 
 Japan detection is **not enabled automatically** -- not on a new installation and not when you update. To enable it, open Settings, find **Country Scope**, and check
-**Japan personal information detection**. It is independent of the U.S. setting and of Korean and Global detection, none of which it changes. Once enabled, PRIVON also
+**Japan personal information detection**. It has its own setting, separate from the U.S. setting and from Korean and Global detection; turning it on or off does not change those settings, except as described below for a missing or damaged shared settings file. Once enabled, PRIVON also
 looks for Japanese My Number (with a valid check digit), passport, driver's licence and residence card numbers, bank account numbers, mobile / IP / fixed-line phone
 numbers, postal addresses and labelled personal names. Numbers of these kinds are recognized only next to a Japanese label (for example マイナンバー or 口座番号) and in the
-exact shape the official source gives; a bare run of digits is never treated as an identifier. Values of the highest sensitivity ask for your confirmation first, like
-the Korean ones. Uncheck the box to turn it off again; your choice is kept across restarts. If PRIVON cannot verify the saved enablement record, Japan detection stays
-off and Settings says so. What is and is not covered is listed in [docs/japan-pack.md](docs/japan-pack.md).
+exact shape the official source gives; a bare run of digits is never treated as an identifier. Values of the highest sensitivity (Level 3) are protected at once, together with
+every other value the policy protects or asks about in the same copy (see [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)); the confirmation prompt
+is only the fallback when that automatic write fails. Uncheck the box to turn it off again; your choice is kept across restarts. If PRIVON cannot verify the saved enablement record, Japan detection stays
+off, and both Settings and the tray menu's "Japan Detection" line say so (that line is part of the v0.4.1-beta source and is not yet verified). The line reports saved settings only, for
+example "Not Enabled", "Off (your setting)", "On (configured)", "On (saved setting unverified)" or "Off (enablement record unverified)"; it does not show that detectors are running, that
+anything you copied was protected, or that a send is safe. "Not Enabled" means that no verified enablement record was found, which is not proof that it was never enabled. Enablement
+records and on/off settings of different countries are kept in shared files: saving a setting over a missing or damaged file replaces that file as a whole, which can discard another
+country's saved entry. PRIVON does not repair or re-enable anything automatically. What is and is not covered is listed in [docs/japan-pack.md](docs/japan-pack.md).
 
 ### Chrome connection and reconnection
 
@@ -281,12 +290,27 @@ PRIVON does not claim or guarantee any of the following:
   confirming what ultimately ends up in the ChatGPT composer after a manual paste. That
   broader composer-verification capability exists internally but is **not** exposed as a
   public feature.
+- That automatic Level 3 protection always completes. If the automatic write fails, no
+  protected text is claimed: the tray status shows "PRIVON — Protection not fully
+  confirmed" or "PRIVON — Protection unconfirmed, original may remain", and the original
+  text may remain on the clipboard. After the last retry of a retryable failure that did
+  not change the clipboard, and only if the same copy is proven still present, PRIVON may
+  offer the confirmation prompt instead ("PRIVON — Awaiting your decision, not yet
+  protected"); the original text then stays on the clipboard until you decide. Original
+  text can also persist outside PRIVON's control (for example Windows clipboard history,
+  cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
+  managers); PRIVON does not remove it from those places. This residual exposure (known
+  internally as O-3) remains open.
+- A "verified" state that includes the composer. In v0.4.1-beta the status named
+  "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
+  that the text in a composer was read back or matched, and a composer-level check is not
+  part of the released status.
 
 ---
 
 ## Privacy Design
 
-Only claims verified by the current code and test suite are listed here.
+The statements below describe the current source code. The automated tests and device checks for v0.4.1-beta have not been re-run (see [Verification Status](#verification-status)).
 
 - All detection and protection processing is performed locally.
 - No telemetry is sent.
@@ -381,7 +405,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the official QA target for v0.4.0-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.4.1-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -421,11 +445,13 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.4.0-beta"
+.\tools\publish-release.ps1 -Version "0.4.1-beta"
 ```
 
 (The command above shows the invocation shape. This README does not claim that a certified
-v0.4.0-beta desktop release package has been published.)
+v0.4.1-beta desktop release package has been published. The planned release tag is
+`v0.4.1-beta`. The script produces a ZIP and a SHA-256 checksum only; it performs no code
+signing, and this release line has no automatic updater.)
 
 ---
 
@@ -453,6 +479,19 @@ v0.4.0-beta desktop release package has been published.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.4.1-beta verification status: pending.** The results listed above were obtained on
+> earlier release lines or earlier revisions and have not been re-run for v0.4.1-beta. The
+> release verification for v0.4.1-beta (a full automated test run, a release-package
+> provenance check, and isolated real-device checks) has not been completed. The release
+> gate obligations remain incomplete. For v0.4.1-beta, the approved scope is clipboard-first
+> with manual paste and send; Verified refers only to clipboard write/read-back, not composer
+> validation or send blocking. The supported-target checks, required PII protection, corpus,
+> stale-result rejection, raw-data logging restrictions, performance, session cleanup and
+> corrupted-store checks still require evidence. Automatic updater-specific gates may be
+> excluded only after absence of that feature is verified in the actual artifact; manual
+> release integrity, installation, upgrade and recovery checks remain required. Open risks
+> remain open. See [release-gate.md](docs/release-gate.md). This is not release approval.
 
 ---
 
@@ -486,8 +525,17 @@ mean "works perfectly in every environment."
 
 **v0.4.0-beta**
 
-- Release line in preparation; source branch `release/v0.4.0-beta`. This is not a claim of
-  public publication.
+- Published on GitHub Releases as a pre-release on November 5, 2026 (KST).
+- Tagged commit: `10ecd36`
+- Release ZIP `PRIVON-0.4.0-beta-win-x64.zip` (69,607,912 bytes) SHA-256:
+  `3a1aab4b6a751da5bad9f73133c63614158fa44091f688f3d0da83675507bfb3`
+- The release was not marked as passing the full release gate.
+<!-- PROVENANCE_CHECK_PENDING: the v0.4.0-beta values above come from the project's release decision record. The published artifact chain (GitHub Release, tag, commit, ZIP and checksum) must be re-verified before this README is published. -->
+
+**v0.4.1-beta**
+
+- Release line in preparation; candidate source branch `feature/0.4.1-japan-wp01`. This is
+  not a claim of public publication, and its release verification is pending.
 - Check [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) for whether it has
   been published. A package SHA-256 and tagged commit will be recorded here only after a
   real publication.
