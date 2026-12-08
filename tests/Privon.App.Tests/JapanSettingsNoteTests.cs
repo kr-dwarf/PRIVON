@@ -68,7 +68,8 @@ public sealed class JapanSettingsNoteTests
             return result;
         });
 
-        Assert.StartsWith("Japan detection has not been enabled.", text);
+        // 0.4.1: a missing record is not proof that Japan was never enabled, so the note says "not enabled, OR no verified record was found".
+        Assert.StartsWith("Japan detection has not been enabled, or no verified enablement record was found.", text);
         Assert.EndsWith(SettingsWindow.JapanNotRetroactiveNote, text);
     }
 

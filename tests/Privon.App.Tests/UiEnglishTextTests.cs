@@ -155,7 +155,10 @@ public sealed class UiEnglishTextTests
         Assert.Equal("The value you entered could not be recognized. Please check it.", SettingsCoordinator.NoCandidateMessage);
         Assert.Equal("Please enter only one value.", SettingsCoordinator.MultipleCandidateMessage);
         Assert.Equal("The value does not match the selected type.", SettingsCoordinator.TypeMismatchMessage);
-        Assert.Equal("Could not save the country setting. The previous setting remains in effect.", SettingsCoordinator.CountryChoiceFailureMessage);
+        // 0.4.1 (G5 correction): a save that fails part-way can leave one record changed, so the message no longer promises that the previous setting remains.
+        Assert.Equal("Could not save the country setting. The setting shown is what could be read from storage just now; it may differ from what you asked for.", SettingsCoordinator.CountryChoiceFailureMessage);
+        Assert.Equal("Could not save the country setting, and the country settings could not be read back just now. Their current state cannot be confirmed.", SettingsCoordinator.CountrySettingsUnreadableMessage);
+        Assert.Equal("The country setting was saved, but the country settings could not be read back just now. Their current state cannot be confirmed.", SettingsCoordinator.CountrySavedUnreadableMessage);
         Assert.Equal("Saved settings are currently unavailable.\nRunning with protective defaults.", SettingsCoordinator.MasterKeyUnavailableBanner);
     }
 
