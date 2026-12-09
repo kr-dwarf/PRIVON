@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds and packages the PRIVON 0.1 public beta release ZIP for win-x64.
+    Builds and packages a PRIVON public beta release ZIP for win-x64 (the release version is supplied with -Version, for example 0.4.1-beta).
 
 .DESCRIPTION
     Wraps the verified `dotnet publish` command (self-contained, single-file, win-x64,

@@ -7,9 +7,12 @@
 **PRIVON — turn on privacy protection before you use AI.**
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.0-beta release line. The earlier
-> v0.3.2-beta has already been published on GitHub. This document does not claim that
-> v0.4.0-beta has been publicly published; check the
+> 1.0-level stability. This document describes the v0.4.1-beta release line, which is in
+> preparation: its release verification is pending (see
+> [Verification Status](#verification-status)). The earlier
+> v0.3.2-beta and v0.4.0-beta have already been published on GitHub (see
+> [Release provenance](#release-provenance)). This document does not claim that
+> v0.4.1-beta has been publicly published; check the
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page for the releases that are
 > actually published, and see [Release provenance](#release-provenance) for the verified
 > release state.
@@ -82,12 +85,16 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the official QA target for v0.4.0-beta. Earlier beta
-  releases documented Windows 10 / 11; no new Windows 10 verification is claimed for
-  v0.4.0-beta.
+- Windows 11 (64-bit, win-x64) — the intended QA target for v0.4.1-beta (its release
+  verification is pending). Earlier beta releases documented Windows 10 / 11; no new
+  Windows 10 verification is claimed for v0.4.1-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
-  package identity** and the authenticated **Claude Desktop** application. Name-only
-  lookalikes and unrecognized identities are not accepted.
+  package identity** and the authenticated **Claude Desktop** application: the
+  non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
+  trusted and signed by "Anthropic, PBC". A Claude Desktop installed as an MSIX/Store
+  package, an unsigned or differently signed build, and name-only lookalikes are not
+  accepted, and unrecognized identities are not accepted; copies made while such an app is in
+  front are not processed.
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
   `https://gemini.google.com`, `https://grok.com`, and `https://chat.deepseek.com`, through
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
@@ -111,7 +118,10 @@ PRIVON currently attempts to detect and protect the following categories:
 - Korean resident registration numbers (주민등록번호)
 - Card numbers
 - Bank account numbers
-- Secret/token-like values (e.g. API keys)
+- Secret/token-like values that appear next to a recognized key name or header (for example
+  `password=`, `api_key=`, `client_secret=`, `Authorization: Bearer ...`). A bare
+  vendor-format key or token with no such key name in front of it (for example a lone
+  `sk-...`, `ghp_...` or `AKIA...` string) is **not** detected.
 - IP addresses
 - MAC addresses
 - GPS/location coordinates
@@ -128,8 +138,30 @@ The U.S. categories are separate and optional; see
 
 ## When Confirmation Is Needed (NeedsDecision)
 
-For values judged to carry higher sensitivity, PRIVON does not replace them immediately.
-Instead, it shows you a confirmation window and lets you decide.
+Values judged to carry the highest sensitivity (Level 3) are protected at once: when a copy
+contains one, PRIVON protects, in one verified write and without waiting for you, every value
+its policy would protect or ask about in that copy (Level 1, 2 and 3 alike; 0.4.1; only while a
+supported AI app is the foreground app). Values the policy leaves alone stay as they are:
+anything you switched off in Settings, anything you trusted or excepted, and low-confidence
+Level 1 matches.
+
+PRIVON does not store the original text and offers no way to restore it or to "use the original
+once". While a copy is being processed the original exists in memory, and during the protecting
+write PRIVON briefly holds a rollback copy of it so that a failed write can put the clipboard
+back as it was. If PRIVON cannot build the protected text safely (for example a value that has to
+be protected has no canonical form), it writes nothing and shows an error status: the original
+text then stays on the clipboard and the tray status says so.
+
+Values that still need your confirmation (Level 1 on its own) are not replaced immediately.
+Instead, PRIVON shows you a confirmation window and lets you decide. The same window is the
+fallback when the automatic protection could not write the protected text (for example the
+clipboard was busy for part of the retry period) and the copy is provably still the same: the
+original text is then still on the clipboard until you protect it, and the tray status says so.
+The "provably the same" check is a fresh read of the clipboard after the last retry. If the
+clipboard is still busy at that moment (for example another program holds it for longer than the
+retry period), the copy cannot be proven, so nothing is offered: the original text stays on the
+clipboard and the tray status shows that it was not protected. The same applies if the copy
+changed, the foreground app changed or PRIVON was stopped.
 
 This confirmation window offers exactly one action: **Protect All**. Clicking it
 protects every item that needed a decision, then closes the window.
@@ -169,20 +201,36 @@ update. To enable it, open Settings, find **Country Scope**, and check **United 
 personal information detection**. Until you do, the tray menu shows "U.S. Detection: Not
 Enabled (Korean and Global detection remain active)" and no U.S. detector runs. Once enabled,
 PRIVON also looks for U.S. SSN/ITIN/ATIN, MBI, SEVIS, passport, A-Number, I-94, driver's
-license / state ID, bank account, phone, address and name values; some high-sensitivity
-values (for example an SSN) ask for your confirmation first, like the Korean ones. Uncheck
+license / state ID, bank account, phone, address and name values. How the highest-sensitivity
+values of a copy are handled is described under "When Confirmation Is Needed" above. Uncheck
 the box to turn it off again; Korean and Global detection are not affected either way, and
 your choice is kept across restarts.
 
 - "U.S. Detection: 13/13 Ready (Verified Official Sources)" means the detectors and their
   official-source data are ready to run. It is not protection of anything you copied, and it
-  does not mean a send is safe.
+  does not mean a send is safe. "Verified" in that line refers to the official-source data;
+  it is unrelated to the protection status "Last rewrite to protected form verified".
 - If PRIVON cannot verify the saved enablement record, or cannot verify the official-source
   data, U.S. detection stays off and Settings and the tray say so ("Enablement Record
   Unverifiable" / "Unavailable"). That is not a choice you made; you can enable it again in
   Settings.
 - The placeholder labels PRIVON writes are still Korean for U.S. values too (for example
   `[전화번호1]` for a phone number); this is current behavior.
+
+### Japan personal information detection (optional, off by default)
+
+Japan detection is **not enabled automatically** -- not on a new installation and not when you update. To enable it, open Settings, find **Country Scope**, and check
+**Japan personal information detection**. It has its own setting, separate from the U.S. setting and from Korean and Global detection; turning it on or off does not change those settings, except as described below for a missing or damaged shared settings file. Once enabled, PRIVON also
+looks for Japanese My Number (with a valid check digit), passport, driver's licence and residence card numbers, bank account numbers, mobile / IP / fixed-line phone
+numbers, postal addresses and labelled personal names. Numbers of these kinds are recognized only next to a Japanese label (for example マイナンバー or 口座番号) and in the
+exact shape the official source gives; a bare run of digits is never treated as an identifier. Values of the highest sensitivity (Level 3) are protected at once, together with
+every other value the policy protects or asks about in the same copy (see [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)); the confirmation prompt
+is only the fallback when that automatic write fails. Uncheck the box to turn it off again; your choice is kept across restarts. If PRIVON cannot verify the saved enablement record, Japan detection stays
+off, and both Settings and the tray menu's "Japan Detection" line say so (that line is part of the v0.4.1-beta source and is not yet verified). The line reports saved settings only, for
+example "Not Enabled", "Off (your setting)", "On (configured)", "On (saved setting unverified)" or "Off (enablement record unverified)"; it does not show that detectors are running, that
+anything you copied was protected, or that a send is safe. "Not Enabled" means that no verified enablement record was found, which is not proof that it was never enabled. Enablement
+records and on/off settings of different countries are kept in shared files: saving a setting over a missing or damaged file replaces that file as a whole, which can discard another
+country's saved entry. PRIVON does not repair or re-enable anything automatically. What is and is not covered is listed in [docs/japan-pack.md](docs/japan-pack.md).
 
 ### Chrome connection and reconnection
 
@@ -252,12 +300,27 @@ PRIVON does not claim or guarantee any of the following:
   confirming what ultimately ends up in the ChatGPT composer after a manual paste. That
   broader composer-verification capability exists internally but is **not** exposed as a
   public feature.
+- That automatic Level 3 protection always completes. If the automatic write fails, no
+  protected text is claimed: the tray status shows "PRIVON — Protection not fully
+  confirmed" or "PRIVON — Protection unconfirmed, original may remain", and the original
+  text may remain on the clipboard. After the last retry of a retryable failure that did
+  not change the clipboard, and only if the same copy is proven still present, PRIVON may
+  offer the confirmation prompt instead ("PRIVON — Awaiting your decision, not yet
+  protected"); the original text then stays on the clipboard until you decide. Original
+  text can also persist outside PRIVON's control (for example Windows clipboard history,
+  cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
+  managers); PRIVON does not remove it from those places. This residual exposure (known
+  internally as O-3) remains open.
+- A "verified" state that includes the composer. In v0.4.1-beta the status named
+  "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
+  that the text in a composer was read back or matched, and a composer-level check is not
+  part of the released status.
 
 ---
 
 ## Privacy Design
 
-Only claims verified by the current code and test suite are listed here.
+The statements below describe the current source code. The automated tests and device checks for v0.4.1-beta have not been re-run (see [Verification Status](#verification-status)).
 
 - All detection and protection processing is performed locally.
 - No telemetry is sent.
@@ -352,7 +415,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the official QA target for v0.4.0-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.4.1-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -392,11 +455,13 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.4.0-beta"
+.\tools\publish-release.ps1 -Version "0.4.1-beta"
 ```
 
 (The command above shows the invocation shape. This README does not claim that a certified
-v0.4.0-beta desktop release package has been published.)
+v0.4.1-beta desktop release package has been published. The planned release tag is
+`v0.4.1-beta`. The script produces a ZIP and a SHA-256 checksum only; it performs no code
+signing, and this release line has no automatic updater.)
 
 ---
 
@@ -410,7 +475,8 @@ v0.4.0-beta desktop release package has been published.)
 - 320 real trials writing to the actual Windows clipboard: lower/medium-risk personal
   information was automatically protected and verified in every case that required it;
   higher-risk (NeedsDecision) values were correctly left for manual confirmation rather
-  than silently auto-protected.
+  than silently auto-protected. (That measurement predates the 0.4.1 revision above, which
+  protects Level 3 values at once.)
 - Real Windows + real ChatGPT Windows Desktop clipboard-protection smoke test: passed,
   including copying content in another application before switching to ChatGPT.
 - Historical desktop smoke checks confirmed that unsupported applications were not
@@ -423,6 +489,19 @@ v0.4.0-beta desktop release package has been published.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.4.1-beta verification status: pending.** The results listed above were obtained on
+> earlier release lines or earlier revisions and have not been re-run for v0.4.1-beta. The
+> release verification for v0.4.1-beta (a full automated test run, a release-package
+> provenance check, and isolated real-device checks) has not been completed. The release
+> gate obligations remain incomplete. For v0.4.1-beta, the approved scope is clipboard-first
+> with manual paste and send; Verified refers only to clipboard write/read-back, not composer
+> validation or send blocking. The supported-target checks, required PII protection, corpus,
+> stale-result rejection, raw-data logging restrictions, performance, session cleanup and
+> corrupted-store checks still require evidence. Automatic updater-specific gates may be
+> excluded only after absence of that feature is verified in the actual artifact; manual
+> release integrity, installation, upgrade and recovery checks remain required. Open risks
+> remain open. See [release-gate.md](docs/release-gate.md). This is not release approval.
 
 ---
 
@@ -456,8 +535,17 @@ mean "works perfectly in every environment."
 
 **v0.4.0-beta**
 
-- Release line in preparation; source branch `release/v0.4.0-beta`. This is not a claim of
-  public publication.
+- Published on GitHub Releases as a pre-release on November 5, 2026 (KST).
+- Tagged commit: `10ecd36`
+- Release ZIP `PRIVON-0.4.0-beta-win-x64.zip` (69,607,912 bytes) SHA-256:
+  `3a1aab4b6a751da5bad9f73133c63614158fa44091f688f3d0da83675507bfb3`
+- The release was not marked as passing the full release gate.
+<!-- PROVENANCE_CHECKED 2026-12-09: the v0.4.0-beta values above were compared with the public GitHub Release (publication date, prerelease, target main), the annotated tag (peels to commit 10ecd36) and the release ZIP asset (name, 69,607,912 bytes, SHA-256 digest 3a1aab4b...bfb3). The content of the separate .sha256 asset was not re-read. -->
+
+**v0.4.1-beta**
+
+- Release line in preparation; candidate source branch `feature/0.4.1-japan-wp01`. This is
+  not a claim of public publication, and its release verification is pending.
 - Check [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) for whether it has
   been published. A package SHA-256 and tagged commit will be recorded here only after a
   real publication.

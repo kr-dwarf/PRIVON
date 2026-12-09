@@ -44,3 +44,30 @@
 ### 후속
 
 전송 통제가 가능한지는 [Send Guard Proof Contract](send-guard-proof-contract.md)의 합격 조건(G1~G4)과 [측정 프로토콜](send-guard-measurement-protocol.md)로 별도로 검증한다. 그 결과가 나오기 전까지 이 문서의 "0.1이 보호하지 않는 것"은 그대로 유효하다.
+
+## 정정 및 보충 (0.4.1) — 위 기록은 삭제하지 않고 보충한다
+
+이 보충은 LOG-446에서 승인한 0.4.1-beta 버전별 적용 범위를 반영하며 역사적 계약을 소급 변경하거나 `SEND_INTERCEPTION_CAPABILITY` OPEN_QUESTION을 닫지 않는다. v0.4.1-beta는 공개 게시되지 않았고 릴리스 검증은 보류 중이다.
+
+### O-3: Level 3 자동 보호와 잔여 노출
+
+- 지원되는 대상이 전경일 때 clipboard에서 Level 3 값이 감지되면, PRIVON은 결정을 기다리지 않고 같은 복사의 모든 보호 대상 값을 한 번의 guarded write로 쓰고 read-back으로 확인한다(041-JP-TRIGGER-23). 쓰기는 읽은 시점의 clipboard sequence와 일치하고 전경 대상이 같을 때만 수행한다. 읽은 이후 새 복사가 있으면 덮어쓰지 않는다.
+- 쓰기가 실패하면 보호되었다고 표시하지 않는다. 마지막 재시도까지 재시도 가능한 실패가 이어지고 clipboard가 바뀌지 않았으며 같은 복사임이 다시 증명될 때에 한해 결정창을 대체로 띄운다. 이때 원문은 clipboard에 남는다.
+- O-3은 OPEN이다. 쓰기 전·중의 구간, 쓰기 실패 후 원문 잔존, 지원하지 않는 대상, 종료·잠금, Windows clipboard 기록·클라우드·동기화·휴대폰 연동·서드파티 관리자에 남은 원문은 해결되지 않았다.
+
+### 전경 전환(ALIGN)과 대상 인증
+
+- 전경 알림(hook)은 재캡처를 시도할지 정하는 힌트일 뿐 인증이 아니다. 인증은 항상 새로 캡처한 identity와 기존 대상 게이트로 하고, 쓰기 직전에도 대상 일치를 다시 확인한다.
+- 대상 PID가 재사용될 가능성(A2)은 OPEN으로 남아 있다.
+- Web 대상은 인증된 확장 연결, 활성 origin, 세션, revision, 전경 epoch를 모두 확인하며 하나라도 맞지 않으면 승인하지 않는다. 지원 origin은 `https://chatgpt.com`, `https://claude.ai`, `https://gemini.google.com`, `https://grok.com`, `https://chat.deepseek.com`뿐이다. Web 경로에서는 composer 읽기를 하지 않는다(`WEB_COMPOSER_READ_EXCLUDED`). 이것이 §15의 면제는 아니다.
+
+### `Verified`와 composer 확인의 구분
+
+- 앞의 "Clipboard `Verified`의 의미"는 그대로 유효하다. LOG-446에 따라 0.4.1-beta의 `Verified`는 clipboard 재작성과 read-back이 확인되었다는 뜻이며 composer 수준 확인이나 자동 전송 차단이 아니다. 사용자가 직접 붙여넣고 전송한다. 정책상 필수 보호 및 지원 대상 확인은 검증 의무로 유지한다. 원본 §9의 composer 기술적 간극은 OPEN이다.
+- composer 텍스트를 읽어 비교하는 내부 기능(`ClipboardComposerVerifier`)이 있다. 소스상 Windows 경로에서만, 검증된 clipboard 재작성 뒤 coordinator와 decision resolver가 각각 조건부로 비교 대상을 등록(Publish)한다. 등록은 거부될 수 있고(예: 이미 오래된 상태), 거부되어도 clipboard 성공 상태는 그대로이며, 등록 결과는 상태 표시에 반영되지 않는다. Web 경로는 등록하지 않는다. 이 등록은 composer 검증이 아니다. 제공된 production 소스 범위에서 `VerifyAsync` 호출은 찾지 못했으나(문자열 검색), 저장소 전체 호출 그래프는 확인하지 않았다.
+
+### 활성화, 저장소, 진단
+
+- 활성화 기록을 검증할 수 없으면 해당 pack은 꺼진 채로 유지된다. 후보 소스에서는 일본의 저장된 설정 상태가 트레이 메뉴 줄로도 표시된다(저장 상태만 보여 주며 탐지기 가동이나 보호를 뜻하지 않는다. 구현 후보이며 테스트·QA로 검증되지 않았다). 그 줄이 없는 빌드에서는 사용자가 켜 둔 보호가 검증 불가 때문에 꺼져 있어도 Settings를 열기 전에는 알 수 없다. 활성화·선택 기록은 국가별 항목으로 공유 파일에 저장되며, 없거나 손상된 파일 위에 저장하면 파일이 통째로 교체되어 다른 국가 항목이 사라질 수 있다. 자동 복구는 없다.
+- 신뢰/예외 저장소 손상은 비어 있는 안전 기본값으로 처리되고 알 수 없는 항목은 신뢰되지 않는다. 기존 마스터 키가 있으나 사용할 수 없을 때 그 키를 덮어쓰지 않는다.
+- 진단 로그는 환경 변수 `PRIVON_ENABLE_DIAGNOSTICS=1`일 때만 만들어지며, 이벤트에는 열거형·숫자·불리언과 프로세스 이름·번호만 담긴다(원문 텍스트 필드 없음). 파일은 `%TEMP%`에 만들어지고 다른 로컬 프로세스가 읽을 수 있으며 보존 정책은 없다.

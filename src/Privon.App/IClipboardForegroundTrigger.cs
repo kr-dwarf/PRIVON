@@ -17,6 +17,13 @@ namespace Privon.App;
 /// pre-pipeline intake step performs its own fresh <see cref="IForegroundTargetCapture.Capture"/>
 /// and <see cref="IClipboardGenerationSnapshot.CurrentGeneration"/> read once this event fires,
 /// never trusting anything carried on the event itself.
+///
+/// 041-JP-TRIGGER-10 (Controller-approved narrow amendment; the event stays payload-free): an implementation MAY
+/// additionally offer the OPTIONAL <see cref="IForegroundSignalHint"/> companion. It is NOT part of this event. It
+/// reports the window handle of the latest accepted foreground announcement as a NON-AUTHORITATIVE HINT: not a record
+/// of which announcement raised which signal (one-to-one linkage is not guaranteed, and a signal may read a LATER
+/// announcement's window), usable only to decide whether a fresh re-capture is worth making, and never an
+/// authorization -- the only authorization is a new target capture judged by the unchanged TargetGate.
 /// </summary>
 internal interface IClipboardForegroundTrigger
 {

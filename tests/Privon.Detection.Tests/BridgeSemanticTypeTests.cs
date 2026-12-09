@@ -65,13 +65,20 @@ public sealed class BridgeSemanticTypeTests
         Assert.Equal(8, (int)PiiType.GpsCoordinate);
         Assert.Equal(9, (int)PiiType.Name);
         Assert.Equal(20, (int)PiiType.BankAccount);
+        // 0.4.1: the Japan types take the next four ordinals.
+        Assert.Equal(21, (int)PiiType.JpMyNumber);
+        Assert.Equal(22, (int)PiiType.JpPassport);
+        Assert.Equal(23, (int)PiiType.JpDriverLicense);
+        Assert.Equal(24, (int)PiiType.JpResidenceCard);
     }
 
     [Fact]
-    public void SemanticTypeDomain_IsExactlyTwentyOne_AndCodecIsTotalBothDirections()
+    public void SemanticTypeDomain_IsExactlyTwentyFive_AndCodecIsTotalBothDirections()
     {
+        // 0.4.1 (041-JP-WP01) amendment: the closed domain was 21; the Japan pack appends exactly four (JpMyNumber, JpPassport, JpDriverLicense,
+        // JpResidenceCard) at ordinals 21..24. Ordinals 0..20 are pinned unchanged by PreExistingOrdinals_AreUnchangedByTheAppend.
         var all = Enum.GetValues<PiiType>();
-        Assert.Equal(21, all.Length);
+        Assert.Equal(25, all.Length);
 
         foreach (var type in all)
         {
@@ -107,7 +114,7 @@ public sealed class BridgeSemanticTypeTests
     [Fact]
     public void EveryPiiType_HasExactlyOneAliasFamilyAndOneFrozenStem()
     {
-        // PII_TYPE_CODEC_TOTALITY + §22.3: 1:1 and injective across all 21.
+        // PII_TYPE_CODEC_TOTALITY + §22.3: 1:1 and injective across all 25 (21 + the four Japan types appended in 0.4.1).
         var stems = new HashSet<string>(StringComparer.Ordinal);
         var families = new HashSet<string>(StringComparer.Ordinal);
 
@@ -120,8 +127,8 @@ public sealed class BridgeSemanticTypeTests
             Assert.False(string.IsNullOrEmpty(stem));
             Assert.True(stems.Add(stem), "stem not injective: " + stem);
         }
-        Assert.Equal(21, families.Count);
-        Assert.Equal(21, stems.Count);
+        Assert.Equal(25, families.Count);
+        Assert.Equal(25, stems.Count);
     }
 
     [Fact]

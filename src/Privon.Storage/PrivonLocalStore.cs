@@ -278,13 +278,14 @@ public sealed class PrivonLocalStore
     // PRIVON 0.4.0 P1 -- the ACTIVATION record of a country pack: "the user explicitly turned this country's detection on". It is a separate file
     // (country-activation.bin) with its own purpose, built on the SAME envelope, document format, origin check, revision rule and atomic replace as the
     // country choice above (the two share one implementation, parameterized by file and purpose), so a damaged choice file never says anything about
-    // the activation and the reverse. A record reads as On only when it is an INTACT, known-version, user-action record; Missing means "never
-    // activated"; anything else (Corrupt / Unauthenticated / UnknownVersion) is an activation that CANNOT BE VERIFIED -- never an Off and never an On.
+    // the activation and the reverse. A record reads as On only when it is an INTACT, known-version, user-action record; Missing means that no verified
+    // activation record was found for this country (NOT proof that it was never activated: a missing, replaced or rewritten file reads the same);
+    // anything else (Corrupt / Unauthenticated / UnknownVersion) is an activation that CANNOT BE VERIFIED -- never an Off and never an On.
     // An activation is only ever recorded as On: there is no "deactivate" (turning detection off afterwards is the country choice's Off).
     // LIMIT: as for the choice, the origin marker is a claim by the writing code, not proof of a person.
     // ----------------------------------------------------------------------------------------------------------------
 
-    /// <summary>The persisted activation of one country pack: <see cref="CountryChoiceState.On"/> only for an intact user-action record, <see cref="CountryChoiceState.Missing"/> when never activated, and any other state when the record cannot be verified.</summary>
+    /// <summary>The persisted activation of one country pack: <see cref="CountryChoiceState.On"/> only for an intact user-action record, <see cref="CountryChoiceState.Missing"/> when no verified activation record is found for the country (not proof that it was never activated), and any other state when the record cannot be verified.</summary>
     public CountryChoiceRead LoadCountryActivation(string country) => LoadChoice(_countryActivationPath, StorePurpose.CountryActivation, country);
 
     /// <summary>Records that the user explicitly activated this country pack. Same refusals as <see cref="SaveCountryChoice"/> (no usable key, a newer-format record, an IO failure, an origin other than a Settings user action).</summary>

@@ -54,6 +54,11 @@ public static class PiiTypeIdCodec
         PiiType.UsSevis => "UsSevis",
         PiiType.UsDriverStateId => "UsDriverStateId",
         PiiType.BankAccount => "BankAccount",
+        // ---- appended by PRIVON 0.4.1 (Japan pack). ----
+        PiiType.JpMyNumber => "JpMyNumber",
+        PiiType.JpPassport => "JpPassport",
+        PiiType.JpDriverLicense => "JpDriverLicense",
+        PiiType.JpResidenceCard => "JpResidenceCard",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No stable persisted ID is defined for this PiiType."),
     };
 
@@ -88,6 +93,11 @@ public static class PiiTypeIdCodec
             case "UsSevis": type = PiiType.UsSevis; return true;
             case "UsDriverStateId": type = PiiType.UsDriverStateId; return true;
             case "BankAccount": type = PiiType.BankAccount; return true;
+            // ---- appended by PRIVON 0.4.1 (Japan pack). ----
+            case "JpMyNumber": type = PiiType.JpMyNumber; return true;
+            case "JpPassport": type = PiiType.JpPassport; return true;
+            case "JpDriverLicense": type = PiiType.JpDriverLicense; return true;
+            case "JpResidenceCard": type = PiiType.JpResidenceCard; return true;
             default: type = default; return false;
         }
     }

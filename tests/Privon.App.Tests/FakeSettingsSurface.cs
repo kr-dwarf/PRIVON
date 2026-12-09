@@ -22,6 +22,7 @@ internal sealed class FakeSettingsSurface : ISettingsSurface
     public event EventHandler<bool>? PhoneToggleRequested;
     public event EventHandler<bool>? EmailToggleRequested;
     public event EventHandler<bool>? UnitedStatesToggleRequested;
+    public event EventHandler<bool>? JapanToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -55,6 +56,10 @@ internal sealed class FakeSettingsSurface : ISettingsSurface
     public void RaiseEmailToggleRequested(bool desired) => EmailToggleRequested?.Invoke(this, desired);
 
     public void RaiseUnitedStatesToggleRequested(bool desired) => UnitedStatesToggleRequested?.Invoke(this, desired);
+
+    public void RaiseJapanToggleRequested(bool desired) => JapanToggleRequested?.Invoke(this, desired);
+
+    public int JapanToggleSubscriberCount => JapanToggleRequested?.GetInvocationList().Length ?? 0;
 
     public int UnitedStatesToggleSubscriberCount => UnitedStatesToggleRequested?.GetInvocationList().Length ?? 0;
 

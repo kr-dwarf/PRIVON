@@ -39,25 +39,40 @@ internal static class ForegroundIdentityCapture
     /// handle is still open. At that instant all four returned facts provably describe one native
     /// process instance that was the foreground process.
     /// </summary>
-    public static bool TryCapture(IForegroundTargetSource source, out ForegroundTargetSnapshot snapshot)
+    public static bool TryCapture(IForegroundTargetSource source, out ForegroundTargetSnapshot snapshot) =>
+        TryCapture(source, out snapshot, out _);
+
+    /// <summary>
+    /// 041-JP-TRIGGER-03 (non-release diagnostic) -- the same capture, additionally reporting WHICH step failed (a plain enum, no
+    /// identity detail). The sequence and its result are exactly those of the two-argument overload, which delegates here.
+    /// </summary>
+    public static bool TryCapture(IForegroundTargetSource source, out ForegroundTargetSnapshot snapshot, out ForegroundCaptureFailureStep failureStep)
     {
         ArgumentNullException.ThrowIfNull(source);
         snapshot = default;
+        failureStep = ForegroundCaptureFailureStep.None;
 
         nint hwnd = source.GetForegroundWindow();
         if (hwnd == 0)
+        {
+            failureStep = ForegroundCaptureFailureStep.NoForegroundWindow;
             return false;
+        }
 
         // A defensive processId==0 check here, in addition to a false return, means this type never
         // trusts a zero PID as valid even if a (buggy or future) IForegroundTargetSource
         // implementation ever reported success alongside one -- 0 is never a real process ID.
         if (!source.TryGetWindowThreadProcessId(hwnd, out uint processId) || processId == 0)
+        {
+            failureStep = ForegroundCaptureFailureStep.NoProcessId;
             return false;
+        }
 
         if (!source.TryResolveConfirmedForegroundIdentity(
                 processId, out string? processName, out var packageIdentity, out string? packageFamilyName,
                 out var executableSignature, out string? signerOrganization))
         {
+            failureStep = ForegroundCaptureFailureStep.IdentityNotConfirmed;
             return false;
         }
 

@@ -63,20 +63,32 @@ internal sealed class FileClipboardDiagnosticRecorder : IClipboardDiagnosticReco
         public readonly ClipboardDiagnosticEvent? AppEvent;
         public readonly ClipboardMonitorDiagnosticEvent? WindowsEvent;
         public readonly ClipboardWriteDiagnosticEvent? WriteEvent;
+        public readonly ForegroundMonitorDiagnosticEvent? ForegroundEvent;
+
+        // 041-JP-TRIGGER-03: the monotonic time at which the observation was RECORDED (i.e. on the observing thread, when the Windows layer
+        // raised it) -- the windows| and write| schemas carry no time of their own, and the writer task's clock would be the wrong one.
+        public readonly long RecordedTicks;
 
         private DiagnosticLine(
             ClipboardDiagnosticEvent? appEvent,
             ClipboardMonitorDiagnosticEvent? windowsEvent,
-            ClipboardWriteDiagnosticEvent? writeEvent)
+            ClipboardWriteDiagnosticEvent? writeEvent,
+            ForegroundMonitorDiagnosticEvent? foregroundEvent = null,
+            long recordedTicks = 0)
         {
             AppEvent = appEvent;
             WindowsEvent = windowsEvent;
             WriteEvent = writeEvent;
+            ForegroundEvent = foregroundEvent;
+            RecordedTicks = recordedTicks;
         }
 
         public static DiagnosticLine FromApp(ClipboardDiagnosticEvent e) => new(e, null, null);
-        public static DiagnosticLine FromWindows(ClipboardMonitorDiagnosticEvent e) => new(null, e, null);
-        public static DiagnosticLine FromWrite(ClipboardWriteDiagnosticEvent e) => new(null, null, e);
+        public static DiagnosticLine FromWindows(ClipboardMonitorDiagnosticEvent e) => new(null, e, null, null, System.Diagnostics.Stopwatch.GetTimestamp());
+        public static DiagnosticLine FromWrite(ClipboardWriteDiagnosticEvent e) => new(null, null, e, null, System.Diagnostics.Stopwatch.GetTimestamp());
+        public static DiagnosticLine FromForeground(ForegroundMonitorDiagnosticEvent e) => new(null, null, null, e);
+
+        public long RecordedMicroseconds => (long)(RecordedTicks * 1_000_000.0 / System.Diagnostics.Stopwatch.Frequency);
     }
 
     private readonly Channel<DiagnosticLine> _channel;
@@ -144,6 +156,13 @@ internal sealed class FileClipboardDiagnosticRecorder : IClipboardDiagnosticReco
         _channel.Writer.TryWrite(DiagnosticLine.FromWrite(writeEvent));
     }
 
+    /// <summary>041-JP-TRIGGER-03 (non-release diagnostic) -- same PASSIVE_OBSERVER contract as <see cref="RecordWindowsEvent"/>, for the
+    /// foreground-monitor schema (line prefix <c>fg|</c>). Safe to call from the monitor's owner thread.</summary>
+    public void RecordForegroundEvent(ForegroundMonitorDiagnosticEvent foregroundEvent)
+    {
+        _channel.Writer.TryWrite(DiagnosticLine.FromForeground(foregroundEvent));
+    }
+
     private async Task RunWriterLoopAsync()
     {
         await foreach (var line in _channel.Reader.ReadAllAsync())
@@ -160,11 +179,15 @@ internal sealed class FileClipboardDiagnosticRecorder : IClipboardDiagnosticReco
                 }
                 else if (line.WindowsEvent is { } windowsEvent)
                 {
-                    _writer.WriteLine($"windows|{windowsEvent}");
+                    _writer.WriteLine($"windows|monoUs={line.RecordedMicroseconds}|{windowsEvent}");
                 }
                 else if (line.WriteEvent is { } writeEvent)
                 {
-                    _writer.WriteLine($"write|{writeEvent}");
+                    _writer.WriteLine($"write|monoUs={line.RecordedMicroseconds}|{writeEvent}");
+                }
+                else if (line.ForegroundEvent is { } foregroundEvent)
+                {
+                    _writer.WriteLine($"fg|{foregroundEvent}");
                 }
             }
             catch

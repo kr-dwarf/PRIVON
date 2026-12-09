@@ -47,15 +47,30 @@ internal readonly record struct ClipboardCoordinatorWorkItem
     public ClipboardCoordinatorTriggerKind Kind { get; }
     public long ClipboardGeneration { get; }
 
-    private ClipboardCoordinatorWorkItem(ClipboardCoordinatorTriggerKind kind, long clipboardGeneration)
+    /// <summary>041-JP-TRIGGER-03 (non-release diagnostic): correlates the diagnostic observations of ONE item. 0 unless the coordinator was built with
+    /// intake diagnostics on. Never read by any decision.</summary>
+    public long ItemId { get; }
+
+    /// <summary>041-JP-TRIGGER-03 (non-release diagnostic): the Windows-layer foreground signal id this item was created for (0 = none / unknown). Never read by any decision.</summary>
+    public long SignalId { get; }
+
+    /// <summary>041-JP-TRIGGER-08 / -10: the window of the latest accepted foreground announcement as read when the signal arrived (0 = unknown / not a foreground item).
+    /// Not guaranteed to belong to the announcement that raised THIS signal (see <see cref="IForegroundSignalHint"/>). A hint for the coordinator's re-capture decision only;
+    /// never an authorization.</summary>
+    public long AnnouncedWindow { get; }
+
+    private ClipboardCoordinatorWorkItem(ClipboardCoordinatorTriggerKind kind, long clipboardGeneration, long itemId, long signalId, long announcedWindow = 0)
     {
         Kind = kind;
         ClipboardGeneration = clipboardGeneration;
+        ItemId = itemId;
+        SignalId = signalId;
+        AnnouncedWindow = announcedWindow;
     }
 
-    public static ClipboardCoordinatorWorkItem ForClipboardChange(long generation) =>
-        new(ClipboardCoordinatorTriggerKind.ClipboardChanged, generation);
+    public static ClipboardCoordinatorWorkItem ForClipboardChange(long generation, long itemId = 0) =>
+        new(ClipboardCoordinatorTriggerKind.ClipboardChanged, generation, itemId, signalId: 0);
 
-    public static ClipboardCoordinatorWorkItem ForForegroundChange() =>
-        new(ClipboardCoordinatorTriggerKind.ForegroundChanged, clipboardGeneration: 0);
+    public static ClipboardCoordinatorWorkItem ForForegroundChange(long itemId = 0, long signalId = 0, long announcedWindow = 0) =>
+        new(ClipboardCoordinatorTriggerKind.ForegroundChanged, clipboardGeneration: 0, itemId, signalId, announcedWindow);
 }

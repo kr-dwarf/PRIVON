@@ -388,7 +388,7 @@ public sealed class UsOptInHostTests : IDisposable
     }
 
     [Fact]
-    public void ASaveFailure_KeepsThePreviousStateInThePipelineAndTheTray()
+    public void ASaveFailure_KeepsThePreviousStateInThePipeline_AndTheTrayShowsUnknownUntilTheNextRead()
     {
         var host = Assemble();
         host.Settings.RaiseUnitedStatesToggleRequested(true);                                                 // a verified On
@@ -401,8 +401,14 @@ public sealed class UsOptInHostTests : IDisposable
 
         Assert.Equal(CountryChoiceState.On, host.Store.LoadCountryChoice("UnitedStates").State);
         Assert.True(UsHits(host.Session.Composition.DetectionPipelineSource!()) >= 3);                       // the pack was never turned off
-        Assert.Contains("13/13", Line(host));
+        // 0.4.1 (G5, approved correction): a failed save may have left one of the two records changed, so the tray line does NOT keep the assurance it showed before the
+        // attempt: it is invalidated to Unknown (display only; no pipeline rebuild, no readiness read) ...
+        Assert.DoesNotContain("13/13", Line(host));
+        Assert.Contains("Readiness Unknown", Line(host));
         Assert.Equal(SettingsCoordinator.CountryChoiceFailureMessage, host.Settings.LastRenderedState!.StatusMessage);
+
+        host.Tray.RaiseUsReadinessRefreshRequested();                                                         // ... and the next menu opening reads the real state again
+        Assert.Contains("13/13", Line(host));
     }
 
     [Fact]

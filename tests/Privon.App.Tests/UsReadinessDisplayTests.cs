@@ -566,9 +566,11 @@ public sealed class UsReadinessDisplayTests : IDisposable
             Assert.DoesNotContain("Experiment", text);                       // no product name, namespace, type or string carries the experiment name
             Assert.DoesNotContain("UsOptInHost", text);                      // the experimental host is never named from src
             Assert.DoesNotContain("..\\..\\tools", text);                     // and no src project reaches into tools
-            if (project is not ("Privon.App" or "Privon.UsProductIntegration" or "Privon.UsSsn" or "Privon.UsMbiSevis"))
+            if (project is not ("Privon.App" or "Privon.UsProductIntegration" or "Privon.JpProductIntegration" or "Privon.UsSsn" or "Privon.UsMbiSevis"))
             {
-                Assert.DoesNotContain("Privon.UsProductIntegration", text);  // only the app, the product assembly and the two cores (InternalsVisibleTo) name it
+                // 0.4.1: the Japan assembly is layered over the U.S. owner (it serves the combined pipeline through UsOptInPipeline), so it names the U.S.
+                // product assembly too. Nothing else does.
+                Assert.DoesNotContain("Privon.UsProductIntegration", text);  // only the app, the product assemblies and the two cores (InternalsVisibleTo) name it
             }
 
             if (project is not ("Privon.UsProductIntegration" or "Privon.UsSsn" or "Privon.UsMbiSevis"))

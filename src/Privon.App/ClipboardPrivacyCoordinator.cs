@@ -199,6 +199,27 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     private bool _disposed;
     private Task? _workerTask;
 
+    // 041-JP-TRIGGER-03 (non-release diagnostic). When false (the default, and every shipped launch without PRIVON_ENABLE_DIAGNOSTICS=1) none of the
+    // intake observations below is built or recorded and no item id is assigned: the coordinator runs exactly the code it ran before.
+    // The observations only READ (counts, generations, the evaluation state, the captured target) and record; no decision depends on them.
+    private readonly bool _intakeDiagnostics;
+    private long _nextItemId;
+
+    /// <summary>
+    /// 041-JP-TRIGGER-08. How many times a foreground item whose first capture was NOT authorized may capture again, and the pause before each re-capture. COUNTS, not a
+    /// time promise: a re-capture can itself take longer than the pause (process lookup, signature verification), so the real elapsed time is
+    /// <c>retries x (pause + capture + TargetGate)</c>. Fixed pause, no backoff -- the same convention as <see cref="RetryDelayIntervalContractDefault"/>.
+    /// </summary>
+    internal const int ForegroundRecoveryRetriesContractDefault = 3;
+
+    internal static readonly TimeSpan ForegroundRecoveryIntervalContractDefault = TimeSpan.FromMilliseconds(50);
+
+    // The (generation, clipboard sequence) the latest RELIABLE clipboard notification created. Replaced as a whole (immutable), so a reader never sees a generation
+    // from one notification and a sequence from another. null when the latest notification carried no reliable sequence.
+    private sealed record NotifiedSequence(long Generation, uint Sequence);
+
+    private NotifiedSequence? _lastNotified;
+
     public ClipboardPrivacyCoordinator(
         IClipboardReadTransport transport,
         IForegroundTargetCapture targetCapture,
@@ -212,8 +233,9 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         IClipboardDiagnosticRecorder? diagnostics = null,
         IClipboardForegroundTrigger? foregroundTrigger = null,
         IClipboardRetryDelay? retryDelay = null,
-        IWebClipboardAuthorizationSource? webAuthorizationSource = null)
-        : this(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation, stopTimeoutOverride: null, diagnostics: diagnostics, foregroundTrigger: foregroundTrigger, retryDelay: retryDelay, webAuthorizationSource: webAuthorizationSource)
+        IWebClipboardAuthorizationSource? webAuthorizationSource = null,
+        bool intakeDiagnostics = false)
+        : this(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation, stopTimeoutOverride: null, diagnostics: diagnostics, foregroundTrigger: foregroundTrigger, retryDelay: retryDelay, webAuthorizationSource: webAuthorizationSource, intakeDiagnostics: intakeDiagnostics)
     {
     }
 
@@ -231,7 +253,8 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         IClipboardDiagnosticRecorder? diagnostics = null,
         IClipboardForegroundTrigger? foregroundTrigger = null,
         IClipboardRetryDelay? retryDelay = null,
-        IWebClipboardAuthorizationSource? webAuthorizationSource = null)
+        IWebClipboardAuthorizationSource? webAuthorizationSource = null,
+        bool intakeDiagnostics = false)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(targetCapture);
@@ -270,6 +293,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         // trusted fallback (see ClipboardAuthorizationRouter).
         _webAuthorizationSource = webAuthorizationSource;
         _workerStopTimeout = stopTimeoutOverride ?? WorkerStopTimeoutContractDefault;
+        _intakeDiagnostics = intakeDiagnostics;
 
         // CHANNEL_POLICY: capacity 1, DropOldest, single reader, MULTI writer (Phase 0.2D --
         // widened from SingleWriter=true now that OnClipboardChanged and OnForegroundChanged are
@@ -658,6 +682,8 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     private void OnClipboardChanged(object? sender, ClipboardChangeNotification notification)
     {
         var generation = _notificationLifecycle.AdvanceOnClipboardNotification();
+        Volatile.Write(ref _lastNotified,
+            notification.HasReliableSequence && notification.SequenceNumber != 0 ? new NotifiedSequence(generation, notification.SequenceNumber) : null);
         Diagnose(ClipboardDiagnosticEvent.AppClipboardChangeReceived(
             generation, notification.SequenceNumber, notification.HasReliableSequence, notification.HasUnicodeText));
 
@@ -668,8 +694,22 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             return;
         }
 
-        bool accepted = _mailbox.Writer.TryWrite(ClipboardCoordinatorWorkItem.ForClipboardChange(generation));
+        long itemId = 0;
+        int? pendingBeforeWrite = null;
+        if (_intakeDiagnostics)
+        {
+            itemId = Interlocked.Increment(ref _nextItemId);
+            pendingBeforeWrite = MailboxPending();
+        }
+
+        long writeStartedTicks = _intakeDiagnostics ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        bool accepted = _mailbox.Writer.TryWrite(ClipboardCoordinatorWorkItem.ForClipboardChange(generation, itemId));
         Diagnose(ClipboardDiagnosticEvent.MailboxWriteAttempted(generation, accepted));
+        if (_intakeDiagnostics)
+        {
+            Diagnose(ClipboardDiagnosticEvent.IntakeEnqueued(
+                generation, ClipboardCoordinatorTriggerKind.ClipboardChanged, itemId, signalId: 0, pendingBeforeWrite, accepted, writeStartedTicks));
+        }
     }
 
     /// <summary>
@@ -694,7 +734,28 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// </summary>
     private void OnForegroundChanged(object? sender, EventArgs e)
     {
-        _mailbox.Writer.TryWrite(ClipboardCoordinatorWorkItem.ForForegroundChange());
+        // 041-JP-TRIGGER-08 / -10: the window of the latest accepted foreground announcement, read now (synchronously, on the monitor's thread) and carried in the item. It is a
+        // NON-AUTHORITATIVE hint and need not belong to the announcement that raised THIS signal. 0 when the trigger offers no hint or reading it fails -- a failing hint
+        // must never cost the signal itself.
+        long announcedWindow = ReadAnnouncedHandle();
+
+        if (!_intakeDiagnostics)
+        {
+            _mailbox.Writer.TryWrite(ClipboardCoordinatorWorkItem.ForForegroundChange(announcedWindow: announcedWindow));
+            return;
+        }
+
+        // 041-JP-TRIGGER-03 (non-release diagnostic). Reads only: the monitor's signal id, one lifecycle generation read, the mailbox count --
+        // then the SAME single non-blocking TryWrite as above (the item merely carries two extra ids nothing reads).
+        long signalId = (_foregroundTrigger as IForegroundSignalIdSource)?.CurrentSignalId ?? 0;
+        long itemId = Interlocked.Increment(ref _nextItemId);
+        long observedGeneration = SafeCurrentGeneration();
+        Diagnose(ClipboardDiagnosticEvent.ForegroundSignalReceived(observedGeneration, itemId, signalId));
+        int? pendingBeforeWrite = MailboxPending();
+        long writeStartedTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool accepted = _mailbox.Writer.TryWrite(ClipboardCoordinatorWorkItem.ForForegroundChange(itemId, signalId, announcedWindow));
+        Diagnose(ClipboardDiagnosticEvent.IntakeEnqueued(
+            observedGeneration, ClipboardCoordinatorTriggerKind.ForegroundChanged, itemId, signalId, pendingBeforeWrite, accepted, writeStartedTicks));
     }
 
     /// <summary>
@@ -772,6 +833,8 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
 
             if (item.Kind == ClipboardCoordinatorTriggerKind.ClipboardChanged)
                 Diagnose(ClipboardDiagnosticEvent.WorkerDequeued(item.ClipboardGeneration));
+            if (_intakeDiagnostics)
+                Diagnose(ClipboardDiagnosticEvent.IntakeDequeued(ItemGeneration(item), item.Kind, item.ItemId, item.SignalId));
 
             await _operationGate.WaitAsync().ConfigureAwait(false);
             try
@@ -785,6 +848,9 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                     Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(
                         item.ClipboardGeneration, ClipboardDiagnosticTerminalReason.ProcessingException, ex.GetType().Name));
                 }
+
+                if (_intakeDiagnostics)
+                    DiagnoseIntakeEnd(item, ItemGeneration(item), IntakeEndReason.IntakeException, ex.GetType().Name);
             }
             finally
             {
@@ -875,12 +941,26 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// </summary>
     private async Task ProcessWorkItemAsync(ClipboardCoordinatorWorkItem item)
     {
-        var expectedTarget = _targetCapture.Capture();
+        // 041-JP-TRIGGER-03: with intake diagnostics on, the SAME single capture is made through the overload that also reports the failing step
+        // (a fake / foreign capture without it falls back to Capture()); with them off this is exactly the call it always was.
+        ForegroundCaptureFailureStep captureStep = ForegroundCaptureFailureStep.None;
+        var expectedTarget = _intakeDiagnostics && _targetCapture is IForegroundTargetCaptureWithStep stepCapture
+            ? stepCapture.Capture(out captureStep)
+            : _targetCapture.Capture();
         // Gate 031F5C -- AUTHORIZATION_ROUTING: the single shared router decides Windows-vs-Web-vs-
         // Outside for this attempt. Evaluated BEFORE TryBeginEvaluation (so an unexpected exception
         // here can never orphan an in-flight evaluation) and NEVER inside lock (_gate) below.
         var authorization = await ClipboardAuthorizationRouter.AuthorizeAsync(expectedTarget, _webAuthorizationSource).ConfigureAwait(false);
         bool authorized = authorization.Kind != ClipboardAuthorizationKind.Outside;
+        if (_intakeDiagnostics)
+        {
+            Diagnose(ClipboardDiagnosticEvent.IntakeCaptured(
+                ItemGeneration(item), item.Kind, item.ItemId, item.SignalId, expectedTarget, captureStep, authorization.Kind,
+                TargetGateDiagnosis.Describe(expectedTarget)));
+        }
+
+        long? recoveredGeneration = null;
+        uint? requiredSequence = null;
 
         if (item.Kind == ClipboardCoordinatorTriggerKind.ClipboardChanged)
         {
@@ -888,22 +968,40 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             if (!authorized)
             {
                 Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(item.ClipboardGeneration, ClipboardDiagnosticTerminalReason.UnauthorizedTarget));
+                if (_intakeDiagnostics)
+                    DiagnoseIntakeEnd(item, item.ClipboardGeneration, IntakeEndReason.UnauthorizedTarget);
                 return;
             }
         }
         else if (!authorized)
         {
-            return;
+            // 041-JP-TRIGGER-08. An unauthorized FIRST capture of a foreground signal ends the attempt, as always -- unless it is PROVABLY the lag between the hook's
+            // announcement and the foreground state (see TryRecoverForegroundAsync). Anything unprovable returns null here: no wait, no re-capture, no read.
+            var (recovered, endReason) = await TryRecoverForegroundAsync(item, expectedTarget).ConfigureAwait(false);
+            if (recovered is null)
+            {
+                if (_intakeDiagnostics)
+                    DiagnoseIntakeEnd(item, SafeCurrentGeneration(), endReason);
+                return;
+            }
+
+            expectedTarget = recovered.Target;
+            authorization = recovered.Authorization;
+            recoveredGeneration = recovered.Generation;
+            requiredSequence = recovered.Sequence;
         }
 
-        long claimedGeneration = item.Kind == ClipboardCoordinatorTriggerKind.ClipboardChanged
+        long claimedGeneration = recoveredGeneration ?? (item.Kind == ClipboardCoordinatorTriggerKind.ClipboardChanged
             ? item.ClipboardGeneration
-            : _notificationLifecycle.CurrentGeneration;
+            : _notificationLifecycle.CurrentGeneration);
 
-        if (!_notificationLifecycle.TryBeginEvaluation(claimedGeneration))
+        bool claimed = _notificationLifecycle.TryBeginEvaluation(claimedGeneration);
+        if (_intakeDiagnostics)
+            DiagnoseClaim(item, claimedGeneration, claimed, IntakeEndReason.ClaimRejected);
+        if (!claimed)
             return;
 
-        var outcome = await RunPrivacyPipelineAsync(expectedTarget, authorization, claimedGeneration).ConfigureAwait(false);
+        var outcome = await RunPrivacyPipelineAsync(expectedTarget, authorization, claimedGeneration, requiredSequence, finalAttempt: MaxAttemptsContractDefault <= 1).ConfigureAwait(false);
 
         for (int attempt = 2; outcome == ClipboardAttemptOutcome.AutonomousRetryEligible && attempt <= MaxAttemptsContractDefault; attempt++)
         {
@@ -912,26 +1010,45 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             // RETRY_ATTEMPT_START_LINEARIZATION_POINT -- see this method's own SHUTDOWN_LINEARIZATION
             // doc above. Reading _phase is the ENTIRE critical section; every freshness check below
             // runs synchronously, with no await in between, before this attempt's own native work.
+            bool stoppedForShutdown = false;
             lock (_gate)
             {
                 if (_phase != CoordinatorPhase.Running)
-                    return;
+                    stoppedForShutdown = true;
+            }
+
+            if (stoppedForShutdown)
+            {
+                if (_intakeDiagnostics)
+                    DiagnoseIntakeEnd(item, claimedGeneration, IntakeEndReason.RetryStoppedShutdown);
+                return;
             }
 
             if (_notificationLifecycle.CurrentGeneration != claimedGeneration)
+            {
+                if (_intakeDiagnostics)
+                    DiagnoseIntakeEnd(item, claimedGeneration, IntakeEndReason.RetryStoppedGenerationMoved);
                 return;
+            }
 
             var freshTarget = _targetCapture.Capture();
             // Gate 031F5C -- a genuinely NEW authorization moment for this retry attempt, never a
             // reuse of the prior attempt's ClipboardAuthorization/Web verifier. Not inside lock (_gate).
             var freshAuthorization = await ClipboardAuthorizationRouter.AuthorizeAsync(freshTarget, _webAuthorizationSource).ConfigureAwait(false);
             if (freshAuthorization.Kind == ClipboardAuthorizationKind.Outside)
+            {
+                if (_intakeDiagnostics)
+                    DiagnoseIntakeEnd(item, claimedGeneration, IntakeEndReason.RetryStoppedUnauthorized);
+                return;
+            }
+
+            bool reclaimed = _notificationLifecycle.TryBeginEvaluation(claimedGeneration);
+            if (_intakeDiagnostics)
+                DiagnoseClaim(item, claimedGeneration, reclaimed, IntakeEndReason.RetryStoppedClaimRejected);
+            if (!reclaimed)
                 return;
 
-            if (!_notificationLifecycle.TryBeginEvaluation(claimedGeneration))
-                return;
-
-            outcome = await RunPrivacyPipelineAsync(freshTarget, freshAuthorization, claimedGeneration).ConfigureAwait(false);
+            outcome = await RunPrivacyPipelineAsync(freshTarget, freshAuthorization, claimedGeneration, requiredSequence, finalAttempt: attempt == MaxAttemptsContractDefault).ConfigureAwait(false);
         }
     }
 
@@ -984,7 +1101,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// the returned value or reachable from it.
     /// </summary>
     private async Task<ClipboardAttemptOutcome> RunPrivacyPipelineAsync(
-        ForegroundTargetSnapshot target, ClipboardAuthorization authorization, long claimedGeneration)
+        ForegroundTargetSnapshot target, ClipboardAuthorization authorization, long claimedGeneration, uint? requiredSequence = null, bool finalAttempt = false)
     {
         // Gate 031F5C -- the attempt-scoped freshness verifier, derived ONCE from `authorization`
         // (never threaded as a separate/drifting bool or SupportedWebTarget? parameter). null for
@@ -1016,7 +1133,19 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             // touched beyond being handed, once, to the processor (and, when a DecisionPlan
             // results, once more to the decision-session publisher -- see below).
             var snapshot = result.Snapshot!.Value;
-            var outcome = _processor.Process(target, snapshot);
+
+            // 041-JP-TRIGGER-08 (foreground re-evaluation path only; requiredSequence is null everywhere else): the clipboard must still be the one the notification that
+            // created this generation announced. A different (or unreliable) sequence means a newer change whose own notification has not arrived yet -- abandon before
+            // anything is processed; that notification starts its own attempt.
+            if (requiredSequence is { } required && (!snapshot.HasReliableSequence || snapshot.SequenceNumber != required))
+            {
+                Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(claimedGeneration, ClipboardDiagnosticTerminalReason.SequenceChangedSinceNotification));
+                _notificationLifecycle.AbandonEvaluation(claimedGeneration);
+                return ClipboardAttemptOutcome.Done;
+            }
+
+            // 041-JP-TRIGGER-23 (O-3): the auto-protect entry. Identical to Process unless a Level 3 candidate needs a decision (see IClipboardPrivacyProcessor.ProcessWithAutoProtect).
+            var outcome = _processor.ProcessWithAutoProtect(target, snapshot);
             Diagnose(ClipboardDiagnosticEvent.PolicyEvaluated(
                 claimedGeneration,
                 outcome.Result.CandidateCount,
@@ -1083,6 +1212,21 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                     return ClipboardAttemptOutcome.Done;
                 }
 
+                // 041-JP-TRIGGER-23 (O-3). The write of an auto-protect outcome (a decision plan travels with it) failed on the LAST attempt of the existing bounded retry, with a failure that
+                // is retryable by nature and did not touch the clipboard. Only then, and only when the SAME copy is proven to still be there, the user's existing decision prompt is
+                // offered as the fallback -- exactly what the clipboard coordinator did before this revision for every such copy. Any other failure (a changed sequence or target, a mutated
+                // or unverified clipboard, a rolled-back write, Stop, a newer generation) offers nothing and is reported below as a rejected write: never as protected, never as a prompt.
+                if (finalAttempt
+                    && outcome.DecisionPlan is not null
+                    && !writeResult.ClipboardMutated
+                    && ClipboardAutonomousRetryClassifier.IsAutonomousRetryEligible(writeResult.Outcome)
+                    && await TryOfferDecisionFallbackAsync(target, snapshot, outcome.DecisionPlan, claimedGeneration).ConfigureAwait(false))
+                {
+                    Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(claimedGeneration, ClipboardDiagnosticTerminalReason.DecisionPending));
+                    _notificationLifecycle.CompleteEvaluation(claimedGeneration);
+                    return ClipboardAttemptOutcome.Done;
+                }
+
                 Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(claimedGeneration, ClipboardDiagnosticTerminalReason.WriteRejected));
                 ReportOutcome(claimedGeneration, ClipboardEvaluationOutcomeClassifier.ClassifyWrite(writeResult.Outcome));
                 return ClipboardAutonomousRetryClassifier.IsAutonomousRetryEligible(writeResult.Outcome)
@@ -1127,6 +1271,220 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 claimedGeneration, ClipboardDiagnosticTerminalReason.ProcessingException, ex.GetType().Name));
             return ClipboardAttemptOutcome.Done;
         }
+    }
+
+    private bool IsRunningNow()
+    {
+        lock (_gate)
+        {
+            return _phase == CoordinatorPhase.Running;
+        }
+    }
+
+    /// <summary>
+    /// 041-JP-TRIGGER-23 (O-3) -- the fallback of the auto-protect write. True only when every one of these holds RIGHT NOW (nothing from before the failed write is trusted): the coordinator is
+    /// still running, the generation is still the attempt's own, the foreground is STILL the same authorized process the copy was read for (a fresh capture through the router, no Web
+    /// call reused), a fresh guarded read succeeds with a reliable clipboard sequence EQUAL to the attempt's, and the text is equal to the attempt's (compared in memory, never kept). Then the
+    /// decision session is published for that generation (the publisher's own atomic generation check still applies). Otherwise nothing is published. The raw text is only compared and handed
+    /// to the existing publisher, as the decision path always did; it is never logged or stored here.
+    /// </summary>
+    private async Task<bool> TryOfferDecisionFallbackAsync(
+        ForegroundTargetSnapshot target, ClipboardTextSnapshot snapshot, ClipboardDecisionPlan decisionPlan, long claimedGeneration)
+    {
+        if (!IsRunningNow() || _notificationLifecycle.CurrentGeneration != claimedGeneration) return false;
+
+        var fresh = _targetCapture.Capture();
+        if (!fresh.IsResolved || fresh.ProcessId != target.ProcessId) return false;
+
+        var authorization = await ClipboardAuthorizationRouter.AuthorizeAsync(fresh, _webAuthorizationSource).ConfigureAwait(false);
+        if (authorization.Kind == ClipboardAuthorizationKind.Outside) return false;
+
+        IClipboardAuthorizationFreshness? freshness = authorization.TryGetWeb(out _, out var webFreshness) ? webFreshness : null;
+        var again = await _transport.ReadTextSnapshotAsync(fresh, freshness).ConfigureAwait(false);
+        if (again.Outcome != ClipboardReadOutcome.Success) return false;
+
+        var current = again.Snapshot!.Value;
+        if (!current.HasReliableSequence || current.SequenceNumber != snapshot.SequenceNumber) return false;
+        if (!string.Equals(current.Text, snapshot.Text, StringComparison.Ordinal)) return false;
+
+        if (!IsRunningNow() || _notificationLifecycle.CurrentGeneration != claimedGeneration) return false;
+
+        bool published = _decisionSessionPublisher.TryPublish(claimedGeneration, snapshot.Text, decisionPlan);
+        Diagnose(ClipboardDiagnosticEvent.DecisionSessionPublishAttempted(claimedGeneration, decisionPlan.Items.Count, published));
+        return published;
+    }
+
+    private long ReadAnnouncedHandle()
+    {
+        try { return (_foregroundTrigger as IForegroundSignalHint)?.AnnouncedWindow ?? 0; }
+        catch { return 0; }
+    }
+
+    private sealed record RecoveredForeground(ForegroundTargetSnapshot Target, ClipboardAuthorization Authorization, long Generation, uint Sequence);
+
+    /// <summary>
+    /// 041-JP-TRIGGER-08 -- the foreground re-evaluation. TRIGGER-05 recorded the hook announcing the ChatGPT window while the capture taken about 1 ms later still returned the
+    /// previous window; with no further signal the copied text was never evaluated. This gives such an item a short, COUNT-bounded second chance, and ONLY such an item.
+    ///
+    /// ARMING (every condition must be provable; any doubt returns <c>null</c> = the behavior before this change, with the item ending as unauthorized):
+    ///   1. the lifecycle offers a read-only evaluation state and the current generation is NOT evaluated (a missing state view is never assumed to mean "not evaluated");
+    ///   2. a reliable clipboard sequence is known for that generation (so "the same clipboard" can be verified later);
+    ///   3. the window of the latest accepted foreground announcement (read when this signal arrived; not guaranteed to be the one that raised it) is owned by a process
+    ///      that the unchanged <see cref="TargetGate"/> would accept, and that process is not the one the capture already reported (the capture disagrees with the
+    ///      announcement -- the lag). The announcement is a HINT: it only decides whether a re-capture is worth making, it is never the authorization, and a missing /
+    ///      unresolvable / throwing hint source means "no".
+    ///
+    /// EACH ATTEMPT (at most <see cref="ForegroundRecoveryRetriesContractDefault"/>): wait the fixed interval through the <see cref="IClipboardRetryDelay"/> seam; stop if the
+    /// coordinator is no longer running (Stop / Dispose) or the generation changed (a newer copy has its own trigger); capture the foreground AGAIN and judge it with the
+    /// unchanged TargetGate only (the Web path is never consulted inside the loop); a resolved capture of a DIFFERENT unsupported process means the user moved on, which has its
+    /// own signal, so stop. Only an authorized FRESH capture ends the loop successfully, and the caller then claims the generation the item STARTED with and takes the ordinary
+    /// guarded read / process / guarded write path with that capture -- nothing about the clipboard is read for an unauthorized foreground.
+    /// </summary>
+    private async Task<(RecoveredForeground? Recovered, IntakeEndReason EndReason)> TryRecoverForegroundAsync(
+        ClipboardCoordinatorWorkItem item, ForegroundTargetSnapshot first)
+    {
+        const IntakeEndReason NotArmed = IntakeEndReason.UnauthorizedTarget;
+
+        if (item.Kind != ClipboardCoordinatorTriggerKind.ForegroundChanged)
+            return (null, NotArmed);
+        if (_notificationLifecycle is not IClipboardEvaluationStateProbe stateView)
+            return (null, NotArmed);
+
+        long generation = _notificationLifecycle.CurrentGeneration;
+        if (stateView.EvaluationState != ClipboardEvaluationState.NotEvaluated || _notificationLifecycle.CurrentGeneration != generation)
+            return (null, NotArmed);
+
+        var notified = Volatile.Read(ref _lastNotified);
+        if (notified is null || notified.Generation != generation)
+            return (null, NotArmed);
+
+        if (!AnnouncementPointsAtASupportedTarget(item.AnnouncedWindow, first))
+            return (null, NotArmed);
+
+        var previous = first;
+        for (int attempt = 1; attempt <= ForegroundRecoveryRetriesContractDefault; attempt++)
+        {
+            await _retryDelay.DelayAsync(ForegroundRecoveryIntervalContractDefault).ConfigureAwait(false);
+
+            bool running;
+            lock (_gate)
+            {
+                running = _phase == CoordinatorPhase.Running;
+            }
+
+            if (!running)
+                return (null, IntakeEndReason.RecoveryStoppedShutdown);
+            if (_notificationLifecycle.CurrentGeneration != generation)
+                return (null, IntakeEndReason.RecoveryStoppedGenerationMoved);
+
+            ForegroundCaptureFailureStep step = ForegroundCaptureFailureStep.None;
+            var fresh = _intakeDiagnostics && _targetCapture is IForegroundTargetCaptureWithStep stepCapture
+                ? stepCapture.Capture(out step)
+                : _targetCapture.Capture();
+
+            bool supported = TargetGate.Match(fresh) is not null;
+            if (_intakeDiagnostics)
+            {
+                Diagnose(ClipboardDiagnosticEvent.IntakeCaptured(
+                    generation, item.Kind, item.ItemId, item.SignalId, fresh, step,
+                    supported ? ClipboardAuthorizationKind.WindowsTarget : ClipboardAuthorizationKind.Outside, TargetGateDiagnosis.Describe(fresh)));
+            }
+
+            if (supported)
+            {
+                // Windows-first: for a target TargetGate accepts, the router never touches the Web source.
+                var authorization = await ClipboardAuthorizationRouter.AuthorizeAsync(fresh, _webAuthorizationSource).ConfigureAwait(false);
+                return authorization.Kind != ClipboardAuthorizationKind.Outside
+                    ? (new RecoveredForeground(fresh, authorization, generation, notified.Sequence), IntakeEndReason.None)
+                    : (null, NotArmed);
+            }
+
+            if (previous.IsResolved && fresh.IsResolved && fresh.ProcessId != previous.ProcessId)
+                return (null, IntakeEndReason.RecoveryStoppedTargetSwitched);
+            if (fresh.IsResolved)
+                previous = fresh;
+        }
+
+        return (null, IntakeEndReason.RecoveryExhausted);
+    }
+
+    private bool AnnouncementPointsAtASupportedTarget(long announcedWindow, ForegroundTargetSnapshot capture)
+    {
+        if (announcedWindow == 0 || _targetCapture is not IForegroundWindowOwnerResolver resolver)
+            return false;
+
+        ForegroundTargetSnapshot owner;
+        try
+        {
+            owner = resolver.ResolveWindowOwner(announcedWindow);
+        }
+        catch
+        {
+            return false;       // "cannot tell" is never "yes"
+        }
+
+        if (!owner.IsResolved || TargetGate.Match(owner) is null)
+            return false;
+
+        // The lag is the capture DISAGREEING with the announcement; a capture of the very same process that is merely unauthorized is something else.
+        return !capture.IsResolved || capture.ProcessId != owner.ProcessId;
+    }
+
+    // ---- 041-JP-TRIGGER-03 (non-release diagnostic) -- intake observations. Called ONLY when _intakeDiagnostics is true. They read counts,
+    // generations, the evaluation state and the already-captured target, and hand one metadata-only event to Diagnose (which isolates a recorder
+    // failure). None of them is consulted by any decision, and none writes the lifecycle, the mailbox or the clipboard. ----
+
+    private long ItemGeneration(ClipboardCoordinatorWorkItem item) =>
+        item.Kind == ClipboardCoordinatorTriggerKind.ClipboardChanged ? item.ClipboardGeneration : SafeCurrentGeneration();
+
+    private long SafeCurrentGeneration()
+    {
+        try { return _notificationLifecycle.CurrentGeneration; }
+        catch { return 0; }
+    }
+
+    // How many items the mailbox holds right now (null when it cannot say). Read just before a write, it is evidence of replacement
+    // (a value of 1 means the DropOldest write replaces the older item), not an atomic fact: the worker may dequeue in between.
+    private int? MailboxPending()
+    {
+        try
+        {
+            var reader = _mailbox.Reader;
+            return reader.CanCount ? reader.Count : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void DiagnoseIntakeEnd(ClipboardCoordinatorWorkItem item, long attemptId, IntakeEndReason reason, string? exceptionTypeName = null) =>
+        Diagnose(ClipboardDiagnosticEvent.IntakeTerminal(attemptId, item.Kind, item.ItemId, item.SignalId, reason, exceptionTypeName));
+
+    private void DiagnoseClaim(ClipboardCoordinatorWorkItem item, long claimedGeneration, bool claimed, IntakeEndReason refusedReason)
+    {
+        var failure = ClaimFailureKind.None;
+        ClipboardEvaluationState? observedState = null;
+        long? generationAfter = null;
+
+        if (!claimed)
+        {
+            generationAfter = SafeCurrentGeneration();
+            observedState = (_notificationLifecycle as IClipboardEvaluationStateProbe)?.EvaluationState;
+            failure = generationAfter != claimedGeneration
+                ? ClaimFailureKind.GenerationStale
+                : observedState switch
+                {
+                    ClipboardEvaluationState.InProgress => ClaimFailureKind.EvaluationInProgress,
+                    ClipboardEvaluationState.Evaluated => ClaimFailureKind.EvaluationEvaluated,
+                    _ => ClaimFailureKind.EvaluationStateUnknown,
+                };
+        }
+
+        Diagnose(ClipboardDiagnosticEvent.ClaimAttempted(
+            claimedGeneration, item.Kind, item.ItemId, item.SignalId, claimed, failure, observedState, generationAfter));
+        if (!claimed)
+            DiagnoseIntakeEnd(item, claimedGeneration, refusedReason);
     }
 
     private void ReportOutcome(long claimedGeneration, ClipboardEvaluationDisposition disposition)

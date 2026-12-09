@@ -33,4 +33,15 @@ internal interface IClipboardPrivacyProcessor
     /// STEP13 audit's TARGET/SEQUENCE_TOKEN_FLOW).
     /// </summary>
     ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot);
+
+    /// <summary>
+    /// 041-JP-TRIGGER-23 (O-3, Controller-approved revision of NEEDSDECISION_BLOCKS_REPLACEMENT for THIS path only). The clipboard coordinator's own entry:
+    /// the same chain as <see cref="Process"/>, except that when at least one Level 3 candidate is among the ones that need a decision, every detected
+    /// Level 1/2/3 candidate of the same, already authorized snapshot is protected in ONE <see cref="ClipboardPrivacyProcessingOutcome.WritePlan"/>, and the
+    /// <see cref="ClipboardPrivacyProcessingOutcome.DecisionPlan"/> is returned alongside it ONLY as the coordinator's fallback. <see cref="Process"/> itself, the
+    /// decision resolver and the decision prompt are unchanged. The default is <see cref="Process"/>, so an implementation that does not override it keeps the
+    /// pre-revision behavior.
+    /// </summary>
+    ClipboardPrivacyProcessingOutcome ProcessWithAutoProtect(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot) =>
+        Process(expectedTarget, snapshot);
 }

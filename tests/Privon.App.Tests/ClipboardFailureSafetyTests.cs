@@ -74,14 +74,14 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
     {
         private uint _sequence;
 
-        public Rig(Func<DetectionPipeline> source)
+        public Rig(Func<DetectionPipeline> source, bool legacyDecisionFlow = false)
         {
             Lifecycle = new ClipboardDecisionScopeLifecycle();
             Tracker = new ClipboardProtectionStatusTracker();
             Write = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
             Processor = new ClipboardPrivacyProcessor(source, new FakeTrustExceptionProvider());
             Coordinator = new ClipboardPrivacyCoordinator(
-                Read, Target, Processor, Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(),
+                Read, Target, legacyDecisionFlow ? new PreRevisionClipboardProcessor(Processor) : Processor, Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(),
                 new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
                 diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
@@ -117,9 +117,9 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
         public void Dispose() => Coordinator.Dispose();
     }
 
-    private Rig NewRig(Func<DetectionPipeline> source)
+    private Rig NewRig(Func<DetectionPipeline> source, bool legacyDecisionFlow = false)
     {
-        var rig = new Rig(source);
+        var rig = new Rig(source, legacyDecisionFlow);
         _rigs.Add(rig);
         return rig;
     }
@@ -155,17 +155,72 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task APendingLevel3Decision_NeedsDecision_NotProtected_AndTheRawTextIsRecordedAsStillThere()
+    public async Task ALevel3Copy_IsProtectedAtOnce_NotLeftPendingForTheUser()
     {
+        // 041-JP-TRIGGER-23 (O-3, Controller-approved revision): a Level 3 candidate no longer waits for the user with the raw text on the clipboard; the whole copy is rewritten by the guarded
+        // write, and only the verified rewrite is reported as protected.
         var rig = NewRig(() => Build(CountrySettingObservation.AuthenticatedOn));
 
         var status = await rig.ScanAsync(UsSsn);
 
+        Assert.Equal(ProtectionState.Verified, status.State);
+        Assert.True(status.ClaimsProtected);
+        Assert.False(status.UnprotectedTextMayRemain);
+        Assert.Equal(1, rig.Write.CallCount);
+        Assert.DoesNotContain("321-54-9876", Assert.Single(rig.Write.ReceivedReplacementTexts));
+        Assert.False(rig.Lifecycle.HasActiveScope);
+    }
+
+    [Fact]
+    public async Task ALevel3Copy_WhoseWriteKeepsFailing_FallsBackToThePendingDecision_AndTheRawTextIsRecordedAsStillThere()
+    {
+        // The pre-revision state survives as the fallback: nothing was changed, the same copy is still there, so the user's decision prompt is offered and the status says the raw text remains.
+        var rig = NewRig(() => Build(CountrySettingObservation.AuthenticatedOn));
+        rig.Write.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false);
+
+        rig.Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, UsSsn));
+        rig.Read.RaiseChanged(new ClipboardChangeNotification(1, true, true));
+        await WaitAsync(() => rig.Lifecycle.HasActiveScope);
+
+        var status = rig.Tracker.Current;
         Assert.Equal(ProtectionState.NeedsDecision, status.State);
         Assert.False(status.ClaimsProtected);
         Assert.True(status.UnprotectedTextMayRemain);
-        Assert.Equal(0, rig.Write.CallCount);
-        Assert.True(rig.Lifecycle.HasActiveScope);
+        Assert.Equal(4, rig.Write.CallCount);                                    // the existing bounded retry, then the fallback
+    }
+
+    [Fact]
+    public async Task ALevel3FallbackDecision_ProtectAll_WritesTheProtectedText_AndOnlyThenIsVerified()
+    {
+        // 041-JP-TRIGGER-25: the whole fallback chain with the real processor, publisher, lifecycle and resolver: the automatic write fails four times (nothing changed), the validated fallback
+        // publishes the decision, the user presses Protect All, the resolver's guarded write succeeds -- and only that verified rewrite releases the pending state.
+        var rig = NewRig(() => Build(CountrySettingObservation.AuthenticatedOn));
+        rig.Write.ScriptWriteResults(
+            ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false), ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false),
+            ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false), ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false),
+            ClipboardWriteResult.Success(resultSequence: 9));
+        rig.Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, UsSsn));
+        rig.Read.RaiseChanged(new ClipboardChangeNotification(1, true, true));
+        await WaitAsync(() => rig.Lifecycle.HasActiveScope);
+
+        Assert.Equal(ProtectionState.NeedsDecision, rig.Tracker.Current.State);
+        Assert.False(rig.Tracker.Current.ClaimsProtected);
+        Assert.Equal(4, rig.Write.CallCount);                                    // nothing was verified yet
+
+        var scope = rig.Lifecycle.GetActiveScope()!;
+        var resolver = new ClipboardDecisionActionResolver(
+            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, rig.Read, rig.Write, rig.Processor, new FakeClipboardComposerVerificationHandoff(), diagnostics: rig.Tracker);
+        ClipboardDecisionActionResult last = default;
+        foreach (var item in scope.Items)
+            last = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
+
+        Assert.Equal(ClipboardDecisionActionOutcome.Applied, last.Outcome);
+        Assert.True(last.ScopeCommitted);
+        Assert.Equal(5, rig.Write.CallCount);
+        Assert.DoesNotContain("321-54-9876", rig.Write.ReceivedReplacementTexts[^1]);
+        Assert.Equal(ProtectionState.Verified, rig.Tracker.Current.State);
+        Assert.True(rig.Tracker.Current.ClaimsProtected);
+        Assert.False(rig.Tracker.Current.UnprotectedTextMayRemain);
     }
 
     [Fact]
@@ -308,7 +363,7 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
         {
             if (failNext) throw new InvalidOperationException("synthetic pipeline failure");
             return host.Current();
-        });
+        }, legacyDecisionFlow: true);     // 041-JP-TRIGGER-23: the subject is the old pending decision, which a plain Level 3 copy no longer produces
         var pending = await rig.ScanAsync(UsSsn);
         var oldScope = rig.Lifecycle.GetActiveScope()!;
         var oldItem = Assert.Single(oldScope.Items);
@@ -424,7 +479,7 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
     [Fact]
     public async Task ALegitimateLevel3BypassOnce_StillNeedsTheSecondConfirmation_AndNeverBecomesVerified()
     {
-        var rig = NewRig(() => Build(CountrySettingObservation.AuthenticatedOn));
+        var rig = NewRig(() => Build(CountrySettingObservation.AuthenticatedOn), legacyDecisionFlow: true);     // 041-JP-TRIGGER-23: pending decision from the pre-revision flow
         await rig.ScanAsync(UsSsn);
         var scope = rig.Lifecycle.GetActiveScope()!;
         var item = Assert.Single(scope.Items);
@@ -453,8 +508,8 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
         var rrn = await rig.ScanAsync("901231-1234567");
 
         Assert.Equal(ProtectionState.Verified, phone.State);
-        Assert.Equal(ProtectionState.NeedsDecision, rrn.State);
-        Assert.Equal(1, rig.Write.CallCount);
+        Assert.Equal(ProtectionState.Verified, rrn.State);                       // 041-JP-TRIGGER-23: a Level 3 value is protected at once as well
+        Assert.Equal(2, rig.Write.CallCount);
     }
 
     // ================================================================================================================

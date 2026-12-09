@@ -8,6 +8,9 @@ namespace Privon.Detection.Scope;
 public enum CountryPack
 {
     UnitedStates = 0,
+
+    // PRIVON 0.4.1 (041-JP-WP01): appended with its own approved ownership table entries; ordinal 0 is untouched.
+    Japan = 1,
 }
 
 /// <summary>

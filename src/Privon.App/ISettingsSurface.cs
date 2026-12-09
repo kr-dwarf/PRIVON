@@ -39,6 +39,12 @@ internal interface ISettingsSurface
     /// </summary>
     event EventHandler<bool>? UnitedStatesToggleRequested;
 
+    /// <summary>
+    /// PRIVON 0.4.1 -- raised ONLY by a real user input on the Japan ON/OFF control (the bool is the state the user just chose), and only while the surface
+    /// shows that control (<see cref="SettingsViewState.JapanChoice"/>). Same contract as <see cref="UnitedStatesToggleRequested"/>; independent of it.
+    /// </summary>
+    event EventHandler<bool>? JapanToggleRequested;
+
     /// <summary>Raised when the user confirms "Reset protection scope."</summary>
     event EventHandler? ResetProtectionScopeRequested;
 
