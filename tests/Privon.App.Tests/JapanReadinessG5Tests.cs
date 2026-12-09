@@ -682,3 +682,135 @@ public sealed class JapanReadinessSourceStructureTests
         return n;
     }
 }
+
+// ===== ROUND 2: a NEVER-ENABLED country (default Off) is worded differently from an ENABLED country whose on/off record is damaged (protective fallback On) ================
+// The fail-closed activation policy is unchanged; only what the Settings note says changes. Real WPF window on an STA thread, never shown.
+
+public sealed class CountryFallbackWordingTests
+{
+    private static T OnSta<T>(Func<T> body)
+    {
+        T result = default!;
+        Exception? failure = null;
+        var thread = new Thread(() => { try { result = body(); } catch (Exception ex) { failure = ex; } });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(60)));
+        Assert.Null(failure);
+        return result;
+    }
+
+    private static object Field(object o, string name) => o.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(o)!;
+
+    private static (string Us, string Jp) Notes(UnitedStatesChoiceView us, JapanChoiceView jp) => OnSta(() =>
+    {
+        var window = new SettingsWindow();
+        window.RenderState(new SettingsViewState(true, true, [], false, null, UnitedStatesChoice: us, JapanChoice: jp));
+        string u = ((System.Windows.Controls.TextBlock)Field(window, "_unitedStatesNote")).Text;
+        string j = ((System.Windows.Controls.TextBlock)Field(window, "_japanNote")).Text;
+        window.Close();
+        return (u, j);
+    });
+
+    [Theory]
+    [InlineData(CountryChoiceState.Corrupt)]
+    [InlineData(CountryChoiceState.Unauthenticated)]
+    public void AnEnabledCountryWithADamagedOnOffRecord_IsSaidToStayOnAsAProtectiveFallback_NotToBeTheDefault(CountryChoiceState basis)
+    {
+        var (us, jp) = Notes(new UnitedStatesChoiceView(true, basis, true, UsOptInGate.OptedIn), new JapanChoiceView(true, basis, true, JpOptInGate.OptedIn));
+        foreach (string note in new[] { us, jp })
+        {
+            Assert.Contains("was enabled earlier", note, StringComparison.Ordinal);
+            Assert.Contains("protective fallback", note, StringComparison.Ordinal);
+            Assert.Contains("not confirmed as your own choice", note, StringComparison.Ordinal);
+            Assert.Contains("Off by default until you enable it", note, StringComparison.Ordinal);
+            Assert.DoesNotContain("the default (on) applies", note, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AnEnabledCountryWithANewerVersionOnOffRecord_StaysOnAsAProtectiveFallback()
+    {
+        var (us, jp) = Notes(new UnitedStatesChoiceView(true, CountryChoiceState.UnknownVersion, false, UsOptInGate.OptedIn), new JapanChoiceView(true, CountryChoiceState.UnknownVersion, false, JpOptInGate.OptedIn));
+        Assert.Contains("saved by a newer version", us, StringComparison.Ordinal);
+        Assert.Contains("protective fallback", us, StringComparison.Ordinal);
+        Assert.Contains("saved by a newer version", jp, StringComparison.Ordinal);
+        Assert.Contains("protective fallback", jp, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANeverEnabledCountry_IsSaidToBeOffByDefault_AndNeverToFallBackOn()
+    {
+        var (us, jp) = Notes(new UnitedStatesChoiceView(false, CountryChoiceState.Missing, true, UsOptInGate.NotSelected), new JapanChoiceView(false, CountryChoiceState.Missing, true, JpOptInGate.NotSelected));
+        Assert.Contains("has not been enabled", us, StringComparison.Ordinal);
+        Assert.Contains("has not been enabled", jp, StringComparison.Ordinal);
+        Assert.DoesNotContain("protective fallback", us + jp, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnverifiableActivation_StaysOff_ThisIsTheFailClosedPolicyAndIsNotChanged()
+    {
+        var (us, jp) = Notes(new UnitedStatesChoiceView(false, CountryChoiceState.Missing, true, UsOptInGate.Unverifiable), new JapanChoiceView(false, CountryChoiceState.Missing, true, JpOptInGate.Unverifiable));
+        Assert.Contains("could not be verified, so U.S. detection is off", us, StringComparison.Ordinal);
+        Assert.Contains("could not be verified, so Japan detection is off", jp, StringComparison.Ordinal);
+        Assert.DoesNotContain("protective fallback", us + jp, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithoutTheOptInLayer_TheLegacyU_S_Wording_IsUnchanged()
+    {
+        var (us, _) = Notes(new UnitedStatesChoiceView(true, CountryChoiceState.Corrupt, true), new JapanChoiceView(false, CountryChoiceState.Missing, true, JpOptInGate.NotSelected));
+        Assert.Equal("The saved country setting could not be verified, so the default (on) applies.", us);
+    }
+}
+
+// ===== ROUND 2: the README states what the code does (source-text checks; the code behavior itself is pinned by the existing tests named in each comment) ====================
+
+public sealed class ReadmeContractTests
+{
+    private static string Read(string name)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, name))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        return File.ReadAllText(Path.Combine(dir!.FullName, name)).Replace("\r\n", "\n").Replace("\n  ", " ").Replace("\n", " ");
+    }
+
+    [Fact]
+    public void TheDecisionFallback_IsDescribedAsRequiringAFreshProofOfTheSameCopy_AndOffersNothingWhileTheClipboardIsStillBusy()
+    {
+        // behavior pinned by O3AutoProtectCoordinatorTests.R5_the_fallback_is_never_offered_when_the_copy_is_not_provably_the_same (re-read Busy variant)
+        string en = Read("README.md");
+        Assert.Contains("is a fresh read of the clipboard after the last retry", en, StringComparison.Ordinal);
+        Assert.Contains("still busy at that moment", en, StringComparison.Ordinal);
+        Assert.Contains("nothing is offered", en, StringComparison.Ordinal);
+        Assert.DoesNotContain("(for example the clipboard stayed busy)", en, StringComparison.Ordinal);
+        string ko = Read("README.ko.md");
+        Assert.Contains("새로 읽는 것", ko, StringComparison.Ordinal);
+        Assert.Contains("아무것도 제안하지 않고", ko, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheClaudeTarget_IsDescribedAsTheNonPackagedSignedBuildOnly()
+    {
+        // behavior pinned by TargetGate.IsSupportedClaudeTarget (NoPackage + Trusted signature + "Anthropic, PBC")
+        string en = Read("README.md");
+        Assert.Contains("non-MSIX", en, StringComparison.Ordinal);
+        Assert.Contains("Anthropic, PBC", en, StringComparison.Ordinal);
+        Assert.Contains("MSIX/Store package", en, StringComparison.Ordinal);
+        string ko = Read("README.ko.md");
+        Assert.Contains("MSIX", ko, StringComparison.Ordinal);
+        Assert.Contains("Anthropic, PBC", ko, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSecretCategory_IsDescribedAsKeyNameBased_AndBareVendorKeysAreSaidNotToBeDetected()
+    {
+        // behavior pinned by the SecretDetector design (a recognized key name or Authorization/Bearer is a hard prerequisite; no vendor-prefix guessing)
+        string en = Read("README.md");
+        Assert.Contains("next to a recognized key name", en, StringComparison.Ordinal);
+        Assert.Contains("is **not** detected", en, StringComparison.Ordinal);
+        string ko = Read("README.ko.md");
+        Assert.Contains("탐지하지 **않습니다**", ko, StringComparison.Ordinal);
+    }
+}

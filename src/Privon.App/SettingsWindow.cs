@@ -388,10 +388,16 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             _ => null,
         } ?? view.Basis switch
         {
+            // With the shipped opt-in an open gate means U.S. detection was enabled earlier, so a damaged on/off record keeps it ON as a protective fallback (not "the default",
+            // which is Off until enabled). Without the opt-in layer (legacy composition, gate NotGated) the original wording is kept unchanged.
             Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
-                "The saved country setting could not be verified, so the default (on) applies.",
+                view.Gate == Privon.UsProductIntegration.UsOptInGate.OptedIn
+                    ? "U.S. detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. U.S. detection is Off by default until you enable it."
+                    : "The saved country setting could not be verified, so the default (on) applies.",
             Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "A country setting saved by a newer version exists and cannot be changed. The default (on) applies.",
+                view.Gate == Privon.UsProductIntegration.UsOptInGate.OptedIn
+                    ? "A U.S. on/off setting saved by a newer version exists and cannot be changed. Because U.S. detection was enabled earlier, it stays on as a protective fallback."
+                    : "A country setting saved by a newer version exists and cannot be changed. The default (on) applies.",
             _ => null,
         };
         _unitedStatesNote.Text = note ?? string.Empty;
@@ -430,10 +436,12 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             _ => null,
         } ?? view.Basis switch
         {
+            // This point is reached only with an intact activation (the gate is open). A damaged on/off record then keeps the pack ON as a protective fallback; that is NOT
+            // the default state of Japan detection, which is Off until the user enables it (see the NotSelected note above).
             Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
-                "The saved Japan setting could not be verified, so the default (on) applies.",
+                "Japan detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. Japan detection is Off by default until you enable it.",
             Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "A Japan setting saved by a newer version exists and cannot be changed. The default (on) applies.",
+                "A Japan on/off setting saved by a newer version exists and cannot be changed. Because Japan detection was enabled earlier, it stays on as a protective fallback.",
             _ => null,
         };
         _japanNote.Text = note is null ? JapanNotRetroactiveNote : note + " " + JapanNotRetroactiveNote;

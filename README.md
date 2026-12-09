@@ -89,8 +89,12 @@ not the original phone number.
   verification is pending). Earlier beta releases documented Windows 10 / 11; no new
   Windows 10 verification is claimed for v0.4.1-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
-  package identity** and the authenticated **Claude Desktop** application. Name-only
-  lookalikes and unrecognized identities are not accepted.
+  package identity** and the authenticated **Claude Desktop** application: the
+  non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
+  trusted and signed by "Anthropic, PBC". A Claude Desktop installed as an MSIX/Store
+  package, an unsigned or differently signed build, and name-only lookalikes are not
+  accepted, and unrecognized identities are not accepted; copies made while such an app is in
+  front are not processed.
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
   `https://gemini.google.com`, `https://grok.com`, and `https://chat.deepseek.com`, through
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
@@ -114,7 +118,10 @@ PRIVON currently attempts to detect and protect the following categories:
 - Korean resident registration numbers (주민등록번호)
 - Card numbers
 - Bank account numbers
-- Secret/token-like values (e.g. API keys)
+- Secret/token-like values that appear next to a recognized key name or header (for example
+  `password=`, `api_key=`, `client_secret=`, `Authorization: Bearer ...`). A bare
+  vendor-format key or token with no such key name in front of it (for example a lone
+  `sk-...`, `ghp_...` or `AKIA...` string) is **not** detected.
 - IP addresses
 - MAC addresses
 - GPS/location coordinates
@@ -148,10 +155,13 @@ text then stays on the clipboard and the tray status says so.
 Values that still need your confirmation (Level 1 on its own) are not replaced immediately.
 Instead, PRIVON shows you a confirmation window and lets you decide. The same window is the
 fallback when the automatic protection could not write the protected text (for example the
-clipboard stayed busy) and the copy is provably still the same: the original text is then still
-on the clipboard until you protect it, and the tray status says so. If the copy changed, the
-foreground app changed or PRIVON was stopped, nothing is offered and the tray status shows
-that the text was not protected.
+clipboard was busy for part of the retry period) and the copy is provably still the same: the
+original text is then still on the clipboard until you protect it, and the tray status says so.
+The "provably the same" check is a fresh read of the clipboard after the last retry. If the
+clipboard is still busy at that moment (for example another program holds it for longer than the
+retry period), the copy cannot be proven, so nothing is offered: the original text stays on the
+clipboard and the tray status shows that it was not protected. The same applies if the copy
+changed, the foreground app changed or PRIVON was stopped.
 
 This confirmation window offers exactly one action: **Protect All**. Clicking it
 protects every item that needed a decision, then closes the window.
@@ -530,7 +540,7 @@ mean "works perfectly in every environment."
 - Release ZIP `PRIVON-0.4.0-beta-win-x64.zip` (69,607,912 bytes) SHA-256:
   `3a1aab4b6a751da5bad9f73133c63614158fa44091f688f3d0da83675507bfb3`
 - The release was not marked as passing the full release gate.
-<!-- PROVENANCE_CHECK_PENDING: the v0.4.0-beta values above come from the project's release decision record. The published artifact chain (GitHub Release, tag, commit, ZIP and checksum) must be re-verified before this README is published. -->
+<!-- PROVENANCE_CHECKED 2026-12-09: the v0.4.0-beta values above were compared with the public GitHub Release (publication date, prerelease, target main), the annotated tag (peels to commit 10ecd36) and the release ZIP asset (name, 69,607,912 bytes, SHA-256 digest 3a1aab4b...bfb3). The content of the separate .sha256 asset was not re-read. -->
 
 **v0.4.1-beta**
 
