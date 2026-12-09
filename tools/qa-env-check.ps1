@@ -3,15 +3,17 @@
     QA environment report for the isolated QA account, plus registration and ownership-checked cleanup of the processes QA started.
 
 .DESCRIPTION
-    Not a test harness. Default mode is READ-ONLY: it reads Windows settings, service/process names and folder NAMES only. It never opens
+    Not a test harness. MODES: (1) OBSERVE (default, no switch) is READ-ONLY. (2) -Cleanup alone is a DRY RUN that shows what it would stop.
+    (3) -Register and -Cleanup -Execute CHANGE state (write the registration file / stop processes). The pid alone is never trusted.
+    Observe mode is READ-ONLY: it reads Windows settings, service/process names and folder NAMES only. It never opens
     browser profiles, account files, master.key or any storage content and prints no secrets. UNKNOWN is reported as UNKNOWN, never as OFF.
     Run it at the start and at the end of a QA session and keep the output with the QA report.
 
       -Register -ProcessId <id> [-Role <text>]
           Records one process that QA itself started (PRIVON.exe or a background script): pid, start time, session, owner SID, name and
           executable path. Only a process of the CURRENT user in the CURRENT session, not this script's own process, can be registered.
-      -Cleanup
-          Stops ONLY registered processes, and only when every recorded fact still matches the live process (pid, start time, session id,
+      -Cleanup [-Execute]
+          Without -Execute it only reports what it would do. With -Execute it stops ONLY registered processes, and only when every recorded fact still matches the live process (pid, start time, session id,
           owner SID, name, path). It never stops this script's own process or its ancestors, never another account's process, and never a
           process by name alone. It refuses to run from an elevated (administrator) session. A mismatch is reported as REFUSED and the record is kept.
           Unregistered PRIVON/QA processes are only listed. Storage folders are never touched.
@@ -19,7 +21,7 @@
     State file: %LOCALAPPDATA%\QA-STATE-PRIVON\registered-processes.csv
 #>
 [CmdletBinding()]
-param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup)
+param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute)
 $ErrorActionPreference = 'Continue'
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -150,6 +152,7 @@ if ($Cleanup) {
             elseif ($f.Path -ne $r.Path) { $why = 'executable path differs' }
         }
         if ($why) { "REFUSED pid ${id} $($r.Name): $why (record kept)"; $keep += $r; continue }
+        if (-not $Execute) { "DRY RUN: would stop pid ${id} $($r.Name) role='$($r.Role)' (all recorded facts match); re-run with -Execute to stop it"; $keep += $r; continue }
         "stopping pid ${id} $($r.Name) role='$($r.Role)'"
         [void]$proc.CloseMainWindow(); if (-not $proc.WaitForExit(5000)) { Stop-Process -Id $id -ErrorAction SilentlyContinue }
     }

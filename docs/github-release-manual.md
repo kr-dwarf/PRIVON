@@ -65,6 +65,7 @@ If you cannot tell whether an input changed, treat it as changed.
 
 On the release branch/PR (or the last PR before the release), in one change:
 - the version label used for packaging (see step 5) is decided and recorded in the PR description;
+- version-controlled files are synchronized: `README.md` and `README.ko.md` (both languages), the changelog if the project keeps one (there is no `CHANGELOG` file at the time of writing; do not invent one for a release), and the license files;
 - `README.md` and `README.ko.md`: supported scope, known limitations, install steps and the release links match the actual
   build (nothing is advertised that was not verified);
 - `docs/release-gate.md` status table is updated to the real, evidenced state (no item is marked passed without evidence);
@@ -94,32 +95,41 @@ powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1 -Version <X.Y
 
 ## 7. Release notes (standard body)
 
+Use exactly these sections, in this order:
+
 ```markdown
 ## PRIVON <Version>
 
-**Pre-release (beta).** Not a security guarantee; see the known limitations below.
+**Pre-release (beta).** Not a security guarantee; see Known Issues.
 
-### What changed
+### Highlights
 - ...
 
-### Supported
-- Windows 11 x64. Targets: <as in README>.
+### Changes
+- ...
 
-### Known limitations and open items
-- <copy from docs/release-gate.md; nothing omitted, nothing marked as resolved without evidence>
+### Supported Environment
+- Windows 11 x64. Targets: <as in README>. Portable ZIP: no installer, no automatic updater.
 
-### Install
+### Installation
 1. Download `PRIVON-<Version>-win-x64.zip` and `PRIVON-<Version>-win-x64.zip.sha256`.
 2. Verify: `(Get-FileHash .\PRIVON-<Version>-win-x64.zip -Algorithm SHA256).Hash.ToLower()` must equal the value in the `.sha256` file.
-3. Extract to a new folder and run `PRIVON.exe`. There is no installer and no automatic updater.
+3. Extract to a new folder and run `PRIVON.exe`.
+Upgrade: close PRIVON from the tray, extract the new version to a new folder, run it; settings stay in `%LOCALAPPDATA%\PRIVON`.
+Recovery: close PRIVON, rename `%LOCALAPPDATA%\PRIVON` (do not delete it) and start PRIVON for a fresh store; rename it back to return.
 
-### Upgrade and recovery
-- Upgrade: close PRIVON from the tray, extract the new version to a new folder, run it. Settings are kept in `%LOCALAPPDATA%\PRIVON`.
-- Recovery: close PRIVON, rename `%LOCALAPPDATA%\PRIVON` (do not delete it) and start PRIVON for a fresh store; rename it back to return.
-  Damaged settings fall back to protective defaults.
+### Security & Privacy
+- Processing is local; clipboard content is not sent anywhere. Scope and limits as in the README ("What PRIVON Does Not Guarantee").
 
-### Integrity
-- Built from commit `<main SHA>`; ZIP SHA-256 `<hash>`; size `<bytes>`.
+### Known Issues
+- <copy from docs/release-gate.md; nothing omitted, nothing marked as resolved without evidence>
+
+### Verification
+- Built from commit `<main SHA>` by `tools/publish-release.ps1`; embedded ProductVersion `<Version>+<main SHA>`.
+- What was tested and what was not (managed tests, QA results, NOT_RUN/BLOCKED items) — facts only.
+
+### Release Assets
+- `PRIVON-<Version>-win-x64.zip` — <bytes> bytes — SHA-256 `<hash>`; `PRIVON-<Version>-win-x64.zip.sha256`.
 
 ### License
 - <as in LICENSE for this version>. Earlier releases keep the license they were published under.
