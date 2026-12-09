@@ -64,3 +64,8 @@ Desktop.ini
 # CONTRIBUTING.md, SECURITY.md) are never affected. The local file is kept for
 # continued development use and is not deleted.
 /CLAUDE.md
+
+# --- Local operating area (never tracked, never part of a build input or a release package) -----
+# Records, per-version artifacts, evidence and temp files live under .privon-local/ in the development root.
+# See docs/repository-layout.md.
+.privon-local/

@@ -1,0 +1,119 @@
+# QA 환경 운영안
+
+PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영안이다. 새로운 하네스를 만들지 않는다. 기존 테스트, Windows 기본 기능,
+그리고 두 개의 작은 보조 스크립트(`tools/qa-stage.ps1`, `tools/qa-env-check.ps1`)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
+
+## 1. 원칙
+
+- 개발 계정(본계정)과 QA 계정(`onall-dev`)은 분리된 Windows 계정이다. QA 계정은 본계정의 파일에 접근할 수 없고, 접근을 시도하지 않는다.
+- QA는 **합성 데이터만** 쓴다. 실제 로그인된 브라우저·AI 서비스·메일·계정 정보는 쓰지 않는다. 안전한 테스트 계정이 준비되지 않은 경로는
+  `BLOCKED`로 기록하며, 실제 계정으로 대신하지 않는다.
+- UNKNOWN을 OFF/PASS로 보지 않는다. 증거가 없으면 `BLOCKED` 또는 `NOT_RUN`이다.
+- 관리자 권한 확대, 서비스 중지, 비밀번호 입력, 브라우저 프로필·계정 파일 열람은 하지 않는다.
+
+## 2. 테스트 계층 (무엇을 어디서 실행하는가)
+
+| 계층 | 내용 | 실행 위치 | 필수 여부 |
+|---|---|---|---|
+| **T0 순수 관리 코드** | Core, Detection, UsSsn, UsMbiSevis 테스트, 확장 프로그램 테스트. 저장소·네이티브·레지스트리·UI를 쓰지 않음 | 일반 CI + 개발 계정 | CI 필수 검사 |
+| **T1 임시 저장소 관리 코드** | 개인 임시 폴더의 `PrivonLocalStore`(DPAPI)나 보이지 않는 WPF 창을 쓰는 테스트(Storage, U.S. product, App 테스트 중 아래 T2 제외분) | 개발 계정, 수동 CI(`Windows managed tests`) | 필수 아님(안정성 확인 후 판단) |
+| **T2 네이티브·실제 composition** | 실제 `ClipboardChangeMonitor`·전경 훅·`SessionLockNotificationAdapter`로 composition을 `Start()`하는 클래스. 목록: `.github/windows-native-test-classes.txt` | **QA 계정만** | 출시 검증에 필수 |
+| **T3 실기기 QA** | 설치된 PRIVON.exe, 실제 지원 앱(ChatGPT 데스크톱, Claude Desktop, Chrome), 트레이, 잠금, 성능 | **QA 계정만** | 출시 검증에 필수 |
+
+- T2·T3는 개발 계정의 일상 환경과 일반 CI에서 실행하지 않는다.
+- 테스트가 실제 사용자 저장소(`%LOCALAPPDATA%\PRIVON`)를 만들거나 바꾸지 않는다. 생산용 생성자로 만든 composition은 만들기만 하고
+  `Start()`하지 않는다(소스 구조 가드 테스트가 이를 강제). T2 실행 전후에 `PRIVON*` 폴더 목록이 같은지 확인한다.
+
+## 3. 후보 전달 (본계정 → QA 계정)
+
+본계정에서 한 번 실행한다. 누락·덮어쓰기·해시 불일치를 막는다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -ZipPath <zip> -SourceArchive <source.zip>
+```
+
+- 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `HASHES.txt`) 와 빈 `out\`.
+- 스크립트가 ZIP과 `.sha256`의 일치, ZIP 안 금지 파일(master.key, PDB, 테스트 바이너리, 진단 로그, `*.bin`)을 반출 전에 검사하고, 복사 후
+  모든 파일의 해시를 원본과 대조한다. 기존 `<label>` 폴더는 덮어쓰지 않는다. 교환 폴더에는 합성 데이터와 보고서만 둔다.
+- QA 계정은 `HASHES.txt`와 자기 계산 해시를 대조하는 것부터 시작하고, 결과(보고서, 증거)를 `out\`에 둔다.
+
+## 4. 세션 시작·종료 점검
+
+QA 계정에서 세션 시작과 종료에 각각 실행한다. 읽기 전용이며 결과를 보고서에 붙인다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1
+```
+
+출력: 계정·OS, 동시 로그온, C1–C9 관측값, 브라우저·Phone Link·Samsung·클립보드 관리자 프로세스 이름, `PRIVON*` 저장소 폴더 이름·시각·항목 수,
+남은 PRIVON/QA 백그라운드 프로세스, **중단된 이전 세션 경고**. 브라우저 프로필·계정 파일·저장소 내용은 열지 않는다.
+
+### C1–C9 판정
+
+| ID | 관측 방법 | PASS 조건 |
+|---|---|---|
+| C1 클립보드 기록 | 스크립트의 `IsHistoryEnabled()` + 설정 화면 | 끔 |
+| C2 클라우드 동기화 | 설정 > 계정이 로컬 계정이거나 동기화 끔 | 끔/불가 |
+| C3 Win+V | 합성 문자열 1회 복사 후 기록이 쌓이지 않음 | 0개 |
+| C4 Phone Link | 앱의 연결 상태 | 미연결 또는 클립보드 공유 끔 |
+| C5 모바일 장치 접근 | 설정 > Bluetooth 및 장치 > 모바일 장치 | 끔 |
+| C6 Samsung Multi Control | 앱 UI의 "사용 안 함" | 사용 안 함 |
+| C7 Quick Share | 앱 UI | 미구성/클립보드 공유 끔 |
+| C8 클립보드 관리자·원격 | 스크립트의 프로세스 목록 | 없음 |
+| C9 브라우저 공유 | 스크립트의 프로세스 목록 + 테스트 프로필 사용 | 일상 프로필 미사용 |
+
+프로세스 존재는 ON도 OFF도 증명하지 않는다. 각 앱의 UI 설정값으로 확인한다. 하나라도 OFF 증거가 없으면 실제 클립보드 QA(T2·T3)는 `BLOCKED`.
+본계정 세션이 동시에 로그온되어 있으면 위험으로 기록하고, 가능하면 본계정을 로그오프한다.
+
+## 4-1. QA 계정 준비물(최초 1회, Controller가 제공)
+
+| 항목 | 요구 |
+|---|---|
+| 지원 앱 | ChatGPT Windows Desktop(Microsoft Store 패키지), Claude Desktop(**비패키지·Anthropic, PBC 서명** 빌드), Chrome |
+| 계정 | 개인정보가 없는 전용 테스트 계정만. 없으면 해당 경로는 BLOCKED (실제 계정 로그인 금지) |
+| Chrome | 일상 프로필 대신 **새 테스트 프로필**: `chrome.exe --user-data-dir=<QA 임시 폴더>`, 로그인 없음, PRIVON 확장은 압축 해제 로드. 프로필 파일은 열지 않는다 |
+| 트레이 | 트레이 조작은 아래 §7의 키보드 절차를 쓰거나 사람이 직접 한다 |
+| 로컬 계정 | 클라우드 동기화가 불가능하도록 Microsoft 계정이 아닌 로컬 계정 권장 |
+
+## 5. 기존 PRIVON 저장소 백업·복구
+
+QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름만 바꿔** 옆으로 치운다. 내용은 열람·복사·분석하지 않는다.
+
+1. `tools\qa-env-check.ps1` 실행, 기존 `PRIVON*` 폴더 이름을 기록(삭제·이동 금지).
+2. PRIVON 종료, 자동 시작 항목(`HKCU:\Software\Microsoft\Windows\CurrentVersion\Run`) 값 이름만 기록.
+3. 이전 목록 기록: 하위 항목의 상대경로·크기·수정시각(내용·해시 금지) → `before-listing.txt`.
+4. `Rename-Item "$env:LOCALAPPDATA\PRIVON" "PRIVON_BACKUP_R<번호>_<yyyyMMdd-HHmmss>"` (이름이 이미 있으면 중단).
+5. QA 실행(합성 데이터만).
+6. PRIVON 정상 종료, 프로세스 없음 확인.
+7. QA 상태 보존: 새 `PRIVON`을 `PRIVON_QA_<라벨>_<시각>`으로 이름 변경(삭제 금지).
+8. 복구: `PRIVON_BACKUP_*`를 `PRIVON`으로 되돌린 뒤 목록을 다시 만들어 `before-listing.txt`와 **완전히 같은지** 확인. Run 키 값과 바꾼 OS 설정도 원복.
+
+복구가 일치하지 않거나 실패하면 즉시 중단하고 현재 폴더 이름과 목록만 보고한다.
+
+### 중단된 세션 (Interrupted session)
+
+세션이 중간에 끊기면 다음 세션은 먼저 `qa-env-check.ps1`을 실행한다. `PRIVON_BACKUP_*`와 `PRIVON`이 함께 있으면 PRIVON을 실행하지 말고:
+(1) PRIVON·QA 백그라운드 프로세스를 `qa-env-check.ps1 -Cleanup`으로 정리, (2) 현재 `PRIVON`이 QA 상태임을 확인하고 `PRIVON_QA_<라벨>_<시각>`으로 이름 변경,
+(3) `PRIVON_BACKUP_*`를 `PRIVON`으로 복구, (4) 목록 비교. 어느 쪽이 원본인지 확신할 수 없으면 멈추고 Controller에게 현재 이름·시각·항목 수만 보고한다.
+
+## 6. 백그라운드 스크립트와 세션 종료
+
+- QA가 시작한 백그라운드 스크립트는 시작하면서 자기 프로세스 id를 `%LOCALAPPDATA%\PRIVON_QA_STATE\qa-pids.txt`에 한 줄씩 기록한다.
+- 세션 종료 또는 중단 뒤에는 `qa-env-check.ps1 -Cleanup`이 PRIVON.exe와 기록된 백그라운드 스크립트를 종료한다(저장소 폴더는 건드리지 않음).
+- 반복 측정은 길이·간격이 정해진 유한 루프로 쓰고, 무한 루프를 쓰지 않는다.
+
+## 7. UI 조작 안전 (트레이·오클릭 방지)
+
+- 클릭 전에 대상 창 제목과 요소 이름을 확인하고, 다르면 조작하지 않는다(UI Automation `Invoke`/`Toggle`도 같다).
+- 트레이 메뉴는 마우스 대신 키보드로 연다: `Win+B` → 방향키로 PRIVON 아이콘 → `Enter`(또는 메뉴 키/`Shift+F10`) → 방향키·`Enter`. 이 절차로 열 수 없으면 사람이 직접 열고 줄 문구를 기록한다.
+- 지원 앱(ChatGPT 등)에는 입력·붙여넣기·전송을 하지 않는다. 합성 문자열은 클립보드에만 둔다.
+- 설정 앱·브라우저는 필요한 화면만 열고 읽은 뒤 닫는다.
+
+## 8. 성능 측정 (기존 방법 유지)
+
+유휴 CPU 평균 0.5% 이하, 안정 메모리 100 MB 목표(Working Set과 Private Bytes를 구분해 기록, 초과는 기록하고 이월), 지속 150 MB 초과 시 원인 조사,
+반복되는 수백 ms 지연 여부, 50K/100K 입력. 방법과 환경(CPU·논리 프로세서 수·RAM·전원)을 보고서에 적는다. 클립보드 sequence 변경만으로 보호 완료를 판정하지 않는다.
+
+## 9. 보고
+
+보고서 하나 + 증거 폴더(`out\`). 판정은 PASS / FAIL / BLOCKED / NOT_RUN만 쓴다. 개인정보가 노출된 사고는 사실만 기록하고 내용을 다시 열람하거나 공유하지 않는다.
