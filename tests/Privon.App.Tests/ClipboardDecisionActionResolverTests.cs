@@ -259,6 +259,61 @@ public class ClipboardDecisionActionResolverTests
         Assert.Equal(ClipboardDecisionActionOutcome.Stale, secondResult.Outcome);
     }
 
+    // ---- 8a. 0.4.1 closeout, P0 candidate "Protect All wrote an unrelated earlier protected text" ----
+    // The clipboard now holds an EARLIER protected output (placeholders, no personal information) instead of the text the
+    // decision was shown for. Pressing Protect All must be Stale: nothing is written and nothing is committed.
+    [Fact]
+    public async Task ClipboardReplacedByAnEarlierProtectedOutput_BeforeProtect_ReturnsStale_NoWriteNoCommit()
+    {
+        var (resolver, _, _, readTransport, writeTransport, _) = CreateResolver();
+        var item = MakeLevel1Item();
+        var scope = CreateScope(Level1Text, item);
+        const string earlierProtectedOutput = "연락처 [전화번호1] 주민번호 [주민등록번호1]";
+        SetSuccessfulRead(readTransport, earlierProtectedOutput, sequence: 7);
+        writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 8);
+
+        var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
+
+        Assert.Equal(ClipboardDecisionActionOutcome.Stale, result.Outcome);
+        Assert.False(result.ClipboardMutated);
+        Assert.False(result.ScopeCommitted);
+        Assert.Equal(0, writeTransport.CallCount);
+        Assert.False(scope.Committed);
+    }
+
+    // ---- 8b. the written text is a pure function of the CURRENT clipboard text ----
+    // A scope that already protected one text (committed) must not influence the next scope: the second write contains
+    // only the protection of the second text, never the first protected output, and no raw value of the second text.
+    [Fact]
+    public async Task ProtectAfterAnEarlierCommittedProtect_WritesOnlyTheProtectionOfTheCurrentText()
+    {
+        var (resolver, _, _, readTransport, writeTransport, _) = CreateResolver();
+
+        var firstItem = MakeLevel3Item();
+        var firstScope = CreateScope(Level3Text, firstItem);
+        SetSuccessfulRead(readTransport, Level3Text, sequence: 1);
+        writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 2);
+        var first = await resolver.ResolveAsync(firstScope, firstItem, ClipboardDecisionIntent.Protect);
+        Assert.Equal(ClipboardDecisionActionOutcome.Applied, first.Outcome);
+        Assert.True(first.ScopeCommitted);
+        var firstOutput = Assert.Single(writeTransport.ReceivedReplacementTexts);
+
+        var secondItem = MakeLevel1Item();
+        var secondScope = CreateScope(Level1Text, secondItem);
+        SetSuccessfulRead(readTransport, Level1Text, sequence: 3);
+        writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 4);
+        var second = await resolver.ResolveAsync(secondScope, secondItem, ClipboardDecisionIntent.Protect);
+
+        Assert.Equal(ClipboardDecisionActionOutcome.Applied, second.Outcome);
+        Assert.Equal(2, writeTransport.CallCount);
+        var secondOutput = writeTransport.ReceivedReplacementTexts[1];
+        Assert.Equal(3u, writeTransport.ReceivedSequences[1]);   // the guard sequence is the one just read, not an earlier one
+        Assert.NotEqual(firstOutput, secondOutput);
+        Assert.DoesNotContain(firstOutput, secondOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("37.5665", secondOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("126.9780", secondOutput, StringComparison.Ordinal);
+    }
+
     // ---- 9. requested item missing from the fresh plan -> Stale ----
     [Fact]
     public async Task RequestedItemMissingFromFreshPlan_ReturnsStale()
