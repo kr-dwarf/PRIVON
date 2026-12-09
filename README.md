@@ -6,6 +6,18 @@
 
 **PRIVON — turn on privacy protection before you use AI.**
 
+[![CI](https://github.com/kr-dwarf/PRIVON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kr-dwarf/PRIVON/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/kr-dwarf/PRIVON?include_prereleases&label=release)](https://github.com/kr-dwarf/PRIVON/releases)
+[![License](https://img.shields.io/github/license/kr-dwarf/PRIVON)](./LICENSE)
+
+### At a glance
+
+- **What:** a local-first privacy utility for Windows that protects personal information in text you copy, before you manually paste it into a supported AI target.
+- **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
+- **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
+- **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
+- **Status:** beta. This document describes the v0.4.1-beta line, which is **not yet released**; the badges above show the live state of CI and of the latest published release.
+
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
 > 1.0-level stability. This document describes the v0.4.1-beta release line, which is in
 > preparation: its release verification is pending (see
@@ -549,6 +561,17 @@ mean "works perfectly in every environment."
 - Check [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) for whether it has
   been published. A package SHA-256 and tagged commit will be recorded here only after a
   real publication.
+
+---
+
+## Documentation and releases
+
+- [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — published versions, ZIP files and SHA-256 checksums
+- [Release gate](docs/release-gate.md) — what is and is not verified, open risks
+- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md)
+- [GitHub release manual](docs/github-release-manual.md) — how a version is built, verified and published
+- [QA environment](docs/qa-environment.md) — how real-device QA is run safely
+- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
 ---
 
