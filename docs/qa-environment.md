@@ -1,7 +1,7 @@
 # QA 환경 운영안
 
 PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영안이다. 새로운 하네스를 만들지 않는다. 기존 테스트, Windows 기본 기능,
-그리고 두 개의 작은 보조 스크립트(`tools/qa-stage.ps1`, `tools/qa-env-check.ps1`)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
+그리고 세 개의 작은 보조 스크립트(`tools/qa-stage.ps1` 전달, `tools/qa-verify.ps1` 전달물 검증, `tools/qa-env-check.ps1` 환경 점검·프로세스 등록/정리)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
 
 ## 1. 원칙
 
@@ -16,26 +16,29 @@ PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영�
 | 계층 | 내용 | 실행 위치 | 필수 여부 |
 |---|---|---|---|
 | **T0 순수 관리 코드** | Core, Detection, UsSsn, UsMbiSevis 테스트, 확장 프로그램 테스트. 저장소·네이티브·레지스트리·UI를 쓰지 않음 | 일반 CI + 개발 계정 | CI 필수 검사 |
-| **T1 임시 저장소 관리 코드** | 개인 임시 폴더의 `PrivonLocalStore`(DPAPI)나 보이지 않는 WPF 창을 쓰는 테스트(Storage, U.S. product, App 테스트 중 아래 T2 제외분) | 개발 계정, 수동 CI(`Windows managed tests`) | 필수 아님(안정성 확인 후 판단) |
+| **T1 임시 저장소 관리 코드** | 개인 임시 폴더의 `PrivonLocalStore`(DPAPI)나 보이지 않는 WPF 창을 쓰는 테스트(Storage, U.S. product, App 테스트 중 T2 제외분). 사용자 저장소·클립보드는 쓰지 않지만 DPAPI와 사용자 프로필 경로에 닿는다 | **일회용 CI runner(수동 `Windows managed tests`) 또는 격리 QA 계정에서만.** 개발 계정에서는 실행하지 않는다 | 필수 아님(runner에서 안정성 확인 후 판단) |
 | **T2 네이티브·실제 composition** | 실제 `ClipboardChangeMonitor`·전경 훅·`SessionLockNotificationAdapter`로 composition을 `Start()`하는 클래스. 목록: `.github/windows-native-test-classes.txt` | **QA 계정만** | 출시 검증에 필수 |
 | **T3 실기기 QA** | 설치된 PRIVON.exe, 실제 지원 앱(ChatGPT 데스크톱, Claude Desktop, Chrome), 트레이, 잠금, 성능 | **QA 계정만** | 출시 검증에 필수 |
 
-- T2·T3는 개발 계정의 일상 환경과 일반 CI에서 실행하지 않는다.
+- **개발 계정에서는 T0만 실행한다.** T1은 일회용 CI runner 또는 QA 계정에서만, T2·T3는 QA 계정에서만 실행한다. 일반 CI(필수 검사)는 T0만이다.
 - 테스트가 실제 사용자 저장소(`%LOCALAPPDATA%\PRIVON`)를 만들거나 바꾸지 않는다. 생산용 생성자로 만든 composition은 만들기만 하고
   `Start()`하지 않는다(소스 구조 가드 테스트가 이를 강제). T2 실행 전후에 `PRIVON*` 폴더 목록이 같은지 확인한다.
 
 ## 3. 후보 전달 (본계정 → QA 계정)
 
-본계정에서 한 번 실행한다. 누락·덮어쓰기·해시 불일치를 막는다.
+본계정에서 한 번 실행한다. 누락·덮어쓰기·해시 불일치·폴더 바꿔치기를 막는다.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -ZipPath <zip> -SourceArchive <source.zip>
+powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -ZipPath <zip> -SourceArchive <source.zip> -BaselineOut <교환 폴더 밖의 경로>
 ```
 
-- 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `HASHES.txt`) 와 빈 `out\`.
-- 스크립트가 ZIP과 `.sha256`의 일치, ZIP 안 금지 파일(master.key, PDB, 테스트 바이너리, 진단 로그, `*.bin`)을 반출 전에 검사하고, 복사 후
-  모든 파일의 해시를 원본과 대조한다. 기존 `<label>` 폴더는 덮어쓰지 않는다. 교환 폴더에는 합성 데이터와 보고서만 둔다.
-- QA 계정은 `HASHES.txt`와 자기 계산 해시를 대조하는 것부터 시작하고, 결과(보고서, 증거)를 `out\`에 둔다.
+- 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `tools\qa-verify.ps1`, `tools\qa-env-check.ps1`, 참고용 `HASHES.txt`)와 `out\`.
+- 스크립트는 ZIP과 `.sha256`의 일치, ZIP 안 금지 파일(master.key, PDB, 테스트 바이너리, 진단 로그, `*.bin`)을 반출 전에 검사하고, 복사 후 모든 파일의 해시를 원본과 대조한다. 기존 `<label>` 폴더는 덮어쓰지 않는다.
+- **reparse point(junction/symlink) 차단:** 교환 폴더 경로의 어디든 reparse point이면 중단하고, 복사된 트리에 reparse point가 있어도 중단한다.
+- **접근 권한:** `in\`은 QA 계정에 읽기 전용(소유자·Administrators·SYSTEM만 전체 권한, 상속 제거), `out\`은 QA 계정에 수정 권한. 결과 ACL을 화면에 출력한다.
+- **기준 해시(BASELINE)는 교환 폴더의 `HASHES.txt`가 아니다.** 같은 폴더에 있는 해시는 폴더가 바뀌면 같이 바뀌므로 신뢰하지 않는다. 스크립트가 `-BaselineOut`(교환 폴더 밖)에 쓰는 BASELINE 텍스트를 **다른 경로(채팅·인수인계 메시지)로** QA 세션에 전달한다.
+- QA 세션은 (1) `in\tools\qa-verify.ps1`의 `Get-FileHash`를 BASELINE의 해당 줄과 **먼저** 대조하고, (2) BASELINE을 자기 프로필에 파일로 저장한 뒤 `powershell -ExecutionPolicy Bypass -File <in>\tools\qa-verify.ps1 -InDir <in> -Baseline <baseline 파일>`을 실행한다. 모든 파일의 해시 일치, 목록에 없는 파일 없음, reparse point 없음, QA 계정에 쓰기 권한 없음이어야 `VERIFIED`이며, 아니면 그 파일들을 쓰지 않는다. QA가 실행하는 스크립트(`qa-env-check.ps1`)도 같은 방식으로 BASELINE과 대조한 뒤 실행한다.
+- 교환 폴더에는 합성 데이터와 보고서만 둔다.
 
 ## 4. 세션 시작·종료 점검
 
@@ -96,10 +99,11 @@ QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름�
 (1) PRIVON·QA 백그라운드 프로세스를 `qa-env-check.ps1 -Cleanup`으로 정리, (2) 현재 `PRIVON`이 QA 상태임을 확인하고 `PRIVON_QA_<라벨>_<시각>`으로 이름 변경,
 (3) `PRIVON_BACKUP_*`를 `PRIVON`으로 복구, (4) 목록 비교. 어느 쪽이 원본인지 확신할 수 없으면 멈추고 Controller에게 현재 이름·시각·항목 수만 보고한다.
 
-## 6. 백그라운드 스크립트와 세션 종료
+## 6. 프로세스 등록과 세션 종료
 
-- QA가 시작한 백그라운드 스크립트는 시작하면서 자기 프로세스 id를 `%LOCALAPPDATA%\PRIVON_QA_STATE\qa-pids.txt`에 한 줄씩 기록한다.
-- 세션 종료 또는 중단 뒤에는 `qa-env-check.ps1 -Cleanup`이 PRIVON.exe와 기록된 백그라운드 스크립트를 종료한다(저장소 폴더는 건드리지 않음).
+- QA가 시작한 PRIVON.exe와 백그라운드 스크립트는 시작 직후 **등록**한다: `tools\qa-env-check.ps1 -Register -ProcessId <pid> -Role <설명>`. 등록 항목은 pid·시작 시각·세션 id·소유자 SID·이름·실행 파일 경로다. 현재 사용자·현재 세션의 프로세스만, 그리고 스크립트 자신과 그 부모 프로세스가 아닌 것만 등록된다.
+- 세션 종료 또는 중단 뒤에는 `qa-env-check.ps1 -Cleanup`이 **등록된 프로세스만** 종료한다. 종료 전에 pid·시작 시각·세션·소유자 SID·이름·경로가 모두 기록과 같은지 확인하고, 하나라도 다르면 `REFUSED`로 보고하고 기록을 남긴다(pid 재사용 방지). 자기 프로세스와 그 부모, 다른 계정의 프로세스는 절대 종료하지 않고, 이름만으로 일괄 종료하지 않으며, **관리자 권한으로 실행하면 거부**한다. 등록하지 않은 PRIVON 프로세스는 목록으로만 보여 주고 종료하지 않는다(트레이에서 종료하거나 등록 후 정리).
+- 저장소 폴더는 정리 대상이 아니다(§5 절차로만 다룬다).
 - 반복 측정은 길이·간격이 정해진 유한 루프로 쓰고, 무한 루프를 쓰지 않는다.
 
 ## 7. UI 조작 안전 (트레이·오클릭 방지)

@@ -34,6 +34,33 @@ two points marked **APPROVAL**.
 - Squash-merge only after review and green required checks, with the Controller's approval.
 - `main` is protected; never push to it directly, never force-push, never rewrite history.
 
+## 3a. After the squash merge: what changed between the QA'd commit and `main`
+
+A squash merge creates a **new commit** whose tree can differ from the branch that was reviewed and QA'd (conflict resolutions, a rebased base,
+line-ending normalization, files added by other merged work). Before packaging, compare the commit that carries the QA evidence (`<qa>`) with the
+merged `main` commit (`<main>`):
+
+```powershell
+# 1. Product inputs: byte-identical trees mean the QA evidence for the product code still applies
+git rev-parse "<qa>:src" "<main>:src"
+git rev-parse "<qa>:extension" "<main>:extension"
+git diff --stat <qa> <main> -- PRIVON.slnx Directory.Build.props Directory.Packages.props global.json src extension tools/publish-release.ps1
+# 2. Package composition: the files the script will put in the ZIP, and the licence files that ship with it
+git diff --stat <qa> <main> -- LICENSE THIRD-PARTY-NOTICES.md
+```
+
+Decide by impact; nothing is waived and every decision is written in the PR/Release record:
+
+| What differs | Required |
+|---|---|
+| Nothing under `src/`, `extension/`, the solution/props files or `publish-release.ps1` | Package from `main`; verify the ZIP (section 6) and its file list against the QA'd candidate. Reuse the earlier QA evidence for the product code. |
+| Only documentation, README, CI/workflow or `.github/` files | Same as above; the product evidence is unaffected. |
+| `LICENSE` or `THIRD-PARTY-NOTICES.md` | Package from `main` and confirm both files are inside the ZIP with the new text. No product QA needed unless something else differs. |
+| Product source, project/package references, or build inputs | Differential QA of the affected areas in the QA account before publishing (the tiers in `qa-environment.md`), plus a build/test run of the merged commit. Reusing evidence is allowed only for areas whose inputs are unchanged. |
+| The ZIP's file list, the runtime/native files, or the embedded version rule | Compare the ZIP entries with the QA'd candidate and run an install/upgrade/recovery check of the new ZIP. |
+
+If you cannot tell whether an input changed, treat it as changed.
+
 ## 4. Version and documents
 
 On the release branch/PR (or the last PR before the release), in one change:
@@ -62,6 +89,7 @@ powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1 -Version <X.Y
 - `Get-FileHash` of the ZIP equals the value in the `.sha256` file.
 - The ZIP contains exactly `PRIVON.exe` and the native runtime DLLs the script staged — no PDB, test, tool, log or key file.
 - `(Get-Item .\PRIVON.exe).VersionInfo.ProductVersion` equals `<Version>+<main commit SHA>` exactly.
+- `LICENSE` and `THIRD-PARTY-NOTICES.md` are inside the ZIP. Once the repository contains the notices file, `publish-release.ps1` requires both and stops if either is missing.
 - Record the ZIP size and SHA-256 in the Release notes.
 
 ## 7. Release notes (standard body)
