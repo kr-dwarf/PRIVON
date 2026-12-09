@@ -1,0 +1,19 @@
+# Test classes that construct and Start() a real composition or the real Win32 clipboard/foreground monitors. They run ONLY in the
+# isolated QA account (see docs/qa-environment.md), never on a developer's everyday account and never in general CI.
+# One class name per line; matched as a substring of the fully qualified test name.
+ClipboardDecisionStatusSyncTests
+ClipboardFailureSafetyTests
+CountryChoiceUiPathTests
+ForegroundIntakeDiagnosticTests
+JapanShippedOptInTests
+Gate031E5F_ProductionCompositionRedTests
+PrivonAppCompositionTests
+PrivonAppUiBridgeTests
+SessionLockInvalidationTests
+ShippedProtectionWarningTests
+UsAppCompositionOptInTests
+UsDocumentIdExecutionPathTests
+UsOptInCompositionChainTests
+UsShippedOptInTests
+ClipboardChangeMonitorWindowsSmokeTests
+ForegroundChangeMonitorWindowsSmokeTests

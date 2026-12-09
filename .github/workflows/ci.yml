@@ -1,0 +1,75 @@
+# PRIVON CI -- product build and the SAFE unit tests only.
+#
+# Safe means: managed code that never touches the real clipboard, DPAPI, the registry, native hooks,
+# a user profile or a real storage root. The tests that DO touch those (App/Storage/Windows integration and the
+# real-composition classes) are NOT part of this workflow's required checks; see docs/qa-environment.md
+# ("Test tiers") and the manual workflow "Windows managed tests" (workflow_dispatch) for the middle tier.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows product build (Release)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore PRIVON.slnx
+      - name: Build (Release, all projects in the solution)
+        run: dotnet build PRIVON.slnx -c Release --no-restore
+
+  safe-unit-tests:
+    name: Safe unit tests (pure managed)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      # Only projects that reference no storage/native/UI project. Add a project here only after checking that its tests
+      # use no PrivonLocalStore, ProtectedData, Clipboard, Registry or window APIs.
+      - name: Core tests
+        run: dotnet test tests/Privon.Core.Tests/Privon.Core.Tests.csproj -c Release --nologo
+      - name: Detection tests
+        run: dotnet test tests/Privon.Detection.Tests/Privon.Detection.Tests.csproj -c Release --nologo
+      - name: U.S. SSN tests
+        run: dotnet test tests/Privon.UsSsn.Tests/Privon.UsSsn.Tests.csproj -c Release --nologo
+      - name: U.S. MBI/SEVIS tests
+        run: dotnet test tests/Privon.UsMbiSevis.Tests/Privon.UsMbiSevis.Tests.csproj -c Release --nologo
+
+  extension-tests:
+    name: Browser extension tests (node:test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Run extension tests (zero dependencies)
+        working-directory: extension
+        run: npm test

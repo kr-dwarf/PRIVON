@@ -1,0 +1,32 @@
+# Manual, NOT a required check. The "middle tier": managed tests that use a real PrivonLocalStore in a private temp directory
+# (and therefore Windows DPAPI of the runner's own throwaway user) or a never-shown WPF window. They never start the real clipboard
+# monitor or hooks: the real-composition / native classes are excluded by name. Run it on demand to see whether this tier is stable on
+# GitHub-hosted runners before anyone proposes it as a required check. Nothing here uses real user data.
+name: Windows managed tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  managed:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Storage tests
+        run: dotnet test tests/Privon.Storage.Tests/Privon.Storage.Tests.csproj -c Release --nologo
+      - name: U.S. product integration tests
+        run: dotnet test tests/Privon.UsProductIntegration.Tests/Privon.UsProductIntegration.Tests.csproj -c Release --nologo
+      - name: App tests excluding every class that starts a real composition / native monitor
+        shell: pwsh
+        run: |
+          $excluded = (Get-Content .github/windows-native-test-classes.txt | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { "FullyQualifiedName!~$_" }) -join '&'
+          dotnet test tests/Privon.App.Tests/Privon.App.Tests.csproj -c Release --nologo --filter $excluded
