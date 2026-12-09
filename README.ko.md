@@ -6,6 +6,18 @@
 
 **PRIVON — AI를 쓰기 전, 개인정보 보호를 켜다.**
 
+[![CI](https://github.com/kr-dwarf/PRIVON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kr-dwarf/PRIVON/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/kr-dwarf/PRIVON?include_prereleases&label=release)](https://github.com/kr-dwarf/PRIVON/releases)
+[![License](https://img.shields.io/github/license/kr-dwarf/PRIVON)](./LICENSE)
+
+### 한눈에 보기
+
+- **무엇:** 복사한 텍스트 속 개인정보를, 지원되는 AI 대상에 직접 붙여넣기 전에 PC 안에서 보호하는 Windows용 로컬 우선 프라이버시 도구입니다.
+- **실행 환경:** Windows 11 x64. 설치 프로그램·자동 업데이트·계정이 없는 휴대용 ZIP입니다. 모든 처리는 PC 안에서 이루어집니다.
+- **범위:** 클립보드 우선입니다. 붙여넣기와 전송은 사용자가 직접 하며, PRIVON은 전송을 막지 않고 AI 앱 입력창에 최종적으로 무엇이 들어가는지는 보장하지 않습니다.
+- **지원하지 않는 동작·알려진 한계:** [PRIVON이 보장하지 않는 것](#privon이-보장하지-않는-것)과 [검증 현황](#검증-현황)을 보세요. 예: 시크릿/토큰은 인식되는 키 이름이 있어야 탐지하고, Claude Desktop은 비패키지·Anthropic 서명 빌드여야 하며, 보호 쓰기가 실패하면 원문이 클립보드에 남을 수 있습니다.
+- **상태:** 베타. 이 문서는 아직 **출시되지 않은** v0.4.1-beta 계열을 설명하며, 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
+
 > PRIVON은 실사용 환경에서의 검증을 위해 배포되는 공개 베타입니다. 1.0 수준의 안정성을
 > 보장하지는 않습니다. 이 문서는 v0.4.1-beta 릴리스 계열을 설명하며, 이 계열은 준비 중이고
 > 릴리스 검증이 아직 끝나지 않았습니다([검증 현황](#검증-현황) 참고). 이전 버전인
@@ -486,6 +498,17 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
 - 공개 여부는 [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases)에서
   확인하세요. 패키지 SHA-256과 tag 대상 commit은 실제 공개가 이뤄진 뒤에만 여기에
   기록합니다.
+
+---
+
+## 문서와 릴리스
+
+- [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — 공개된 버전, ZIP, SHA-256 체크섬
+- [Release gate](docs/release-gate.md) — 검증된 것과 아닌 것, 열린 위험
+- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md)
+- [GitHub 릴리스 매뉴얼](docs/github-release-manual.md) — 버전을 만들고 검증하고 공개하는 절차
+- [QA 환경](docs/qa-environment.md) — 실기기 QA를 안전하게 수행하는 방법
+- [기여 안내](CONTRIBUTING.md) · [보안 정책](SECURITY.md)
 
 ---
 
