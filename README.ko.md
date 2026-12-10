@@ -16,13 +16,12 @@
 - **실행 환경:** Windows 11 x64. 설치 프로그램·자동 업데이트·계정이 없는 휴대용 ZIP입니다. 모든 처리는 PC 안에서 이루어집니다.
 - **범위:** 클립보드 우선입니다. 붙여넣기와 전송은 사용자가 직접 하며, PRIVON은 전송을 막지 않고 AI 앱 입력창에 최종적으로 무엇이 들어가는지는 보장하지 않습니다.
 - **지원하지 않는 동작·알려진 한계:** [PRIVON이 보장하지 않는 것](#privon이-보장하지-않는-것)과 [검증 현황](#검증-현황)을 보세요. 예: 시크릿/토큰은 인식되는 키 이름이 있어야 탐지하고, Claude Desktop은 비패키지·Anthropic 서명 빌드여야 하며, 보호 쓰기가 실패하면 원문이 클립보드에 남을 수 있습니다.
-- **상태:** 베타. 이 문서는 아직 **출시되지 않은** v0.4.1-beta 계열을 설명하며, 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
+- **상태:** 베타. 이 문서는 2026년 12월 11일(KST) **pre-release**로 공개된 v0.4.1-beta 계열을 설명합니다. 무엇이 검증되었고 무엇이 아닌지는 [공개 기록](#공개-기록)과 [검증 현황](#검증-현황)을 보세요. 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
 
 > PRIVON은 실사용 환경에서의 검증을 위해 배포되는 공개 베타입니다. 1.0 수준의 안정성을
-> 보장하지는 않습니다. 이 문서는 v0.4.1-beta 릴리스 계열을 설명하며, 이 계열은 준비 중이고
-> 릴리스 검증이 아직 끝나지 않았습니다([검증 현황](#검증-현황) 참고). 이전 버전인
-> v0.3.2-beta와 v0.4.0-beta는 이미 GitHub에 공개되었습니다(아래 공개 기록 참고). 이 문서는
-> v0.4.1-beta가 공개 게시되었다고 주장하지 않습니다. 실제로 공개된 릴리스는
+> 보장하지는 않습니다. 이 문서는 v0.4.1-beta 릴리스 계열을 설명하며, 이 계열은 pre-release로
+> 공개되었으나 릴리스 검증이 끝나지 않았습니다([검증 현황](#검증-현황) 참고). 이전 버전인
+> v0.3.2-beta와 v0.4.0-beta는 이미 GitHub에 공개되었습니다(아래 공개 기록 참고). 실제로 공개된 릴리스는
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) 페이지에서 확인하세요.
 > 검증된 상태는 [공개 기록](#공개-기록)을 참고하세요.
 
@@ -85,7 +84,7 @@ PRIVON은 Windows용 로컬 우선(local-first) 개인정보 보호 유틸리티
 
 ## 지원 범위
 
-- Windows 11 (64비트, win-x64) — v0.4.1-beta의 QA 예정 대상입니다(릴리스 검증은 보류 중입니다).
+- Windows 11 (64비트, win-x64) — v0.4.1-beta의 QA 대상입니다(릴리스 검증은 끝나지 않았습니다. 검증 현황 참고).
   이전 베타 릴리스는 Windows 10 / 11로 기록되었으며, v0.4.1-beta에 대해 Windows 10 검증을
   새로 주장하지 않습니다.
 - 데스크톱 대상: 현재 허용된 **ChatGPT Windows Desktop Microsoft Store 패키지 ID**와
@@ -514,11 +513,15 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
 
 **v0.4.1-beta**
 
-- 릴리스 준비 중인 계열이며 후보 소스 브랜치는 `feature/0.4.1-japan-wp01`입니다. 공개 게시되었다는
-  뜻은 아니며 릴리스 검증은 보류 중입니다.
-- 공개 여부는 [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases)에서
-  확인하세요. 패키지 SHA-256과 tag 대상 commit은 실제 공개가 이뤄진 뒤에만 여기에
-  기록합니다.
+- 2026년 12월 11일(KST) GitHub Releases에 pre-release로 공개되었습니다(2026-12-10T15:07:42Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.1-beta>
+- tag 대상 commit: `4328c45a6bff8f6024280156175724e1f35a9642` (`main` commit)
+- 릴리스 ZIP `PRIVON-0.4.1-beta-win-x64.zip`(69,682,244 bytes) SHA-256:
+  `77fa74ab409ff0fb285eb25e9e4fcbde8697cf49c19b190f0c4879a87daa0a94`
+- 이 릴리스는 전체 release gate 통과로 표시되지 않았습니다. release gate는 완료되지 않았으며, 열린 항목과
+  검증하지 못한 항목(실제 기기에서 검증하지 못한 Chrome 웹 경로와 비패키지 Claude Desktop 포함)은 릴리스 노트와
+  [docs/release-gate.md](docs/release-gate.md)에 적혀 있습니다.
+<!-- PROVENANCE_CHECKED 2026-12-11: 위 v0.4.1-beta 값은 공개 GitHub Release(게시 시각, prerelease, 대상 main), tag(commit 4328c45), 릴리스 ZIP을 새로 내려받은 값(69,682,244 바이트, SHA-256 77fa74ab...0a94)을 .sha256 자산 내용과 대조했습니다. -->
 
 ---
 

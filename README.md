@@ -16,17 +16,16 @@
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
-- **Status:** beta. This document describes the v0.4.1-beta line, which is **not yet released**; the badges above show the live state of CI and of the latest published release.
+- **Status:** beta. This document describes the v0.4.1-beta line, published as a **pre-release** on December 11, 2026 (KST) — see [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.1-beta release line, which is in
-> preparation: its release verification is pending (see
+> 1.0-level stability. This document describes the v0.4.1-beta release line, published as a
+> pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
 > v0.3.2-beta and v0.4.0-beta have already been published on GitHub (see
-> [Release provenance](#release-provenance)). This document does not claim that
-> v0.4.1-beta has been publicly published; check the
-> [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page for the releases that are
-> actually published, and see [Release provenance](#release-provenance) for the verified
+> [Release provenance](#release-provenance)). The
+> [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page lists the releases that are
+> actually published, and [Release provenance](#release-provenance) records the verified
 > release state.
 
 ---
@@ -97,8 +96,8 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the intended QA target for v0.4.1-beta (its release
-  verification is pending). Earlier beta releases documented Windows 10 / 11; no new
+- Windows 11 (64-bit, win-x64) — the QA target for v0.4.1-beta (its release verification
+  is incomplete; see Verification Status). Earlier beta releases documented Windows 10 / 11; no new
   Windows 10 verification is claimed for v0.4.1-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the authenticated **Claude Desktop** application: the
@@ -584,11 +583,15 @@ mean "works perfectly in every environment."
 
 **v0.4.1-beta**
 
-- Release line in preparation; candidate source branch `feature/0.4.1-japan-wp01`. This is
-  not a claim of public publication, and its release verification is pending.
-- Check [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) for whether it has
-  been published. A package SHA-256 and tagged commit will be recorded here only after a
-  real publication.
+- Published on GitHub Releases as a pre-release on December 11, 2026 (KST) (2026-12-10T15:07:42Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.1-beta>
+- Tagged commit: `4328c45a6bff8f6024280156175724e1f35a9642` (a `main` commit)
+- Release ZIP `PRIVON-0.4.1-beta-win-x64.zip` (69,682,244 bytes) SHA-256:
+  `77fa74ab409ff0fb285eb25e9e4fcbde8697cf49c19b190f0c4879a87daa0a94`
+- The release was not marked as passing the full release gate. The Release Gate is incomplete; the open and unverified
+  items (including the Chrome web path and non-packaged Claude Desktop, which are implemented but not verified on a real
+  device) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
+<!-- PROVENANCE_CHECKED 2026-12-11: the v0.4.1-beta values above were compared with the public GitHub Release (publication time, prerelease, target main), the tag (commit 4328c45) and a fresh download of the release ZIP (69,682,244 bytes, SHA-256 77fa74ab...0a94) against the .sha256 asset content. -->
 
 ---
 
