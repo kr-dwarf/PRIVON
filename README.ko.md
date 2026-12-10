@@ -544,6 +544,12 @@ PRIVON 소스 코드는 GitHub에서 공개적으로 열람할 수 있으며, **
   라이선스가 허용하는 범위 안에서 가능합니다.
 - 다만 PRIVON을 이용해 PRIVON(또는 라이선서가 PRIVON을 이용해 제공하는 다른 제품)과
   **경쟁하는 제품이나 서비스를 제공하는 행위**는 라이선스에 의해 제한됩니다.
+- **Microsoft 구성요소 약관은 내려받기 전에 확인할 수 있습니다.** 아래 링크와 릴리스 노트에 같은 링크가 있습니다:
+  [Windows용 .NET 라이선스 정보](https://github.com/dotnet/core/blob/main/license-information-windows.md),
+  [.NET Library License](https://dotnet.microsoft.com/dotnet_library_license.htm),
+  [Windows SDK License](https://learn.microsoft.com/legal/windows-sdk/license), PRIVON의 대응표
+  [`third-party/dotnet/MICROSOFT-COMPONENTS.txt`](third-party/dotnet/MICROSOFT-COMPONENTS.txt). Microsoft 구성요소에 대한 이 약관에
+  동의하지 않으면 릴리스 ZIP을 내려받거나 사용하지 마세요.
 - 릴리스 ZIP에는 자체 조건을 가진 Microsoft 구성요소(.NET 런타임, WPF 네이티브 라이브러리)도 들어 있습니다(.NET Library License,
   Windows SDK License, MIT). ZIP의 `licenses\` 폴더에 해당 조항과 대응표가 있으며, 해당 구성요소에 대해서는 그 조항을 지키는 것도
   PRIVON 사용에 포함됩니다(`licenses\MICROSOFT-COMPONENTS.txt` 참고).
