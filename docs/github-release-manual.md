@@ -88,7 +88,7 @@ powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1 -Version <X.Y
 ## 6. Verify the ZIP
 
 - `Get-FileHash` of the ZIP equals the value in the `.sha256` file.
-- The ZIP contains exactly `PRIVON.exe` and the native runtime DLLs the script staged — no PDB, test, tool, log or key file.
+- The ZIP contains `PRIVON.exe`, the five native runtime DLLs the script staged (checked against `third-party/dotnet/native-dlls.sha256`), `LICENSE` at the root and the .NET runtime notices under `licenses\` — no PDB, test, tool, log or key file. After a .NET SDK/runtime update the script stops until `third-party/dotnet` is refreshed from the new runtime pack on purpose.
 - `(Get-Item .\PRIVON.exe).VersionInfo.ProductVersion` equals `<Version>+<main commit SHA>` exactly.
 - `LICENSE` and `THIRD-PARTY-NOTICES.md` are inside the ZIP. Once the repository contains the notices file, `publish-release.ps1` requires both and stops if either is missing.
 - Record the ZIP size and SHA-256 in the Release notes.

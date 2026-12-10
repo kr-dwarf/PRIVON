@@ -479,11 +479,18 @@ signing, and this release line has no automatic updater.)
 
 ## Verification Status
 
-- PRIVON's release gate requires the full local automated test suite
-  (Core/Detection/Windows/Storage/App) to pass 100% green, with 0 build warnings and 0
-  build errors, before a release candidate is packaged. These are local automated tests;
-  this repository does not currently run GitHub Actions or any other CI. (Exact, dated
-  pass counts belong in release evidence/release notes, not this evergreen document.)
+- PRIVON's release gate requires the full automated test suite
+  (Core/Detection/Windows/Storage/App) to pass with no failures, and the shipped product
+  projects to build with 0 warnings and 0 errors, before a release candidate is packaged.
+  The solution build also compiles the test projects, which currently report 15 analyzer
+  warnings (xUnit usage rules and one nullable-annotation warning, all in test code); they
+  are not part of the shipped product. GitHub Actions runs the product build, the
+  pure-managed unit tests and the browser-extension tests on every pull request to `main`
+  (required checks), together with CodeQL. Tests that touch the real clipboard, DPAPI, the
+  registry or native hooks run only on a manual disposable runner or in an isolated QA
+  account (see [docs/qa-environment.md](docs/qa-environment.md)). A passing CI run is not a
+  security verification. (Exact, dated pass counts belong in release evidence/release
+  notes, not this evergreen document.)
 - 320 real trials writing to the actual Windows clipboard: lower/medium-risk personal
   information was automatically protected and verified in every case that required it;
   higher-risk (NeedsDecision) values were correctly left for manual confirmation rather
@@ -502,11 +509,21 @@ signing, and this release line has no automatic updater.)
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
 
-> **v0.4.1-beta verification status: pending.** The results listed above were obtained on
-> earlier release lines or earlier revisions and have not been re-run for v0.4.1-beta. The
-> release verification for v0.4.1-beta (a full automated test run, a release-package
-> provenance check, and isolated real-device checks) has not been completed. The release
-> gate obligations remain incomplete. For v0.4.1-beta, the approved scope is clipboard-first
+> **v0.4.1-beta verification status: partial — this is not release approval.** The results
+> listed above were obtained on earlier release lines or revisions. For the v0.4.1-beta
+> candidate itself: the product build and the safe unit tests pass in GitHub Actions; a
+> disposable runner and an isolated Windows QA account ran the managed integration suites
+> with zero failures; clipboard protection, the decision prompt, session lock and a clean
+> exit were observed on a real machine with synthetic data. Install, upgrade, recovery and
+> performance results come from the preceding QA round of the same product code (one
+> settings-window display file differs). **Not verified:** the Chrome web path on a real browser and Claude
+> Desktop in its supported (non-packaged) installation. **Not explained:** in earlier QA,
+> pressing Protect All twice left an earlier, unrelated protected text on the clipboard; a
+> QA tool that itself writes the clipboard reproduced a change of that shape and PRIVON's
+> own writes were all accounted for, but the earlier cause is not established. **Open
+> limit (O-3):** if another program holds the clipboard busy for about 0.9 seconds or
+> longer, the original text can remain and no prompt appears. The release gate obligations
+> remain incomplete. For v0.4.1-beta, the approved scope is clipboard-first
 > with manual paste and send; Verified refers only to clipboard write/read-back, not composer
 > validation or send blocking. The supported-target checks, required PII protection, corpus,
 > stale-result rejection, raw-data logging restrictions, performance, session cleanup and
