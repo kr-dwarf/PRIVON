@@ -177,9 +177,23 @@ Controller 결정에 따라 위 항목들을 단계적으로 개선하고, 1.0 �
 - **O-3 잔여:** 클립보드를 1.2초 점유하면 5/5에서 원문이 남고 결정창이 뜨지 않았다(문서화된 계약 동작). OPEN.
 - **실행하지 못한 것:** 결정창과 겹친 앱 상황(테스트 계정 필요), Chrome 웹 경로(전용 테스트 프로필 필요), Claude 비패키지 설치의 양성 경로, `status cannot be determined`. BLOCKED 또는 NOT_RUN이며 PASS가 아니다.
 - **성능·설치·복구:** 실측 기준은 `94de337` 빌드(round2 QA)이다. 최종 후보(3d135a6)와의 제품 소스 차이는 `SettingsWindow.cs` 한 파일뿐이며 이 세 항목은 최종 후보에서 다시 측정하지 않았다(위 #10, #8/#9, #12 행).
-- **빌드 경고:** 솔루션 빌드는 경고 15개·오류 0이며 전부 테스트 프로젝트의 분석기 경고(xUnit 분석기 14개와 테스트 코드의 nullable 주석 경고 1개)이다. 배포 제품 프로젝트의 경고는 0이다. 출시 기준은 "배포 제품 프로젝트 경고 0·오류 0"으로 정정한다.
-- **배포 고지:** 5개 네이티브 DLL(`D3DCompiler_47_cor3`, `PenImc_cor3`, `PresentationNative_cor3`, `vcruntime140_cor3`, `wpfgfx_cor3`)은 .NET 10.0.11 런타임 팩의 파일과 바이트 단위로 일치하고 유효한 Microsoft 서명을 가진다. ZIP에는 `LICENSE`와 .NET 런타임 MIT 고지·제3자 고지(`licenses\`)를 넣고 패키징 스크립트가 DLL 해시를 검사한다. `D3DCompiler_47`·`vcruntime140`의 별도 재배포 조건은 이 프로젝트가 독립적으로 확인하지 못했다.
+- **빌드 경고:** 솔루션 빌드는 경고 15개·오류 0이며 전부 테스트 프로젝트의 분석기 경고(xUnit 분석기 14개와 테스트 코드의 nullable 주석 경고 1개)이다. 배포 제품 프로젝트의 경고는 0이다. 출시 기준은 "배포 제품 프로젝트 경고 0·오류 0"이며(Controller 승인 2026-12-10), 비차단 테스트 경고 15개는 기록하고 0.5 이전에 정리한다.
+- **배포 고지(Microsoft 구성요소):** Microsoft의 "License information for .NET on Windows"를 적용했다. 단일 파일 PRIVON.exe에 내장된 .NET 런타임과 `PresentationNative_cor3.dll`·`vcruntime140_cor3.dll`·`wpfgfx_cor3.dll`은 **.NET Library License**, `D3DCompiler_47_cor3.dll`은 **Windows SDK License**, 그 밖의 관리형 라이브러리와 `PenImc_cor3.dll`은 MIT이다(이전에 전부 MIT로 적은 것은 틀렸다). 5개 DLL은 .NET 10.0.11 런타임 팩과 바이트 일치하며 유효한 Microsoft 서명이 있다. 두 Microsoft 라이선스의 재배포 조건과 현재 상태: (1) 응용 프로그램의 일부로만 배포 — 충족, (2) 상표 사용 금지 — 충족, (3) 소스 공개를 강제하는 Excluded License 아님 — PolyForm Shield는 해당하지 않음, (4) 저작권 표시 — LICENSE의 `Required Notice:` 줄, (5) 최종 사용자에게 Microsoft 조항을 최소한 같은 수준으로 보호하는 약관 동의를 요구 — ZIP의 `licenses\MICROSOFT-COMPONENTS.txt`가 해당 조항과 사용 시 준수를 명시하고 공식 라이선스 전문을 동봉(법적 충분성은 이 프로젝트가 판단하지 않음), (6) **Microsoft에 대한 면책(indemnify) 의무 — 문서로 해소할 수 없고 배포 자체로 발생하는 위험이며 Controller 수용 사항**, (7) 데이터 수집: 단일 파일 런타임은 Windows 오류 보고(WER) 충돌 보고서에 추가 텔레메트리를 넣으므로 README와 고지에 공개했다. 패키징 스크립트는 LICENSE·고지 6개 파일을 ZIP에 넣고 DLL 해시가 다르면 중단한다.
 - **W1b:** 진단 이벤트가 같은 순간의 hook 창 소유자와 전경 창을 함께 보여 주지 못하는 **진단 관측성 한계**(기본 꺼짐인 진단 채널, 새 P/Invoke 없이는 구현 불가, 테스트는 BLOCKED_BY_MISSING_API)이며 보호 동작의 안전성 결함이 아니다. 보호 쪽은 전경 경합 테스트(`ForegroundHookRaceTests` 나머지, `ForegroundAnnouncementTests`)와 격리 QA의 전경 왕복 관측으로 다룬다. 0.4.2로 이월한다.
+
+## 0.4.1-beta 실제 지원 범위와 §15 #1 (최종 결정 대기)
+
+'지원 corpus'는 탐지기별 테스트 fixture로 정의한다(Controller 승인 2026-12-10). fixture 밖 입력의 재현율은 주장하지 않으며, 아래 미검증·누락 사례는 Known Issues 기재만으로 면제하지 않고 출시 지원 범위 결정에 연결한다.
+
+| 경로 | 검증 상태 | 출시 지원 범위에 대한 결정 |
+|---|---|---|
+| ChatGPT Windows Desktop(복사 → 보호본 기록·read-back) | 격리 QA에서 관측(양성 경로, 보호·결정창·잠금·종료) | 지원 범위에 포함 |
+| 비지원 앱, MSIX Claude | 비개입 관측(`Copied from unsupported app, not scanned`), MSIX Claude는 설계상 미지원 | 지원하지 않는다고 명시 |
+| Claude Desktop(비패키지, Anthropic, PBC 서명) | 코드·테스트만. 실제 양성 경로 NOT_RUN(해당 설치 없음) | **결정 필요:** 지원 범위에서 제외 또는 "구현됨·실기기 미검증"으로 한정 표기. 단순 Known Issues 기재로 지원 주장을 유지할 수 없다 |
+| Chrome 웹(chatgpt.com 등 5개 origin) | 확장 프로그램 테스트 61/61, 공식 Web Store 게시본(ID `aieobgphcpmkfnhadocdhenigmackboo`, 0.3.2) 확인. 실제 브라우저 최소 확인은 1회 시도 예정 | **결정 필요:** 최소 확인 PASS면 포함, BLOCKED/FAIL이면 지원 범위에서 제외 또는 미검증 한정 표기 |
+| 전송 차단·composer 검증 | 제품 범위 밖(clipboard-first) | 지원하지 않는다고 명시(A-1 OPEN) |
+
+누락·한계(공개 대상): 시크릿·토큰은 인식되는 키 이름이 있을 때만 탐지, 일본 주소 경계 한계(docs/japan-pack.md), O-3 점유 ≥0.9초에서 원문 잔존, 클립보드 쓰기 실패 시 원문 잔존 가능.
 
 ## 남은 증거 및 공식 결정
 
