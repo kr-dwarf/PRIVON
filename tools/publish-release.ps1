@@ -448,6 +448,50 @@ try {
     }
 
     # -----------------------------------------------------------------------
+    # 5b. Licence terms and runtime notices travel with the binary (PolyForm Shield "Notices" clause; MIT notice of the redistributed .NET runtime).
+    #     Everything is copied from the SAME isolated worktree (the exact commit being packaged): LICENSE at the ZIP root, the .NET runtime LICENSE and
+    #     THIRD-PARTY-NOTICES into licenses\. The five native DLLs staged by the publish are verified against third-party/dotnet/native-dlls.sha256;
+    #     a runtime update that changes them stops the packaging until the notices and hashes are refreshed on purpose. A missing or empty file stops it too.
+    # -----------------------------------------------------------------------
+
+    Write-Step "Adding LICENSE, .NET runtime notices and verifying the native DLLs"
+    $noticeMap = @(
+        @{ Source = "LICENSE"; Target = "LICENSE" },
+        @{ Source = "third-party\dotnet\LICENSE.TXT"; Target = "licenses\dotnet-runtime-LICENSE.txt" },
+        @{ Source = "third-party\dotnet\THIRD-PARTY-NOTICES.TXT"; Target = "licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt" }
+    )
+    foreach ($entry in $noticeMap) {
+        $noticeSource = Join-Path $TempWorktreeDir $entry.Source
+        if (-not (Test-Path -LiteralPath $noticeSource) -or (Get-Item -LiteralPath $noticeSource).Length -eq 0) {
+            Fail "$($entry.Source) is missing or empty at commit $CapturedHead -- refusing to package a release without it."
+        }
+        $noticeTarget = Join-Path $StagingDir $entry.Target
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $noticeTarget) | Out-Null
+        Copy-Item -LiteralPath $noticeSource -Destination $noticeTarget -Force
+        Write-Info "Added: $($entry.Target) ($((Get-Item -LiteralPath $noticeSource).Length) bytes)"
+    }
+
+    $nativeHashFile = Join-Path $TempWorktreeDir "third-party\dotnet\native-dlls.sha256"
+    if (-not (Test-Path -LiteralPath $nativeHashFile)) {
+        Fail "third-party\dotnet\native-dlls.sha256 is missing at commit $CapturedHead."
+    }
+    $expectedNative = @{}
+    foreach ($line in (Get-Content -LiteralPath $nativeHashFile)) {
+        if ($line -match '^([0-9a-fA-F]{64})\s+(\S+)$') { $expectedNative[$Matches[2]] = $Matches[1].ToLowerInvariant() }
+    }
+    $stagedNative = @(Get-ChildItem -Path $StagingDir -File -Filter "*_cor3.dll")
+    if ($stagedNative.Count -ne $expectedNative.Count) {
+        Fail "Staged native DLL set ($($stagedNative.Count)) differs from native-dlls.sha256 ($($expectedNative.Count)). Refresh third-party/dotnet deliberately."
+    }
+    foreach ($dll in $stagedNative) {
+        $actual = (Get-FileHash -LiteralPath $dll.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if (-not $expectedNative.ContainsKey($dll.Name) -or $expectedNative[$dll.Name] -ne $actual) {
+            Fail "Native DLL $($dll.Name) does not match third-party/dotnet/native-dlls.sha256 (runtime update?). Re-check the runtime pack, then refresh third-party/dotnet."
+        }
+    }
+    Write-Info "Verified: $($stagedNative.Count) native DLLs match third-party/dotnet/native-dlls.sha256."
+
+    # -----------------------------------------------------------------------
     # 6. Package the ZIP.
     # -----------------------------------------------------------------------
 
@@ -466,6 +510,13 @@ try {
 
     $zipSizeBytes = (Get-Item $ZipPath).Length
     Write-Info "Created: $ZipPath"
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zipCheck = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try { $zipNames = @($zipCheck.Entries | ForEach-Object { $_.FullName -replace '/', '\' }) } finally { $zipCheck.Dispose() }
+    foreach ($required in @("LICENSE", "licenses\dotnet-runtime-LICENSE.txt", "licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt")) {
+        if ($zipNames -notcontains $required) { Fail "$required is not in the ZIP -- refusing to report a successful package." }
+    }
+    Write-Info "Verified: LICENSE and the .NET runtime notices are in the ZIP."
     Write-Info ("Size: {0:N0} bytes ({1:N2} MB)" -f $zipSizeBytes, ($zipSizeBytes / 1MB))
 
     # -----------------------------------------------------------------------
