@@ -614,6 +614,12 @@ PRIVON's source code is publicly visible on GitHub and is distributed under the
   pull requests, etc.) are permitted to the extent the license allows.
 - However, using PRIVON to provide a product or service that **competes** with PRIVON (or
   with another product the licensor provides using PRIVON) is restricted by the license.
+- **Microsoft component terms can be read before you download anything.** They are linked here and also in the release notes:
+  [License information for .NET on Windows](https://github.com/dotnet/core/blob/main/license-information-windows.md),
+  [.NET Library License](https://dotnet.microsoft.com/dotnet_library_license.htm),
+  [Windows SDK License](https://learn.microsoft.com/legal/windows-sdk/license), and PRIVON's own mapping
+  [`third-party/dotnet/MICROSOFT-COMPONENTS.txt`](third-party/dotnet/MICROSOFT-COMPONENTS.txt). If you do not accept those terms
+  for the Microsoft components, do not download or use the release ZIP.
 - The release ZIP also contains Microsoft components (the .NET runtime and WPF native libraries) that keep their own terms
   (.NET Library License, Windows SDK License, MIT). The ZIP carries those texts and a mapping under `licenses\`; using PRIVON
   includes complying with them for those components (see `licenses\MICROSOFT-COMPONENTS.txt`).

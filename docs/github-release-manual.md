@@ -133,6 +133,9 @@ Recovery: close PRIVON, rename `%LOCALAPPDATA%\PRIVON` (do not delete it) and st
 
 ### License
 - <as in LICENSE for this version>. Earlier releases keep the license they were published under.
+- Microsoft components in the ZIP (.NET runtime, WPF native DLLs) keep their own terms. Link them in the notes so they can be read
+  before downloading: license-information-windows.md (dotnet/core), the .NET Library License, the Windows SDK License and
+  `third-party/dotnet/MICROSOFT-COMPONENTS.txt`.
 ```
 
 ## 8. Draft, then publish  — APPROVAL
