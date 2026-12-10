@@ -88,6 +88,12 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly System.Windows.Controls.CheckBox _japanToggle;
     private readonly TextBlock _japanNote;
 
+    // PRIVON 0.4.2 -- the United Kingdom ON/OFF control: same rules as the United States and Japan ones, independent of them.
+    internal const string UkNotRetroactiveNote = "Text copied before United Kingdom detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+
+    private readonly System.Windows.Controls.CheckBox _ukToggle;
+    private readonly TextBlock _ukNote;
+
     // PRIVON 0.3.1 Gate E5G.1C -- the minimum functional Chrome Native Messaging setup surface.
     // _chromeStatusText always reflects the most recent SettingsViewState.ChromeNativeMessagingReadiness
     // (RENDER_ONLY, same discipline as every other control here); the two action buttons are
@@ -188,6 +194,16 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _japanToggle.Checked += japanChanged;
         _japanToggle.Unchecked += japanChanged;
         _japanNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        _ukToggle = new System.Windows.Controls.CheckBox
+        {
+            Content = "United Kingdom personal information detection",
+            Margin = new Thickness(16, 2, 16, 2),
+            Visibility = Visibility.Collapsed,
+        };
+        RoutedEventHandler ukChanged = (_, _) => { if (!_suppressToggleEvents) UkToggleRequested?.Invoke(this, _ukToggle.IsChecked == true); };
+        _ukToggle.Checked += ukChanged;
+        _ukToggle.Unchecked += ukChanged;
+        _ukNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
 
         _resetProtectionScopeButton = new System.Windows.Controls.Button { Content = "Reset protection scope", Margin = new Thickness(16, 4, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         _resetProtectionScopeButton.Click += (_, _) => ConfirmThenRaise("Reset the protection scope to its defaults?", () => ResetProtectionScopeRequested?.Invoke(this, EventArgs.Empty));
@@ -245,6 +261,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_unitedStatesNote);
         panel.Children.Add(_japanToggle);
         panel.Children.Add(_japanNote);
+        panel.Children.Add(_ukToggle);
+        panel.Children.Add(_ukNote);
         panel.Children.Add(exceptionsHeader);
         panel.Children.Add(typePanel);
         panel.Children.Add(_valueBox);
@@ -272,6 +290,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     public event EventHandler<bool>? EmailToggleRequested;
     public event EventHandler<bool>? UnitedStatesToggleRequested;
     public event EventHandler<bool>? JapanToggleRequested;
+    public event EventHandler<bool>? UkToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -312,7 +331,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
                 || state.StatusMessage == SettingsCoordinator.CountrySavedUnreadableMessage;
             RenderUnitedStates(state.UnitedStatesChoice, countryUnreadable);
             RenderJapan(state.JapanChoice, countryUnreadable);
-            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null ? Visibility.Visible : Visibility.Collapsed;
+            RenderUk(state.UkChoice, countryUnreadable);
+            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
@@ -446,6 +466,49 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         };
         _japanNote.Text = note is null ? JapanNotRetroactiveNote : note + " " + JapanNotRetroactiveNote;
         _japanNote.Visibility = Visibility.Visible;
+    }
+
+    // PRIVON 0.4.2 -- the United Kingdom control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
+    private void RenderUk(UkChoiceView? view, bool countryUnreadable = false)
+    {
+        if (view is null)
+        {
+            _ukToggle.Visibility = Visibility.Collapsed;
+            _ukNote.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _ukToggle.Visibility = Visibility.Visible;
+        _ukToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
+        _ukToggle.IsEnabled = view.Editable;
+
+        if (countryUnreadable)
+        {
+            _ukNote.Text = "The current United Kingdom detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
+            _ukNote.Visibility = Visibility.Visible;
+            return;
+        }
+
+        string? note = view.Gate switch
+        {
+            Privon.UkProductIntegration.UkOptInGate.NotSelected =>
+                "United Kingdom detection has not been enabled, or no verified enablement record was found. UK detectors remain inactive until you enable this feature.",
+            Privon.UkProductIntegration.UkOptInGate.Unverifiable when view.Editable =>
+                "The United Kingdom detection enablement record could not be verified, so UK detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
+            Privon.UkProductIntegration.UkOptInGate.Unverifiable =>
+                "The United Kingdom detection enablement record could not be verified or was written by a newer version, so it cannot be changed. UK detection is off.",
+            _ => null,
+        } ?? view.Basis switch
+        {
+            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
+            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
+                "United Kingdom detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. UK detection is Off by default until you enable it.",
+            Privon.Storage.CountryChoiceState.UnknownVersion =>
+                "A United Kingdom on/off setting saved by a newer version exists and cannot be changed. Because UK detection was enabled earlier, it stays on as a protective fallback.",
+            _ => null,
+        };
+        _ukNote.Text = note is null ? UkNotRetroactiveNote : note + " " + UkNotRetroactiveNote;
+        _ukNote.Visibility = Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics

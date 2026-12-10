@@ -58,6 +58,9 @@ jobs:
         run: dotnet test tests/Privon.UsSsn.Tests/Privon.UsSsn.Tests.csproj -c Release --nologo
       - name: U.S. MBI/SEVIS tests
         run: dotnet test tests/Privon.UsMbiSevis.Tests/Privon.UsMbiSevis.Tests.csproj -c Release --nologo
+      # The UK project's tests build every owner from fake choice/activation sources: no PrivonLocalStore, DPAPI, clipboard, registry or window is touched.
+      - name: United Kingdom detector and owner tests
+        run: dotnet test tests/Privon.UkProductIntegration.Tests/Privon.UkProductIntegration.Tests.csproj -c Release --nologo
 
   extension-tests:
     name: Browser extension tests (node:test)

@@ -320,6 +320,7 @@ public sealed class CountrySaveOutcomeRenderTests : IDisposable
         public event EventHandler<bool>? EmailToggleRequested;
         public event EventHandler<bool>? UnitedStatesToggleRequested;
         public event EventHandler<bool>? JapanToggleRequested;
+        public event EventHandler<bool>? UkToggleRequested;
         public event EventHandler? ResetProtectionScopeRequested;
         public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
         public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;

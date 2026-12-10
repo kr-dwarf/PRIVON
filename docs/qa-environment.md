@@ -15,7 +15,7 @@ PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영�
 
 | 계층 | 내용 | 실행 위치 | 필수 여부 |
 |---|---|---|---|
-| **T0 순수 관리 코드** | Core, Detection, UsSsn, UsMbiSevis 테스트, 확장 프로그램 테스트. 저장소·네이티브·레지스트리·UI를 쓰지 않음 | 일반 CI + 개발 계정 | CI 필수 검사 |
+| **T0 순수 관리 코드** | Core, Detection, UsSsn, UsMbiSevis, UkProductIntegration(가짜 선택·활성화 소스만 사용) 테스트, 확장 프로그램 테스트. 저장소·네이티브·레지스트리·UI를 쓰지 않음 | 일반 CI + 개발 계정 | CI 필수 검사 |
 | **T1 임시 저장소 관리 코드** | 개인 임시 폴더의 `PrivonLocalStore`(DPAPI)나 보이지 않는 WPF 창을 쓰는 테스트(Storage, U.S. product, App 테스트 중 T2 제외분). 사용자 저장소·클립보드는 쓰지 않지만 DPAPI와 사용자 프로필 경로에 닿는다 | **일회용 CI runner(수동 `Windows managed tests`) 또는 격리 QA 계정에서만.** 개발 계정에서는 실행하지 않는다 | 필수 아님(runner에서 안정성 확인 후 판단) |
 | **T2 네이티브·실제 composition** | 실제 `ClipboardChangeMonitor`·전경 훅·`SessionLockNotificationAdapter`로 composition을 `Start()`하는 클래스. 목록: `.github/windows-native-test-classes.txt` | **QA 계정만** | 출시 검증에 필수 |
 | **T3 실기기 QA** | 설치된 PRIVON.exe, 실제 지원 앱(ChatGPT 데스크톱, Claude Desktop, Chrome), 트레이, 잠금, 성능 | **QA 계정만** | 출시 검증에 필수 |
