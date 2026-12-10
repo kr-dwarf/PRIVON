@@ -335,7 +335,7 @@ public sealed class UkDetectorTests
         Assert.Equal(PiiType.UkDrivingLicence, found.PiiType);
         Assert.Equal(number, Slice(text, found));
         Assert.Equal(RiskLevel.Level1, found.RiskLevel);                 // no label: the user is asked (Controller policy, 2026-12-10)
-        Assert.Equal(DetectionConfidence.Low, found.Confidence);
+        Assert.Equal(DetectionConfidence.Medium, found.Confidence);       // Level 1 + Medium = NeedsDecision (Low would be a Bypass: nothing asked, nothing protected)
         Assert.Equal(16, found.Canonical!.Value.Value.Length);
     }
 

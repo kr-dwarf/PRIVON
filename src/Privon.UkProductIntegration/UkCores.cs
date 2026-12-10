@@ -438,7 +438,8 @@ public static class UkDrivingLicence
         {
             var v = m.Groups["v"];
             string c = UkPatterns.Compact(v.Value);
-            if (IsValidGb(c)) hits.Add(new UkHit(v.Index, v.Length, c, RiskLevel.Level1, DetectionConfidence.Low, ResolutionEvidence.S));
+            // Level 1 + Medium confidence = NeedsDecision: the user is asked. (Level 1 + Low would be a Bypass: nothing asked, nothing protected.)
+            if (IsValidGb(c)) hits.Add(new UkHit(v.Index, v.Length, c, RiskLevel.Level1, DetectionConfidence.Medium, ResolutionEvidence.S));
         }
 
         return UkHits.Merge(hits);
@@ -682,12 +683,12 @@ public static class UkName
 
         foreach (Match m in Generic.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level1, DetectionConfidence.Low) is { } h) hits.Add(h);
+            if (Build(m.Groups["v"], RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
         }
 
         foreach (Match m in Honorific.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level1, DetectionConfidence.Low) is { } h) hits.Add(h);
+            if (Build(m.Groups["v"], RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);
         }
 
         return UkHits.Merge(hits);

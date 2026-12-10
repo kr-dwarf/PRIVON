@@ -514,7 +514,7 @@ public sealed class UkShippedOptInTests : IDisposable
         var outcome = Process(rig, "National Insurance number: AB123456C");
 
         Assert.NotNull(outcome.WritePlan);
-        Assert.Null(outcome.DecisionPlan);
+        Assert.NotNull(outcome.DecisionPlan);            // Level 3 is always a decision item; the automatic protection (O-3) writes at once and the prompt is only the fallback
     }
 
     // ===== Controller policy (2026-12-10): what is protected at once and what asks ===============================================
