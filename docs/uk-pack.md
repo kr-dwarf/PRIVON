@@ -101,4 +101,4 @@ No third-party data set is embedded or redistributed by the UK pack: no Royal Ma
 ## Verification status (2026-12-10)
 
 - Run on the development account (pure managed code only): Core 36, Detection 1,083, UsSsn 350, UsMbiSevis 242 and UkProductIntegration 229 tests, 0 failures; the solution builds with 0 errors and no warning in a product project.
-- **Not yet run:** the T1 tests (, and the Japan and U.S. integration suites that guard against regressions from the registry/ownership append) need a disposable CI runner or the isolated QA account;  (T2) and any real-device check need the isolated QA account. Until they run, nothing here is verified on a real machine and the release-gate status of this pack is **not evaluated**.
+- **Not yet run:** the T1 tests (`UkShippedOptInTests`, and the Japan and U.S. integration suites that guard against regressions from the registry/ownership append) need a disposable CI runner or the isolated QA account; `UkCompositionTests` (T2) and any real-device check need the isolated QA account. Until they run, nothing here is verified on a real machine and the release-gate status of this pack is **not evaluated**.
