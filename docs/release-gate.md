@@ -189,9 +189,11 @@ Controller 결정에 따라 위 항목들을 단계적으로 개선하고, 1.0 �
 |---|---|---|
 | ChatGPT Windows Desktop(복사 → 보호본 기록·read-back) | 격리 QA에서 관측(양성 경로, 보호·결정창·잠금·종료) | 지원 범위에 포함 |
 | 비지원 앱, MSIX Claude | 비개입 관측(`Copied from unsupported app, not scanned`), MSIX Claude는 설계상 미지원 | 지원하지 않는다고 명시 |
-| Claude Desktop(비패키지, Anthropic, PBC 서명) | 코드·테스트만. 실제 양성 경로 NOT_RUN(해당 설치 없음) | **결정 필요:** 지원 범위에서 제외 또는 "구현됨·실기기 미검증"으로 한정 표기. 단순 Known Issues 기재로 지원 주장을 유지할 수 없다 |
-| Chrome 웹(chatgpt.com 등 5개 origin) | 확장 프로그램 테스트 61/61, 공식 Web Store 게시본(ID `aieobgphcpmkfnhadocdhenigmackboo`, 0.3.2) 확인. 실제 브라우저 최소 확인은 1회 시도 예정 | **결정 필요:** 최소 확인 PASS면 포함, BLOCKED/FAIL이면 지원 범위에서 제외 또는 미검증 한정 표기 |
+| Claude Desktop(비패키지, Anthropic, PBC 서명) | 코드·테스트만. 실제 양성 경로 NOT_RUN(해당 설치 없음) | **결정됨(2026-12-10): "구현됨·실기기 미검증"으로 한정.** README 지원 범위에 같은 문구를 넣었고 검증 완료로 서술하지 않는다 |
+| Chrome 웹(chatgpt.com 등 5개 origin) | 확장 프로그램 테스트 61/61, 공식 Web Store 게시본(ID `aieobgphcpmkfnhadocdhenigmackboo`, 0.3.2) 확인. 실제 브라우저 최소 확인(1회)은 아직 결과가 없다 | **결정됨(2026-12-10): 최소 확인 결과가 PASS로 기록되기 전까지 "구현됨·실기기 미검증"으로 한정**(README 반영). PASS 시 해당 서술만 "관찰됨"으로 상향하고, BLOCKED/FAIL이면 한정 표기를 유지하며 FAIL의 원인은 별도 결함으로 다룬다 |
 | 전송 차단·composer 검증 | 제품 범위 밖(clipboard-first) | 지원하지 않는다고 명시(A-1 OPEN) |
+
+**공개 전 확인 항목(Controller 지정):** Microsoft 구성요소의 라이선스와 최종 사용자 동의 요건(`licenses\MICROSOFT-COMPONENTS.txt`, 두 Microsoft 라이선스 전문, 면책 의무의 수용)은 공개 Release 전에 Controller가 확인한다. 확인 전에는 공개하지 않는다.
 
 누락·한계(공개 대상): 시크릿·토큰은 인식되는 키 이름이 있을 때만 탐지, 일본 주소 경계 한계(docs/japan-pack.md), O-3 점유 ≥0.9초에서 원문 잔존, 클립보드 쓰기 실패 시 원문 잔존 가능.
 

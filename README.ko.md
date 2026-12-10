@@ -92,10 +92,14 @@ PRIVON은 Windows용 로컬 우선(local-first) 개인정보 보호 유틸리티
   인증된 **Claude Desktop** 앱: 패키지가 아닌(MSIX/Store가 아닌) Claude 실행 파일 중 Authenticode
   서명이 신뢰되고 서명자가 "Anthropic, PBC"인 것만 해당합니다. MSIX/Store 패키지로 설치된 Claude
   Desktop, 서명이 없거나 다른 서명의 빌드, 이름만 비슷한 실행 파일과 인식되지 않는 ID는 허용하지
-  않으며, 그런 앱이 전경일 때 한 복사는 처리되지 않습니다.
+  않으며, 그런 앱이 전경일 때 한 복사는 처리되지 않습니다. **검증 상태:** ChatGPT 데스크톱 경로는
+  v0.4.1-beta에서 실제 기기로 관찰했고, 패키지가 아닌 Claude Desktop 경로는 **구현되어 있으나 실제 기기에서
+  검증하지 못했습니다**(QA에 쓸 해당 설치가 없었습니다).
 - Chrome 웹 대상: 승인된 PRIVON Chrome 확장 프로그램과 인증된 로컬 연결을 통해 접근한
   `https://chatgpt.com`, `https://claude.ai`, `https://gemini.google.com`,
   `https://grok.com`, `https://chat.deepseek.com`만 지원합니다. 다른 origin은 지원하지 않습니다.
+  **검증 상태:** 확장 프로그램과 권한 부여 로직은 자동화 테스트로 다루지만, 이 경로는 v0.4.1-beta에서
+  **실제 브라우저로 검증하지 못했습니다** — 구현되었으나 검증되지 않은 것으로 보세요.
 - Microsoft Edge 연동은 사용할 수 없으며 이후 버전으로 연기되었습니다.
 - Antigravity는 지원하지 않습니다.
 - 한국어(KR) 우선 지원

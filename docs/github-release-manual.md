@@ -90,7 +90,7 @@ powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1 -Version <X.Y
 - `Get-FileHash` of the ZIP equals the value in the `.sha256` file.
 - The ZIP contains `PRIVON.exe`, the five native runtime DLLs the script staged (checked against `third-party/dotnet/native-dlls.sha256`), `LICENSE` at the root and the .NET runtime notices under `licenses\` — no PDB, test, tool, log or key file. After a .NET SDK/runtime update the script stops until `third-party/dotnet` is refreshed from the new runtime pack on purpose.
 - `(Get-Item .\PRIVON.exe).VersionInfo.ProductVersion` equals `<Version>+<main commit SHA>` exactly.
-- `LICENSE` and `THIRD-PARTY-NOTICES.md` are inside the ZIP. Once the repository contains the notices file, `publish-release.ps1` requires both and stops if either is missing.
+- The ZIP carries `LICENSE` and, under `licenses\`, `MICROSOFT-COMPONENTS.txt`, `dotnet-library-license.txt`, `windows-sdk-license.txt`, `dotnet-runtime-LICENSE.txt` and `dotnet-runtime-THIRD-PARTY-NOTICES.txt`. `publish-release.ps1` requires all of them and stops if one is missing or a native DLL hash differs. (The MIT/`THIRD-PARTY-NOTICES.md` change is on hold and not part of this check.)
 - Record the ZIP size and SHA-256 in the Release notes.
 
 ## 7. Release notes (standard body)
@@ -140,6 +140,8 @@ Recovery: close PRIVON, rename `%LOCALAPPDATA%\PRIVON` (do not delete it) and st
 1. Create the Release as a **Draft** with the tag on the exact `main` commit, the ZIP and the `.sha256` attached, marked
    **pre-release** while the version is beta.
 2. Check the draft: tag target SHA, attached file names, sizes and hashes, release notes.
+   Before publication the Controller also confirms the Microsoft component terms and the end-user terms they require
+   (`licenses\MICROSOFT-COMPONENTS.txt`, the two Microsoft license texts, and the indemnification obligation they carry).
 3. The Controller approves publication. Only then is the Draft published. Never publish on the strength of a successful
    build alone.
 

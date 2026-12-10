@@ -106,11 +106,15 @@ not the original phone number.
   trusted and signed by "Anthropic, PBC". A Claude Desktop installed as an MSIX/Store
   package, an unsigned or differently signed build, and name-only lookalikes are not
   accepted, and unrecognized identities are not accepted; copies made while such an app is in
-  front are not processed.
+  front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
+  machine for v0.4.1-beta; the non-packaged Claude Desktop path is **implemented but not verified on a
+  real device** (no such installation was available for QA).
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
   `https://gemini.google.com`, `https://grok.com`, and `https://chat.deepseek.com`, through
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
-  malformed, or other origins are not supported.
+  malformed, or other origins are not supported. **Verification state:** the extension and its
+  authorization logic are covered by automated tests; the path has **not been verified on a real
+  browser for v0.4.1-beta** — treat it as implemented, not verified.
 - Microsoft Edge integration is unavailable and deferred.
 - Antigravity is unsupported.
 - Korean (KR) usage prioritized
