@@ -240,8 +240,9 @@ public static class UkNhsNumber
 }
 
 /// <summary>
-/// Scottish CHI number: 10 digits whose first six are the date of birth (DDMMYY). A label is required. The check digit is NOT verified: the primary specification
-/// page (National Data Catalogue) is retired and the rule could not be confirmed, so only the label, the length and a valid day/month are required.
+/// Scottish CHI number (Public Health Scotland, <c>phsmethods::chi_check</c> and the CHI-operations article, read 2026-12-10): 10 digits, the first six a date of birth in DDMMYY
+/// form, the ninth odd for male / even for female, the tenth a check digit. The check is the NHS-style modulus 11 (weights 10..2 on the first nine digits, 11 minus the remainder,
+/// 11 becomes 0) and, from August 2026, a CHI is also valid when its ten digits pass the Luhn (modulus 10) check. A label is required.
 /// </summary>
 public static class UkChiNumber
 {
@@ -249,6 +250,29 @@ public static class UkChiNumber
         UkPatterns.Before + @"(?:CHI(?:[ ](?:number|no\.?|num))|community[ ]health[ ]index(?:[ ](?:number|no\.?))?)" + UkPatterns.GapOpt +
         UkPatterns.Before + "(?<v>[0-9]{10})" + UkPatterns.After + "|" +
         UkPatterns.Before + @"CHI" + UkPatterns.GapReq + UkPatterns.Before + "(?<v>[0-9]{10})" + UkPatterns.After, ignoreCase: true);
+
+    /// <summary>True when the tenth digit is the modulus-11 check digit of the first nine (never valid when the remainder rule yields 10).</summary>
+    public static bool PassesMod11(string? tenDigits) => UkNhsNumber.IsValid(tenDigits);
+
+    /// <summary>True when the ten digits pass the Luhn (modulus 10) check that CHI numbers may use from August 2026.</summary>
+    public static bool PassesMod10(string? tenDigits)
+    {
+        if (tenDigits is null || tenDigits.Length != 10) return false;
+        int sum = 0;
+        for (int i = 0; i < 10; i++)
+        {
+            char c = tenDigits[9 - i];
+            if (c < '0' || c > '9') return false;
+            int d = c - '0';
+            if (i % 2 == 1) { d *= 2; if (d > 9) d -= 9; }
+            sum += d;
+        }
+
+        return sum % 10 == 0;
+    }
+
+    /// <summary>True when the ten digits are a CHI number: a real day/month in the first six and a check digit that passes modulus 11 or modulus 10.</summary>
+    public static bool IsValid(string? tenDigits) => HasValidDatePrefix(tenDigits) && (PassesMod11(tenDigits) || PassesMod10(tenDigits));
 
     public static bool HasValidDatePrefix(string? tenDigits)
     {
@@ -272,7 +296,7 @@ public static class UkChiNumber
         {
             var v = m.Groups["v"];
             if (!v.Success) continue;
-            if (HasValidDatePrefix(v.Value)) hits.Add(new UkHit(v.Index, v.Length, v.Value, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC));
+            if (IsValid(v.Value)) hits.Add(new UkHit(v.Index, v.Length, v.Value, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC));
         }
 
         return hits;
@@ -329,10 +353,11 @@ public static class UkPassport
 }
 
 /// <summary>
-/// Driving licence number. Great Britain: 16 characters -- 5 of the surname (padded with 9), the birth decade digit, the month (+50 for women), the day, the birth-year
-/// digit, 2 initials (9 when none), an arbitrary digit and 2 check letters. Northern Ireland: 8 digits. The structure is the published DVLA layout as commonly
-/// documented; the primary page could not be retrieved, so a GB number is accepted only when its date part is a real month/day, and an 8-digit NI number only next to
-/// a driving-licence label.
+/// Driving licence number. Great Britain: "the 16 characters shown on your licence, for example ABCDE123456AB9QZ" (GOV.UK ADI online services user guide, read 2026-12-10) --
+/// five letters, six digits, two letters, a digit and two letters. The date-of-birth meaning of the middle digits (month, +50 for women, day) and the 9-padding of a short
+/// surname are the widely documented DVLA layout, NOT stated on that page (the official example itself is not a real date). Northern Ireland: "your unique eight digit NI driver
+/// number" (nidirect, read 2026-12-10). Policy (Controller, 2026-12-10): next to a label the official shape alone is enough (Level 3); WITHOUT a label a GB number must also have
+/// the documented date structure and is only Level 1 (the user is asked) until false positives have been measured; an 8-digit NI number needs a label.
 /// </summary>
 public static class UkDrivingLicence
 {
@@ -342,6 +367,23 @@ public static class UkDrivingLicence
     private static readonly Regex GbLabelled = UkPatterns.Make(
         UkPatterns.Before + @"(?:driving[ ]licen[cs]e(?:[ ](?:number|no\.?))?|driver[ ](?:number|no\.?)|DL[ ](?:number|no\.?))" + UkPatterns.GapOpt +
         UkPatterns.Before + @"(?<v>[A-Z9]{5}[ ]?[0-9]{6}[ ]?[A-Z9]{2}[0-9][A-Z]{2})" + UkPatterns.After, ignoreCase: true);
+
+    /// <summary>The official shape only (letters/9, 6 digits, 2 letters/9, a digit, 2 letters), as the GOV.UK example shows it.</summary>
+    public static bool HasOfficialShape(string? sixteen)
+    {
+        if (sixteen is null || sixteen.Length != 16) return false;
+        string s = sixteen.ToUpperInvariant();
+        for (int i = 0; i < 16; i++)
+        {
+            char c = s[i];
+            bool letter = c >= 'A' && c <= 'Z';
+            bool digit = c >= '0' && c <= '9';
+            bool ok = i switch { < 5 => letter || c == '9', < 11 => digit, < 13 => letter || c == '9', 13 => digit, _ => letter };
+            if (!ok) return false;
+        }
+
+        return true;
+    }
 
     private static readonly Regex Ni = UkPatterns.Make(
         UkPatterns.Before + @"(?:driving[ ]licen[cs]e|driver)[ ](?:number|no\.?)" + UkPatterns.GapOpt + UkPatterns.Before + "(?<v>[0-9]{8})" + UkPatterns.After, ignoreCase: true);
@@ -383,7 +425,7 @@ public static class UkDrivingLicence
         {
             var v = m.Groups["v"];
             string c = UkPatterns.Compact(v.Value);
-            if (IsValidGb(c)) hits.Add(new UkHit(v.Index, v.Length, c, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC));
+            if (HasOfficialShape(c)) hits.Add(new UkHit(v.Index, v.Length, c, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC));
         }
 
         foreach (Match m in Ni.Matches(text))
@@ -396,7 +438,7 @@ public static class UkDrivingLicence
         {
             var v = m.Groups["v"];
             string c = UkPatterns.Compact(v.Value);
-            if (IsValidGb(c)) hits.Add(new UkHit(v.Index, v.Length, c, RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.S));
+            if (IsValidGb(c)) hits.Add(new UkHit(v.Index, v.Length, c, RiskLevel.Level1, DetectionConfidence.Low, ResolutionEvidence.S));
         }
 
         return UkHits.Merge(hits);

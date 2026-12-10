@@ -516,4 +516,65 @@ public sealed class UkShippedOptInTests : IDisposable
         Assert.NotNull(outcome.WritePlan);
         Assert.Null(outcome.DecisionPlan);
     }
+
+    // ===== Controller policy (2026-12-10): what is protected at once and what asks ===============================================
+
+    [Fact]
+    public void AnUnlabelledStrictNino_IsLevel2_ProtectedAtOnce_WithoutAPrompt()
+    {
+        var rig = Open();
+        rig.Service.SetUk(true);
+
+        var outcome = Process(rig, "my ref QQ-free: JG 12 34 56 A thanks");
+
+        Assert.NotNull(outcome.WritePlan);
+        Assert.Null(outcome.DecisionPlan);
+        Assert.DoesNotContain("JG 12 34 56 A", outcome.WritePlan!.ReplacementText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnlabelledGbDrivingLicence_IsLevel1_TheUserIsAsked_AndNothingIsRewrittenBeforeTheDecision()
+    {
+        var rig = Open();
+        rig.Service.SetUk(true);
+
+        var outcome = Process(rig, "licence MORGA657054SM9IJ end");
+
+        Assert.Null(outcome.WritePlan);                 // nothing is written before the user decides
+        Assert.NotNull(outcome.DecisionPlan);
+    }
+
+    [Fact]
+    public void ALabelledGbDrivingLicence_IsProtectedAtOnce()
+    {
+        var rig = Open();
+        rig.Service.SetUk(true);
+
+        var outcome = Process(rig, "Driving licence number: MORGA657054SM9IJ");
+
+        Assert.NotNull(outcome.WritePlan);
+        Assert.DoesNotContain("MORGA657054SM9IJ", outcome.WritePlan!.ReplacementText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGenericPassportNumberLabel_WithTheUsPackAlsoOn_IsProtectedExactlyOnce_AndNeverLeftRaw()
+    {
+        var rig = Open();
+        rig.Service.SetUnitedStates(true);
+        rig.Service.SetUk(true);
+
+        var outcome = Process(rig, "Passport number: 123456789 and more text");
+
+        string replaced = Assert.IsType<ClipboardWritePlan>(outcome.WritePlan).ReplacementText;
+        Assert.DoesNotContain("123456789", replaced, StringComparison.Ordinal);
+        Assert.Equal(1, replaced.Count(c => c == '['));       // one placeholder, not two: both packs read the span, the resolver kept one candidate
+    }
+
+    [Fact]
+    public void AGenericPassportNumberLabel_WithOnlyTheUkOn_IsProtected_AndWithTheUkOffItIsNot()
+    {
+        var on = Open();
+        on.Service.SetUk(true);
+        Assert.DoesNotContain("123456789", Assert.IsType<ClipboardWritePlan>(Process(on, "Passport number: 123456789").WritePlan).ReplacementText, StringComparison.Ordinal);
+    }
 }

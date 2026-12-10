@@ -170,29 +170,109 @@ public sealed class UkDetectorTests
 
     // ---------------------------------------------------------------------------------------------------------------- CHI (Scotland)
 
-    [Theory]
-    [InlineData("CHI number: 0101501234", "0101501234")]
-    [InlineData("CHI no 3112991234", "3112991234")]
-    [InlineData("CHI: 1506701234", "1506701234")]
-    [InlineData("Community Health Index number 2902961234", "2902961234")]
-    public void Chi_labelled_ten_digits_with_a_real_date_prefix_are_found(string text, string digits)
+    // Independent re-statements of the two documented checks (Public Health Scotland: modulus 11 with weights 10..2; from August 2026 also the Luhn modulus 10).
+    private static int ChiMod11Digit(string first9)
     {
-        var found = Assert.Single(Run(new UkChiNumberCandidateDetector(), text));
-        Assert.Equal(PiiType.UkHealthNumber, found.PiiType);
-        Assert.Equal(digits, found.Canonical!.Value.Value);
-        Assert.Equal(DetectionConfidence.Medium, found.Confidence);       // the check digit is not verified
+        int sum = 0;
+        for (int i = 0; i < 9; i++) sum += (first9[i] - '0') * (10 - i);
+        int c = 11 - (sum % 11);
+        return c == 11 ? 0 : c;
+    }
+
+    private static bool Luhn(string digits)
+    {
+        int sum = 0;
+        bool dbl = false;
+        for (int i = digits.Length - 1; i >= 0; i--)
+        {
+            int d = digits[i] - '0';
+            if (dbl) { d *= 2; if (d > 9) d -= 9; }
+            sum += d;
+            dbl = !dbl;
+        }
+
+        return sum % 10 == 0;
+    }
+
+    [Fact]
+    public void Chi_the_published_example_passes_and_the_two_checks_match_the_independent_restatement()
+    {
+        Assert.True(UkChiNumber.IsValid("0101011237"));                  // the example in the PHS reference page
+        var rng = new Random(20261211);
+        int both = 0, only11 = 0, only10 = 0, neither = 0;
+        for (int n = 0; n < 2000; n++)
+        {
+            var chars = new char[9];
+            for (int i = 0; i < 9; i++) chars[i] = (char)('0' + rng.Next(10));
+            chars[0] = '0'; chars[1] = '1'; chars[2] = '0'; chars[3] = '1';     // a real DDMM
+            string first9 = new(chars);
+            for (int c = 0; c <= 9; c++)
+            {
+                string ten = first9 + c;
+                bool m11 = ChiMod11Digit(first9) == c;
+                bool m10 = Luhn(ten);
+                Assert.Equal(m11, UkChiNumber.PassesMod11(ten));
+                Assert.Equal(m10, UkChiNumber.PassesMod10(ten));
+                Assert.Equal(m11 || m10, UkChiNumber.IsValid(ten));
+                if (m11 && m10) both++; else if (m11) only11++; else if (m10) only10++; else neither++;
+            }
+        }
+
+        Assert.True(both > 0 && only11 > 0 && only10 > 0 && neither > 0, $"{both}/{only11}/{only10}/{neither}");
+    }
+
+    // A ten-digit string for the six-digit date part of <paramref name="first9"/> that passes only the modulus-10 check (mod10Only) or the modulus-11 check; the last two of the nine
+    // digits are searched so that such a number exists (the two checks agree on about one prefix in ten).
+    private static string ChiWith(string first9, bool mod10Only)
+    {
+        for (int tail = 0; tail < 100; tail++)
+        {
+            string nine = first9[..7] + tail.ToString("00");
+            for (int c = 0; c <= 9; c++)
+            {
+                string ten = nine + c;
+                bool m11 = ChiMod11Digit(nine) == c;
+                bool m10 = Luhn(ten);
+                if (mod10Only ? (!m11 && m10) : m11) return ten;
+            }
+        }
+
+        throw new InvalidOperationException("no such check digit");
     }
 
     [Theory]
-    [InlineData("CHI number: 3213501234")]    // day 32
-    [InlineData("CHI number: 0113501234")]    // month 13
-    [InlineData("CHI number: 0100501234")]    // month 00
-    [InlineData("CHI number: 3104501234")]    // 31 April
-    [InlineData("CHI number: 010150123")]
-    [InlineData("0101501234")]
-    [InlineData("CHI 0101501234")]            // bare CHI needs a separator
-    public void Chi_invalid_or_unlabelled_values_are_not_found(string text) =>
-        Assert.Empty(Run(new UkChiNumberCandidateDetector(), text));
+    [InlineData("CHI number: {0}")]
+    [InlineData("CHI no {0}")]
+    [InlineData("CHI: {0}")]
+    [InlineData("Community Health Index number {0}")]
+    public void Chi_labelled_ten_digits_with_a_real_date_and_a_valid_check_are_found(string template)
+    {
+        foreach (bool mod10Only in new[] { false, true })
+        {
+            string chi = ChiWith("150670123", mod10Only);
+            string text = string.Format(template, chi);
+            var found = Assert.Single(Run(new UkChiNumberCandidateDetector(), text));
+            Assert.Equal(PiiType.UkHealthNumber, found.PiiType);
+            Assert.Equal(chi, found.Canonical!.Value.Value);
+            Assert.Equal(DetectionConfidence.High, found.Confidence);
+        }
+    }
+
+    [Fact]
+    public void Chi_a_wrong_check_digit_or_a_bad_date_or_no_label_is_not_found()
+    {
+        string good = ChiWith("150670123", mod10Only: false);
+        string wrong = good[..9] + (char)('0' + ((good[9] - '0' + 1) % 10));
+        while (ChiMod11Digit(wrong[..9]) == wrong[9] - '0' || Luhn(wrong)) wrong = wrong[..9] + (char)('0' + ((wrong[9] - '0' + 1) % 10));
+
+        Assert.Empty(Run(new UkChiNumberCandidateDetector(), "CHI number: " + wrong));
+        Assert.Empty(Run(new UkChiNumberCandidateDetector(), "CHI number: " + ChiWith("321670123", false)));   // day 32
+        Assert.Empty(Run(new UkChiNumberCandidateDetector(), "CHI number: " + ChiWith("011370123", false)));   // month 13
+        Assert.Empty(Run(new UkChiNumberCandidateDetector(), "CHI number: " + ChiWith("310470123", false)));   // 31 April
+        Assert.Empty(Run(new UkChiNumberCandidateDetector(), "CHI number: 150670123"));                          // 9 digits
+        Assert.Empty(Run(new UkChiNumberCandidateDetector(), good));                                              // no label
+        Assert.Empty(Run(new UkChiNumberCandidateDetector(), "CHI " + good));                                     // bare CHI needs a separator
+    }
 
     // ---------------------------------------------------------------------------------------------------------------- UTR
 
@@ -254,7 +334,8 @@ public sealed class UkDetectorTests
         var found = Assert.Single(Run(new UkDrivingLicenceCandidateDetector(), text));
         Assert.Equal(PiiType.UkDrivingLicence, found.PiiType);
         Assert.Equal(number, Slice(text, found));
-        Assert.Equal(RiskLevel.Level2, found.RiskLevel);
+        Assert.Equal(RiskLevel.Level1, found.RiskLevel);                 // no label: the user is asked (Controller policy, 2026-12-10)
+        Assert.Equal(DetectionConfidence.Low, found.Confidence);
         Assert.Equal(16, found.Canonical!.Value.Value.Length);
     }
 
@@ -280,6 +361,30 @@ public sealed class UkDetectorTests
     [InlineData("MORGA6570545SM9IJ")]       // too long
     public void DrivingLicence_gb_with_an_impossible_structure_is_not_found(string text) =>
         Assert.Empty(Run(new UkDrivingLicenceCandidateDetector(), text));
+
+    [Fact]
+    public void DrivingLicence_the_official_govuk_example_is_found_next_to_a_label_but_not_without_one()
+    {
+        // GOV.UK (ADI online services user guide): "enter the 16 characters shown on your licence, for example, ABCDE123456AB9QZ". The example's month digits are not a real date,
+        // so the documented date structure is NOT required next to a label; without a label it is.
+        var labelled = Assert.Single(Run(new UkDrivingLicenceCandidateDetector(), "Driving licence number: ABCDE123456AB9QZ"));
+        Assert.Equal(RiskLevel.Level3, labelled.RiskLevel);
+        Assert.Equal("ABCDE123456AB9QZ", labelled.Canonical!.Value.Value);
+        Assert.Empty(Run(new UkDrivingLicenceCandidateDetector(), "ABCDE123456AB9QZ"));
+        Assert.True(UkDrivingLicence.HasOfficialShape("ABCDE123456AB9QZ"));
+        Assert.False(UkDrivingLicence.IsValidGb("ABCDE123456AB9QZ"));
+        Assert.False(UkDrivingLicence.HasOfficialShape("ABCDE12345AB9QZ"));
+        Assert.False(UkDrivingLicence.HasOfficialShape("1BCDE123456AB9QZ"));
+    }
+
+    [Fact]
+    public void DrivingLicence_a_labelled_value_with_the_official_shape_is_found_whatever_its_date_part()
+    {
+        Assert.Single(Run(new UkDrivingLicenceCandidateDetector(), "Driving licence number: MORGA657354SM9IJ"));
+        Assert.Single(Run(new UkDrivingLicenceCandidateDetector(), "driver number MORGA650054SM9IJ"));
+        Assert.Empty(Run(new UkDrivingLicenceCandidateDetector(), "Driving licence number: MORGA65735SM9IJ"));      // 15 characters
+        Assert.Empty(Run(new UkDrivingLicenceCandidateDetector(), "Driving licence number: MORGA6573541M9IJ"));      // digits where letters belong
+    }
 
     [Fact]
     public void DrivingLicence_northern_ireland_eight_digits_need_a_licence_label()

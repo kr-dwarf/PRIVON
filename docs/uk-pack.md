@@ -24,16 +24,20 @@ Read on 2026-12-10 by an automated reader. The reader is **not** to circumvent b
 | HMRC National Insurance Manual NIM39110 (gov.uk) | **Read** | NINO: 2 letters + 6 digits + suffix A–D; first letter never D F I Q U V; second letter never D F I Q U V O; prefixes BG GB KN NK NT TN ZZ not used; no check digit; `QQ 12 34 56 A` is "an example only" (and is itself invalid under the prefix rules) |
 | GOV.UK *Find your UTR number* | **Read** | UTR is a 10-digit number; no check digit is documented there |
 | HM Passport Office *Basic passport checks* (gov.uk) | **Read** | UK passport number is 9 digits, printed on page 1; no check digit documented |
-| NHS Digital *NHS number* page | **Not retrieved** (bot challenge) | — |
+| NHS Digital *NHS number* page | **Not retrieved** (bot challenge, HTTP 403; requested again 2026-12-10, same result; not circumvented) | — |
+| Welsh NHS Data Dictionary, `worddocuments/nhsnumber.htm` (the NHS/H&C check algorithm) | **Not retrieved** (no response from the server to a plain request; nothing was done to get around it) | — |
+| Public Health Scotland `phsmethods::chi_check` and *CHI operations* article | **Read** | CHI: 10 digits, first six DDMMYY, ninth digit odd/even, tenth a check digit; Mod-11 steps (weights 10..2, 11 minus remainder, 11 becomes 0); from August 2026 a CHI is also valid when its ten digits pass the Luhn (Mod-10) check; example `0101011237` |
+| GOV.UK *ADI online services user guide* | **Read** | GB driving licence number: "the 16 characters shown on your licence, for example, ABCDE123456AB9QZ" |
+| nidirect *Photocard driving licence explained* | **Read** | NI: "your unique eight digit NI driver number" |
 | nhs.uk *Find your NHS number* (alternative official page) | **Read** | "a 10-digit number, for example 485 777 3456" (that example does not satisfy the modulus-11 rule as implemented here, so it is read as a format example, not as a valid number) |
-| Ofcom numbering page | **Not retrieved** (bot challenge) | — phone rules are the structural ones that are stable and widely documented, not a reading of the Ofcom plan |
+| Ofcom numbering page and the Ofcom *numbering data* page | **Not retrieved** (bot challenge, HTTP 403; not circumvented) | — phone rules are the structural ones that are stable and widely documented, not a reading of the Ofcom plan |
 | Pay.UK (`wearepay.uk`) | **Not retrieved** (bot challenge) | — no modulus-checking table is embedded or applied |
 | ICO (`ico.org.uk`) | **Not retrieved** (bot challenge) | replaced by the legislation text below |
 | UK GDPR Articles 4 and 9 (legislation.gov.uk, alternative official source) | **Read** | "personal data": any information relating to an identified or identifiable natural person, including by an identification number; Article 9 special categories (health, biometric, genetic, …) |
-| Scottish CHI specification (National Data Catalogue) | Page found but **retired and archived** | the CHI check-digit rule could not be confirmed |
-| DVLA / DVA driving licence number layout | **Not retrieved** from a primary page | structure implemented from the widely documented layout; see below |
+| Scottish CHI specification (National Data Catalogue) | Page found but **retired and archived** | superseded by the PHS pages above |
+| DVLA date-of-birth structure of the GB licence number | Not stated on the pages above | the month/day meaning of the middle digits is the widely documented layout; used only for **unlabelled** matches |
 
-Consequences, stated exactly: the NINO, UTR and passport rules above come from primary pages read in this work package. The **NHS/H&C modulus-11 check, the CHI structure, the GB/NI driving licence layout, the UK phone structure, the postcode format and the IBAN rule were not read from a primary text here**. They are implemented as *label-required shapes* (a wrong shape costs recall, not precision), the NHS rule is tested against an independent restatement and two synthetic numbers, and the IBAN rule against the published example number. Where a check digit could not be confirmed, none is applied (UTR, CHI, passport).
+Consequences, stated exactly: the NINO, UTR, passport, CHI, GB/NI licence-number and NHS-number-length rules above come from primary pages read in this work package. The **NHS/H&C modulus-11 check itself was not read from a primary NHS page** (NHS Digital and the Welsh Data Dictionary could not be retrieved); it is the same Mod-11 that Public Health Scotland documents for CHI numbers, and is tested against an independent restatement and two synthetic numbers. The **UK phone structure, the postcode format, the date structure of the GB licence number and the IBAN rule were not read from a primary text here** (IBAN: ISO 13616, checked against the published example). They are implemented as *label-required shapes* where a wrong shape would otherwise cost precision (a wrong shape costs recall). Where no check digit is documented, none is applied (UTR, passport, licence).
 
 ## Detected (IMPLEMENTED)
 
@@ -41,10 +45,10 @@ Consequences, stated exactly: the NINO, UTR and passport rules above come from p
 |---|---|---|---|---|
 | `uk.nino` | 37 | 3 with a label (National Insurance / NINO / NI number), 2 without | the NIM39110 prefix and suffix rules; blanks allowed between pairs | NIM39110 (read) |
 | `uk.nhs_number` | 38 | 3 | label (NHS number/no/ID, H&C number, Health and Care number; bare `NHS`/`H&C` needs a real separator) + 10 digits (3-3-4 or contiguous) + modulus-11 check digit | nhs.uk (10 digits, read); check rule **not read from a primary page** |
-| `uk.chi_number` | 39 | 3 (confidence Medium) | label (CHI / Community Health Index) + 10 digits whose first six are a real DDMMYY day and month; check digit **not verified** | structure from the retired specification page |
+| `uk.chi_number` | 39 | 3 | label (CHI / Community Health Index) + 10 digits whose first six are a real DDMMYY day and month, and a check digit that passes **modulus 11 or (from August 2026) the Luhn modulus 10** | Public Health Scotland `chi_check` and CHI-operations pages (read) |
 | `uk.utr` | 155 | 3 (confidence Medium) | label (UTR / Unique Taxpayer Reference / tax reference) + 10 digits (5-5 allowed); no check digit | GOV.UK (read) |
 | `uk.passport` | 165 | 3 | `passport` label + 9 digits (a bare "passport" needs a real separator; `UK`/`British`/`GB` qualifies the label and raises confidence) | HM Passport Office (read) |
-| `uk.driving_licence` | 166 | 3 with a label, 2 without (GB); 3 (NI) | GB: 16 characters = 5 surname characters (letter padding with 9), a decade digit, month (01–12, +50 for women), day (01–31), a digit, 2 initials, a digit, 2 check letters; NI: 8 digits next to a driving-licence label | widely documented DVLA layout; **primary page not retrieved** |
+| `uk.driving_licence` | 166 | GB: 3 with a label, **1 without** (Controller policy 2026-12-10: the user is asked until false positives are measured); NI: 3 | GB with a label: the official shape (5 letters/9s, 6 digits, 2 letters/9s, a digit, 2 letters, the official example `ABCDE123456AB9QZ` passes). GB **without** a label: the same shape **plus** the documented date structure (month 01–12 or 51–62, day 01–31, 9 only as padding, first initial a letter). NI: 8 digits next to a driving-licence label | GOV.UK ADI guide and nidirect (read); the date structure is the widely documented DVLA layout, **not stated on the official page** |
 | `uk.bank_account` | 195 | 3 / 2 | a labelled 8-digit account number (3), a labelled sort code (2), a hyphenated sort code followed by an 8-digit account number as one value (3), and a GB IBAN with a valid ISO 13616 mod-97 check (3, found without a label) | IBAN: ISO 13616 mod-97 (published example `GB82 WEST 1234 5698 7654 32`); account/sort-code shapes from Pay.UK conventions, **page not retrieved**; no modulus-check table is embedded |
 | `uk.phone` | 316 | 2 | `+44`/`0044` forms; `07` + 9 digits (070 personal numbering and 076 pagers excluded); 01/02/03 numbers written with a separator, or contiguous next to a phone label; 08/09 service numbers are **not** read | structural rules; **Ofcom plan not retrieved** |
 | `uk.address` | 336 | 2 | on one line: a house number (optionally `Flat N,`), one to four capitalised words ending in a street designator (Road, Street, Avenue, Lane, Close, Drive, …), up to four locality words and a UK postcode | postcode format widely documented; **no Royal Mail PAF data embedded** |
@@ -63,7 +67,7 @@ Level 3 values are protected at once, together with every other value the policy
 | Addresses without a street designator (a named house, a farm, a flat block name) and addresses split over several lines | Needs a name list or Royal Mail PAF data |
 | Names without a label or an honorific; surnames only in prose | Indistinguishable from prose without a name authority |
 | 08/09 service numbers, 070 personal numbering, 076 pagers | Organisations or non-personal routing, not people |
-| Check digit of the CHI number and of the UTR | Not documented on a primary page that could be read |
+| Check digit of the UTR | Not documented on the GOV.UK page |
 | Company registration numbers, VAT numbers | Organisation identifiers, not personal information |
 | Re-checking text copied before the UK pack was turned on | No automatic re-evaluation of an earlier clipboard generation |
 | Special-category content (health conditions, ethnicity, religion, …) | The product detects identifiers and contact data, not meaning; see "UK GDPR" below |
