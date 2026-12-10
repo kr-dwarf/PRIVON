@@ -115,6 +115,10 @@ not the original phone number.
   malformed, or other origins are not supported. **Verification state:** the extension and its
   authorization logic are covered by automated tests; the path has **not been verified on a real
   browser for v0.4.1-beta** — treat it as implemented, not verified.
+- **How to read the verification states above:** they say what has been verified and what this project claims. They are
+  not an on/off switch. The product does not disable the non-packaged Claude Desktop or Chrome web paths: when the
+  foreground identity or the authenticated Chrome tab meets the conditions listed here, PRIVON processes the copy even
+  though that path is not verified on a real device.
 - Microsoft Edge integration is unavailable and deferred.
 - Antigravity is unsupported.
 - Korean (KR) usage prioritized
