@@ -50,9 +50,23 @@ namespace Privon.Windows;
 /// responsibility belongs entirely to a future App-owned layer (Phase 0.2C), never here.
 ///
 /// EVENT_MODEL: <see cref="ForegroundChanged"/> is a plain, metadata-free <see cref="EventHandler"/> --
-/// no HWND, PID, process name, or window title of any kind is ever exposed (STEP56's frozen
+/// the EVENT itself carries no HWND, PID, process name, or window title of any kind (STEP56's frozen
 /// EVENT_PAYLOAD = NONE decision, matching <see cref="SessionLockMonitor.Locked"/>'s own identical
-/// shape).
+/// shape). That decision is unchanged.
+///
+/// ANNOUNCED_WINDOW_HINT (041-JP-TRIGGER-10, Controller-approved NARROW amendment of the STEP56 contract; nothing
+/// else in STEP56 is amended): SEPARATELY from the event, <see cref="LastAnnouncedWindow"/> offers the window
+/// handle of the most recent ACCEPTED foreground announcement, as a NON-AUTHORITATIVE HINT. Its terms are exactly:
+///   1. the event stays the payload-free <see cref="EventHandler"/>; the hint is not part of it;
+///   2. the value is "the latest accepted announcement at the moment it is read". It is NOT a record of which
+///      announcement raised which signal: announcements that arrive before an earlier signal is dequeued overwrite
+///      one another, so a signal may read the window of a LATER announcement. A one-to-one event-to-window
+///      correspondence is neither provided nor to be assumed;
+///   3. a reader may use it ONLY to decide whether a fresh re-capture is worth making (that decision itself is
+///      the subscriber's, never this monitor's);
+///   4. it authorizes nothing: the only authorization is a NEW target capture judged by the unchanged TargetGate;
+///   5. this monitor still exposes no PID, process name or title -- who owns a window is resolved elsewhere, as a
+///      hint again (see <see cref="IForegroundOwnerSource"/>).
 ///
 /// CALLBACK_THREAD_CONTRACT: <see cref="ForegroundChanged"/> is raised synchronously on the dedicated
 /// owner thread -- never marshaled, never invoked via the thread pool -- exactly mirroring
@@ -87,6 +101,33 @@ public sealed class ForegroundChangeMonitor : IDisposable
 
     /// <summary>See this type's own EVENT_MODEL/DUPLICATE_EVENT_POLICY doc above.</summary>
     public event EventHandler? ForegroundChanged;
+
+    /// <summary>
+    /// 041-JP-TRIGGER-03 (non-release diagnostic) -- metadata-only observations of the hook/signal path (see
+    /// <see cref="ForegroundMonitorDiagnosticEvent"/>). Raised synchronously on the owner thread, NEVER from inside the WinEvent
+    /// callback; a subscriber exception is swallowed. With no subscriber (the default) nothing is counted, nothing is raised and
+    /// <see cref="CurrentSignalId"/> stays 0: the monitor behaves exactly as before.
+    /// </summary>
+    public event EventHandler<ForegroundMonitorDiagnosticEvent>? DiagnosticObserved;
+
+    private long _signalId;
+    private long _announcedWindow;
+
+    /// <summary>
+    /// 041-JP-TRIGGER-08 / -10. The window handle of the latest ACCEPTED foreground announcement as of the moment this signal started to be delivered (0 = none or unknown).
+    /// Set on the owner thread BEFORE the subscribers run. A NON-AUTHORITATIVE HINT (see this type's ANNOUNCED_WINDOW_HINT terms): it is the NEWEST announcement, not
+    /// necessarily the one that raised THIS signal -- a signal can read the window of a later announcement -- so it must never be treated as "the window of this event".
+    /// A plain number, kept OUT of the payload-free event; it names a window, not an owner and not a verdict. Its only permitted use is deciding whether a fresh
+    /// re-capture is worth making; the final authorization is always a new target capture judged by TargetGate.
+    /// </summary>
+    public long LastAnnouncedWindow => Volatile.Read(ref _announcedWindow);
+
+    /// <summary>
+    /// The id of the signal currently being delivered to <see cref="ForegroundChanged"/> subscribers (0 when diagnostics are off or no
+    /// signal has been delivered). Set on the owner thread before the subscribers run, so a subscriber that runs synchronously on that
+    /// thread can read the id of the signal it is handling.
+    /// </summary>
+    public long CurrentSignalId => Volatile.Read(ref _signalId);
 
     public ForegroundChangeMonitor() : this(new Win32ForegroundChangeNative())
     {
@@ -193,12 +234,18 @@ public sealed class ForegroundChangeMonitor : IDisposable
             windowCreated = true;
             _hwnd = hwnd;
 
+            // 041-JP-TRIGGER-03: counters are switched on BEFORE the hook exists (so no callback is uncounted), and only when a
+            // diagnostic subscriber is present.
+            if (DiagnosticObserved is not null)
+                (_native as IForegroundChangeNativeDiagnostics)?.EnableCounters();
+
             // MICROSOFT_LEARN_CONTRACT #2: SetHook is called from THIS owner thread -- the same thread
             // that immediately below runs GetMessageW/DispatchMessageW -- so the documented "delivered
             // on the same thread that called SetWinEventHook" guarantee resolves to this exact loop.
             if (!_native.SetHook(hwnd, out int hookError))
                 throw new InvalidOperationException($"SetWinEventHook failed (Win32 error {hookError}).");
             hookInstalled = true;
+            RaiseDiagnostic(0, ForegroundMonitorDiagnosticKind.MonitorStarted, subscriberFaulted: false);
 
             _running = true;
             _startupSignal.Set();
@@ -254,6 +301,18 @@ public sealed class ForegroundChangeMonitor : IDisposable
 
     private void RaiseForegroundChanged()
     {
+        Volatile.Write(ref _announcedWindow, (_native as IForegroundChangeNativeAnnouncement)?.LastAnnouncedWindow ?? 0);
+
+        // 041-JP-TRIGGER-03: the id exists only while diagnostics are on; with no subscriber this is one null check.
+        bool diagnostics = DiagnosticObserved is not null;
+        long signalId = 0;
+        if (diagnostics)
+        {
+            signalId = Interlocked.Increment(ref _signalId);
+            RaiseDiagnostic(signalId, ForegroundMonitorDiagnosticKind.SignalDequeued, subscriberFaulted: false);
+        }
+
+        bool faulted = false;
         try
         {
             ForegroundChanged?.Invoke(this, EventArgs.Empty);
@@ -263,6 +322,30 @@ public sealed class ForegroundChangeMonitor : IDisposable
             // Subscriber exception isolation only -- never corrupts this owner thread's message loop or
             // skips native resource cleanup. Never logged with any content (there is none to log --
             // EVENT_MODEL is metadata-free).
+            faulted = true;
+        }
+
+        if (diagnostics)
+            RaiseDiagnostic(signalId, ForegroundMonitorDiagnosticKind.SignalDelivered, faulted);
+    }
+
+    // Owner thread only. Reads the hook counters (plain numbers) and hands one event to the subscribers; a subscriber failure
+    // never reaches the message loop.
+    private void RaiseDiagnostic(long signalId, ForegroundMonitorDiagnosticKind kind, bool subscriberFaulted)
+    {
+        var handler = DiagnosticObserved;
+        if (handler is null) return;
+
+        try
+        {
+            var c = (_native as IForegroundChangeNativeDiagnostics)?.ReadCounters() ?? default;
+            handler(this, new ForegroundMonitorDiagnosticEvent(
+                signalId, kind, System.Diagnostics.Stopwatch.GetTimestamp(),
+                c.CallbacksObserved, c.CallbacksAccepted, c.PostFailures, c.LastHwnd, c.LastEventTimeMs, c.LastCallbackTicks, subscriberFaulted));
+        }
+        catch
+        {
+            // Diagnostics only.
         }
     }
 }

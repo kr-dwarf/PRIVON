@@ -42,7 +42,7 @@ public sealed class BypassOnceTerminalStatusTests : IDisposable
             var processor = new ClipboardPrivacyProcessor(DetectionPipeline.CreateDefault, new FakeTrustExceptionProvider());
             var handoff = new FakeClipboardComposerVerificationHandoff();
             Coordinator = new ClipboardPrivacyCoordinator(
-                Read, Target, processor, Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), gate, handoff,
+                Read, Target, new PreRevisionClipboardProcessor(processor), Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), gate, handoff,
                 new FakeClipboardComposerVerificationInvalidation(), diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
             Resolver = new ClipboardDecisionActionResolver(gate, Lifecycle, Target, Read, Write, processor, handoff, diagnostics: Tracker);

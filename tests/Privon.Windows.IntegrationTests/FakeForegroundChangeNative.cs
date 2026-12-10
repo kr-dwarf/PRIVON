@@ -9,7 +9,7 @@ namespace Privon.Windows.IntegrationTests;
 // simulated via an in-memory queue the test drives directly (RaiseForegroundChanged/RaiseOther),
 // matching WaitForNextMessage's blocking contract without a real GetMessage loop. Mirrors
 // FakeSessionLockNative's own exact shape.
-internal sealed class FakeForegroundChangeNative : IForegroundChangeNative
+internal sealed class FakeForegroundChangeNative : IForegroundChangeNative, IForegroundChangeNativeDiagnostics, IForegroundChangeNativeAnnouncement
 {
     private readonly BlockingCollection<ForegroundChangeMessageKind> _messages = new();
     private readonly object _log = new();
@@ -29,6 +29,27 @@ internal sealed class FakeForegroundChangeNative : IForegroundChangeNative
     public bool IgnoreShutdown { get; set; }
 
     public List<string> CallLog { get; } = [];
+
+    // 041-JP-TRIGGER-03: the optional hook-counter companion. Deliberately NOT written to CallLog (existing tests pin its exact content).
+    public int EnableCountersCalls { get; private set; }
+    public bool EnabledBeforeSetHook { get; private set; }
+    public ForegroundHookCounters CountersToReport { get; set; }
+
+    public void EnableCounters()
+    {
+        lock (_log)
+        {
+            EnableCountersCalls++;
+            EnabledBeforeSetHook = !CallLog.Contains(nameof(SetHook));
+        }
+    }
+
+    public ForegroundHookCounters ReadCounters() => CountersToReport;
+
+    // 041-JP-TRIGGER-08: the window the (synthetic) hook announced last.
+    public long AnnouncedWindowToReport { get; set; }
+
+    public long LastAnnouncedWindow => AnnouncedWindowToReport;
 
     private void Log(string name)
     {

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Privon.JpProductIntegration</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The Japan pack composes ON TOP of the U.S. opt-in owner: the shipped pipeline composer (UsOptInPipeline) and the U.S. owner live there, and
+         a pipeline that serves both packs is built through it. Product contracts (IDetector, DetectionCandidate, DetectorId, the country scope) are
+         referenced read-only. Nothing here registers a detector globally or touches DetectorRegistry state. -->
+    <ProjectReference Include="..\Privon.Detection\Privon.Detection.csproj" />
+    <ProjectReference Include="..\Privon.Storage\Privon.Storage.csproj" />
+    <ProjectReference Include="..\Privon.UsProductIntegration\Privon.UsProductIntegration.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Privon.JpProductIntegration.Tests" />
+  </ItemGroup>
+
+</Project>

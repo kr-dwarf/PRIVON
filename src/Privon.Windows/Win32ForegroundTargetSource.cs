@@ -37,7 +37,7 @@ namespace Privon.Windows;
 /// entry. Only a successful <see cref="ExecutableSignatureResolution.Trusted"/> result may ever
 /// create a new retained entry (Untrusted/Unresolved/failed verification never does).
 /// </summary>
-internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IDisposable
+internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IForegroundOwnerSource, IDisposable
 {
     private readonly IExecutableSignatureVerifier _verifier;
     private readonly object _reuseGate = new();
@@ -355,6 +355,52 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IDi
         lock (_reuseGate)
         {
             InvalidateRetainedEvidence();
+        }
+    }
+
+    /// <summary>
+    /// 041-JP-TRIGGER-08. Who owns <paramref name="hwnd"/>: the window's process id, then <see cref="TryResolveProcessIdentity"/>. Never confirms that this process is the
+    /// foreground (it is a HINT about a window the hook announced, resolved while the foreground may not yet agree), never touches the clipboard.
+    /// </summary>
+    public bool TryResolveWindowOwnerIdentity(nint hwnd, out ForegroundTargetSnapshot snapshot)
+    {
+        snapshot = default;
+        if (hwnd == 0)
+            return false;
+        if (!TryGetWindowThreadProcessId(hwnd, out uint processId))
+            return false;
+
+        return TryResolveProcessIdentity(processId, out snapshot);
+    }
+
+    /// <summary>
+    /// 041-JP-TRIGGER-08. The process name and package identity of <paramref name="processId"/> from ONE pinned handle, exactly the two facts (and the two private helpers)
+    /// that <see cref="TryResolveConfirmedForegroundIdentity"/> uses -- but with no foreground re-confirmation and NO signature inspection (a hint is never worth an
+    /// Authenticode verification, and the resulting snapshot therefore can never satisfy the Claude rule). Any ordinary failure is a plain <see langword="false"/>.
+    /// </summary>
+    internal bool TryResolveProcessIdentity(uint processId, out ForegroundTargetSnapshot snapshot)
+    {
+        snapshot = default;
+        if (processId == 0)
+            return false;
+
+        nint handle = ProcessIdentityNativeMethods.OpenProcess(ProcessQueryLimitedInformation, false, processId);
+        if (handle == 0)
+            return false;
+
+        try
+        {
+            if (!TryGetProcessNameFromHandle(handle, out string? name, out _))
+                return false;
+
+            var identity = ResolvePackageIdentityFromHandle(handle, out string? familyName);
+            snapshot = new ForegroundTargetSnapshot(
+                IsResolved: true, ProcessId: processId, ProcessName: name, PackageIdentity: identity, PackageFamilyName: familyName);
+            return true;
+        }
+        finally
+        {
+            ProcessIdentityNativeMethods.CloseHandle(handle);
         }
     }
 

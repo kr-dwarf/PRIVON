@@ -240,6 +240,7 @@ internal sealed class ClipboardProtectionStatusTracker : IClipboardDiagnosticRec
             case ClipboardDiagnosticTerminalReason.WriteRejected:
             case ClipboardDiagnosticTerminalReason.WriteSkippedUnreliableSequence:
             case ClipboardDiagnosticTerminalReason.ReadRejected:
+            case ClipboardDiagnosticTerminalReason.SequenceChangedSinceNotification:
                 Fail(ProtectionState.Limited, null);
                 break;
 

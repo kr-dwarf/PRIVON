@@ -45,7 +45,9 @@ public sealed class CountryChoiceBoundaryTests
         // across the whole app assembly, the only country-named events are the surface's request and the coordinator's after-it-is-stored notification
         var allCountryEvents = typeof(PrivonAppComposition).Assembly.GetTypes().SelectMany(t => t.GetEvents(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
             .Select(e => e.Name).Where(n => n.Contains("Country") || n.Contains("UnitedStates")).Distinct().Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(["CountryChoiceChanged", "UnitedStatesToggleRequested"], allCountryEvents);
+        // 0.4.1: CountryChoiceSaveFailed is a DISPLAY signal only (raised after a save that did not end as a verified stored choice; its sole subscriber invalidates the
+        // U.S. tray line to Unknown). It starts no detection work and enables nothing; the only after-it-is-stored notification is still CountryChoiceChanged.
+        Assert.Equal(["CountryChoiceChanged", "CountryChoiceSaveFailed", "UnitedStatesToggleRequested"], allCountryEvents);
 
         foreach (string file in new[] { "SettingsViewState.cs", "ProtectionCategorySettingsService.cs" })
         {

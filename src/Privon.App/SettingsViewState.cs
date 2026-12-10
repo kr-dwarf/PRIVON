@@ -22,6 +22,13 @@ namespace Privon.App;
 internal sealed record UnitedStatesChoiceView(
     bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.UsProductIntegration.UsOptInGate Gate = Privon.UsProductIntegration.UsOptInGate.NotGated);
 
+/// <summary>
+/// What the Japan control shows (0.4.1). Same meaning as <see cref="UnitedStatesChoiceView"/>, with the Japan gate: <see cref="Enabled"/> is the effective
+/// state (unchecked until an intact activation exists), <see cref="Basis"/> the stored country record, <see cref="Editable"/> whether a change could be stored.
+/// </summary>
+internal sealed record JapanChoiceView(
+    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.JpProductIntegration.JpOptInGate Gate);
+
 internal sealed record SettingsViewState(
     bool PhoneEnabled,
     bool EmailEnabled,
@@ -30,4 +37,5 @@ internal sealed record SettingsViewState(
     string? StatusMessage,
     NativeMessagingRegistrationReadiness ChromeNativeMessagingReadiness = NativeMessagingRegistrationReadiness.Failed,
     NativeMessagingRegistrationReadiness EdgeNativeMessagingReadiness = NativeMessagingRegistrationReadiness.Failed,
-    UnitedStatesChoiceView? UnitedStatesChoice = null);
+    UnitedStatesChoiceView? UnitedStatesChoice = null,
+    JapanChoiceView? JapanChoice = null);

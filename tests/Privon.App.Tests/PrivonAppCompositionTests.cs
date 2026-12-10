@@ -824,19 +824,78 @@ public class PrivonAppCompositionTests
     // environment -- confirming that path too (not just the internal test-only constructor's
     // explicit-false default) with no real environment variable set (the normal state of this test
     // process, and of every real end-user machine). ----
+    //
+    // ROUND 2 ISOLATION CORRECTION: this test used to call Start() on the production-constructed composition. Start() builds the graph, which opens
+    // PrivonLocalStore at ProductionStorageRootPath (%LOCALAPPDATA%\PRIVON) and CREATES master.key there when it is missing, and it starts the real clipboard/foreground
+    // monitors -- so running the test suite touched the machine user's real storage and clipboard. The decision under test (the parameterless constructor resolves
+    // _enableDiagnostics from the environment, default off) is fully observable WITHOUT Start(): the constructor only stores the resolved flag and the
+    // diagnostics recorder is created only inside BuildGraph. The guard below (NoTestStartsAProductionConstructedComposition) keeps it that way.
     [Fact]
-    public void ProductionConstructor_WithNoEnvironmentVariableSet_StartsWithDiagnosticsDisabled()
+    public void ProductionConstructor_WithNoEnvironmentVariableSet_ResolvesDiagnosticsDisabled_WithoutStarting()
     {
         Assert.Null(Environment.GetEnvironmentVariable("PRIVON_ENABLE_DIAGNOSTICS"));
         var before = SnapshotDiagnosticLogFiles();
 
-        using var composition = new PrivonAppComposition();
-        composition.Start();
+        using var composition = new PrivonAppComposition();   // never Started
 
         var after = SnapshotDiagnosticLogFiles();
 
         Assert.Equal(before.OrderBy(p => p, StringComparer.Ordinal), after.OrderBy(p => p, StringComparer.Ordinal));
+        Assert.Equal(false, GetField(composition, "_enableDiagnostics"));
         Assert.Null(GetField(composition, "_diagnostics"));
+    }
+
+    // The production-constructed composition (the one whose storage root is the REAL %LOCALAPPDATA%\PRIVON) may be constructed by a test, never Started: a Start()
+    // opens/creates the real store and master.key and registers real hooks. Source-structure guard over every test source in this assembly.
+    [Fact]
+    public void NoTestStartsAProductionConstructedComposition()
+    {
+        string testDir = Path.GetDirectoryName(FindTestSourceFile("PrivonAppCompositionTests.cs"))!;
+        var offenders = new List<string>();
+        foreach (string file in Directory.EnumerateFiles(testDir, "*.cs"))
+        {
+            if (Path.GetFileName(file) == "PrivonAppCompositionTests.cs") continue;   // this file is covered by ProductionConstructedCompositionsInThisFile_AreNeverStarted
+            string[] lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].TrimStart();
+                if (line.StartsWith("//", StringComparison.Ordinal)) continue;
+                if (!line.Contains("new PrivonAppComposition()", StringComparison.Ordinal)
+                    && !line.Contains("PrivonAppComposition.CreateProduction()", StringComparison.Ordinal)) continue;
+                // a source-text assertion about App.xaml.cs mentions these tokens inside string literals; those are not constructions
+                if (line.Contains("Assert.", StringComparison.Ordinal) && line.Contains('"')) continue;
+                for (int j = i; j < Math.Min(lines.Length, i + 8); j++)
+                    if (lines[j].Contains(".Start()", StringComparison.Ordinal)) offenders.Add($"{Path.GetFileName(file)}:{i + 1}");
+            }
+        }
+        Assert.Empty(offenders);
+    }
+
+    // Both occurrences in this file are constructions of the production-constructed composition; the first is checked here, the second above.
+    [Fact]
+    public void ProductionConstructedCompositionsInThisFile_AreNeverStarted()
+    {
+        string[] lines = File.ReadAllLines(FindTestSourceFile("PrivonAppCompositionTests.cs"));
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string t = lines[i].TrimStart();
+            if (!t.StartsWith("using var composition = new PrivonAppComposition();", StringComparison.Ordinal)) continue;
+            for (int j = i + 1; j < Math.Min(lines.Length, i + 6); j++)
+            {
+                string n = lines[j].TrimStart();
+                if (n.StartsWith("//", StringComparison.Ordinal)) continue;
+                if (n.Length == 0 || n.StartsWith("}", StringComparison.Ordinal)) break;
+                Assert.DoesNotContain(".Start()", n, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    private static string FindTestSourceFile(string fileName)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "tests", "Privon.App.Tests", fileName))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        return Path.Combine(dir!.FullName, "tests", "Privon.App.Tests", fileName);
     }
 
     // ---- item C bullet 2: explicit diagnostic mode, if retained, still uses the SAME

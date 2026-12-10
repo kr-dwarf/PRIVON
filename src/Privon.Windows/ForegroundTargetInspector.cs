@@ -48,6 +48,17 @@ public sealed class ForegroundTargetInspector : IDisposable
         ForegroundIdentityCapture.TryCapture(_source, out var snapshot) ? snapshot : default;
 
     /// <summary>
+    /// 041-JP-TRIGGER-08. The owner of <paramref name="window"/> as a HINT (see <see cref="IForegroundOwnerSource"/>): <c>default</c> when the source cannot say, the window is
+    /// gone, or the process cannot be opened. Never a confirmed foreground capture; callers must not authorize with it.
+    /// </summary>
+    public ForegroundTargetSnapshot ResolveWindowOwner(nint window) =>
+        _source is IForegroundOwnerSource owners && owners.TryResolveWindowOwnerIdentity(window, out var snapshot) ? snapshot : default;
+
+    /// <summary>041-JP-TRIGGER-03 (non-release diagnostic) -- <see cref="Capture()"/> plus the step that failed when the result is unresolved.</summary>
+    public ForegroundTargetSnapshot Capture(out ForegroundCaptureFailureStep failureStep) =>
+        ForegroundIdentityCapture.TryCapture(_source, out var snapshot, out failureStep) ? snapshot : default;
+
+    /// <summary>
     /// PRIVON 0.3.0 Gate 1C.1 -- disposes the underlying <see cref="IForegroundTargetSource"/> if it
     /// holds disposable native resources (the real production <c>Win32ForegroundTargetSource</c>
     /// retains a process handle and an executable file handle as of Gate 1B/1C.1's process-bound

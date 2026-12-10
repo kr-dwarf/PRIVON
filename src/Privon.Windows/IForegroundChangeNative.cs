@@ -12,7 +12,10 @@ namespace Privon.Windows;
 /// Every method that can fail returns a bool and reports the Win32 error code via an out parameter --
 /// never an exception, matching <see cref="ISessionLockNative"/>'s identical FAILURE_MODEL. No
 /// HWND/PID/process-name/window-title member of any kind exists here beyond the message-only window's
-/// own opaque handle -- this seam structurally cannot expose foreground-window identity.
+/// own opaque handle -- this seam structurally cannot expose foreground-window identity. (041-JP-TRIGGER-10: the
+/// latest announced window handle, a non-authoritative hint, is offered by the SEPARATE optional
+/// <see cref="IForegroundChangeNativeAnnouncement"/> companion -- see <see cref="ForegroundChangeMonitor"/>'s
+/// ANNOUNCED_WINDOW_HINT terms; this interface is unchanged.)
 /// </summary>
 internal interface IForegroundChangeNative
 {

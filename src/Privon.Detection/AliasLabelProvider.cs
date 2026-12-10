@@ -49,6 +49,11 @@ public static class AliasLabelProvider
         PiiType.UsSevis => "SEVIS",
         PiiType.UsDriverStateId => "운전면허번호",
         PiiType.BankAccount => "계좌",
+        // ---- appended by PRIVON 0.4.1 (Japan pack): ASCII stems, distinct from every existing stem. ----
+        PiiType.JpMyNumber => "MY-NUMBER",
+        PiiType.JpPassport => "JP-PASSPORT",
+        PiiType.JpDriverLicense => "JP-LICENSE",
+        PiiType.JpResidenceCard => "RESIDENCE-CARD",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No alias label is defined for this PiiType."),
     };
 }

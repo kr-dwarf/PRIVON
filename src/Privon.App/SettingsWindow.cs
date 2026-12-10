@@ -80,6 +80,14 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly System.Windows.Controls.CheckBox _unitedStatesToggle;
     private readonly TextBlock _unitedStatesNote;
 
+    // PRIVON 0.4.1 -- the Japan ON/OFF control: same rules as the United States one above, independent of it.
+    // Said in every state in which the Japan control is shown: turning detection on does not re-check anything copied earlier (no automatic re-evaluation of an
+    // earlier clipboard generation exists); it applies to text copied afterward.
+    internal const string JapanNotRetroactiveNote = "Text copied before Japan detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+
+    private readonly System.Windows.Controls.CheckBox _japanToggle;
+    private readonly TextBlock _japanNote;
+
     // PRIVON 0.3.1 Gate E5G.1C -- the minimum functional Chrome Native Messaging setup surface.
     // _chromeStatusText always reflects the most recent SettingsViewState.ChromeNativeMessagingReadiness
     // (RENDER_ONLY, same discipline as every other control here); the two action buttons are
@@ -170,6 +178,16 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _unitedStatesToggle.Checked += unitedStatesChanged;
         _unitedStatesToggle.Unchecked += unitedStatesChanged;
         _unitedStatesNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        _japanToggle = new System.Windows.Controls.CheckBox
+        {
+            Content = "Japan personal information detection",
+            Margin = new Thickness(16, 2, 16, 2),
+            Visibility = Visibility.Collapsed,
+        };
+        RoutedEventHandler japanChanged = (_, _) => { if (!_suppressToggleEvents) JapanToggleRequested?.Invoke(this, _japanToggle.IsChecked == true); };
+        _japanToggle.Checked += japanChanged;
+        _japanToggle.Unchecked += japanChanged;
+        _japanNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
 
         _resetProtectionScopeButton = new System.Windows.Controls.Button { Content = "Reset protection scope", Margin = new Thickness(16, 4, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         _resetProtectionScopeButton.Click += (_, _) => ConfirmThenRaise("Reset the protection scope to its defaults?", () => ResetProtectionScopeRequested?.Invoke(this, EventArgs.Empty));
@@ -225,6 +243,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_countryHeader);
         panel.Children.Add(_unitedStatesToggle);
         panel.Children.Add(_unitedStatesNote);
+        panel.Children.Add(_japanToggle);
+        panel.Children.Add(_japanNote);
         panel.Children.Add(exceptionsHeader);
         panel.Children.Add(typePanel);
         panel.Children.Add(_valueBox);
@@ -251,6 +271,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     public event EventHandler<bool>? PhoneToggleRequested;
     public event EventHandler<bool>? EmailToggleRequested;
     public event EventHandler<bool>? UnitedStatesToggleRequested;
+    public event EventHandler<bool>? JapanToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -285,7 +306,13 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         {
             _phoneToggle.IsChecked = state.PhoneEnabled;
             _emailToggle.IsChecked = state.EmailEnabled;
-            RenderUnitedStates(state.UnitedStatesChoice);
+            // G5-R2-01 / CD-1: when the read-back for the redraw failed (after a failed save, or after a stored one) the coordinator sends one of these exact messages
+            // with read-only unverifiable country views. The message says which; the controls say only that the state cannot be confirmed.
+            bool countryUnreadable = state.StatusMessage == SettingsCoordinator.CountrySettingsUnreadableMessage
+                || state.StatusMessage == SettingsCoordinator.CountrySavedUnreadableMessage;
+            RenderUnitedStates(state.UnitedStatesChoice, countryUnreadable);
+            RenderJapan(state.JapanChoice, countryUnreadable);
+            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
@@ -324,7 +351,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
 
     // PRIVON 0.4.0 T-1 -- always shows the STORED truth the coordinator just reloaded: after a failed save the control is put back to the last
     // verified state, never left showing a choice that was not persisted. The note says when the checked state is only the safe default.
-    private void RenderUnitedStates(UnitedStatesChoiceView? view)
+    private void RenderUnitedStates(UnitedStatesChoiceView? view, bool countryUnreadable = false)
     {
         if (view is null)
         {
@@ -336,8 +363,15 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
 
         _countryHeader.Visibility = Visibility.Visible;
         _unitedStatesToggle.Visibility = Visibility.Visible;
-        _unitedStatesToggle.IsChecked = view.Enabled;
+        _unitedStatesToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
         _unitedStatesToggle.IsEnabled = view.Editable;
+
+        if (countryUnreadable)
+        {
+            _unitedStatesNote.Text = "The current U.S. detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
+            _unitedStatesNote.Visibility = Visibility.Visible;
+            return;
+        }
 
         // The shipped opt-in gate (P1) first: before an intact activation the control is UNCHECKED because U.S. detection is not running -- a state the
         // user has not chosen is never presented as a stored OFF, and an activation record that cannot be verified is said to be exactly that.
@@ -354,14 +388,64 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             _ => null,
         } ?? view.Basis switch
         {
+            // With the shipped opt-in an open gate means U.S. detection was enabled earlier, so a damaged on/off record keeps it ON as a protective fallback (not "the default",
+            // which is Off until enabled). Without the opt-in layer (legacy composition, gate NotGated) the original wording is kept unchanged.
             Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
-                "The saved country setting could not be verified, so the default (on) applies.",
+                view.Gate == Privon.UsProductIntegration.UsOptInGate.OptedIn
+                    ? "U.S. detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. U.S. detection is Off by default until you enable it."
+                    : "The saved country setting could not be verified, so the default (on) applies.",
             Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "A country setting saved by a newer version exists and cannot be changed. The default (on) applies.",
+                view.Gate == Privon.UsProductIntegration.UsOptInGate.OptedIn
+                    ? "A U.S. on/off setting saved by a newer version exists and cannot be changed. Because U.S. detection was enabled earlier, it stays on as a protective fallback."
+                    : "A country setting saved by a newer version exists and cannot be changed. The default (on) applies.",
             _ => null,
         };
         _unitedStatesNote.Text = note ?? string.Empty;
         _unitedStatesNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // PRIVON 0.4.1 -- the Japan control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
+    private void RenderJapan(JapanChoiceView? view, bool countryUnreadable = false)
+    {
+        if (view is null)
+        {
+            _japanToggle.Visibility = Visibility.Collapsed;
+            _japanNote.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _japanToggle.Visibility = Visibility.Visible;
+        _japanToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
+        _japanToggle.IsEnabled = view.Editable;
+
+        if (countryUnreadable)
+        {
+            _japanNote.Text = "The current Japan detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
+            _japanNote.Visibility = Visibility.Visible;
+            return;
+        }
+
+        string? note = view.Gate switch
+        {
+            Privon.JpProductIntegration.JpOptInGate.NotSelected =>
+                "Japan detection has not been enabled, or no verified enablement record was found. Japan detectors remain inactive until you enable this feature.",
+            Privon.JpProductIntegration.JpOptInGate.Unverifiable when view.Editable =>
+                "The Japan detection enablement record could not be verified, so Japan detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
+            Privon.JpProductIntegration.JpOptInGate.Unverifiable =>
+                "The Japan detection enablement record could not be verified or was written by a newer version, so it cannot be changed. Japan detection is off.",
+            _ => null,
+        } ?? view.Basis switch
+        {
+            // This point is reached only with an intact activation (the gate is open). A damaged on/off record then keeps the pack ON as a protective fallback; that is NOT
+            // the default state of Japan detection, which is Off until the user enables it (see the NotSelected note above).
+            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
+                "Japan detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. Japan detection is Off by default until you enable it.",
+            Privon.Storage.CountryChoiceState.UnknownVersion =>
+                "A Japan on/off setting saved by a newer version exists and cannot be changed. Because Japan detection was enabled earlier, it stays on as a protective fallback.",
+            _ => null,
+        };
+        _japanNote.Text = note is null ? JapanNotRetroactiveNote : note + " " + JapanNotRetroactiveNote;
+        _japanNote.Visibility = Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics

@@ -104,6 +104,12 @@ internal sealed class PrivonAppUiBridge : IDisposable
     private readonly Func<UsReadinessReport>? _usReadinessSource;
     private readonly Func<DetectionPipeline>? _usReadinessPipelineSource;
     private bool _usReadinessSubscribed;
+
+    // The Japan saved-state line (menu text and tooltip only; no balloon). Present only when the composition offers Japan. It is read on the UI thread at render
+    // time and never cached, and it never touches a pipeline.
+    private readonly CountryChoiceService? _countryChoices;
+    private readonly Func<bool> _isMasterKeyUnavailable;
+    private bool _japanReadinessSubscribed;
     private readonly WindowsAutoStartCoordinator _autoStartCoordinator;
     private readonly NativeMessagingHostRegistrationCoordinator _registrationCoordinator;
     private readonly object _gate = new();
@@ -153,6 +159,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _protectionStatus = protectionStatus;
         _usReadinessSource = usReadinessSource;
         _usReadinessPipelineSource = settingsPipelineSource;
+        _countryChoices = countryChoices;
+        _isMasterKeyUnavailable = isMasterKeyUnavailable;
         _traySurface = traySurface;
         _autoStartCoordinator = autoStartCoordinator;
         _registrationCoordinator = registrationCoordinator;
@@ -163,6 +171,11 @@ internal sealed class PrivonAppUiBridge : IDisposable
 
         // A stored United States choice changes what the opt-in pipeline follows: refresh the readiness line at once (a no-op without a readiness source).
         _settingsCoordinator.CountryChoiceChanged += (_, _) => NotifyUsReadinessChanged();
+
+        // The Japan line follows the same two Settings signals through NAMED handlers, so Dispose and the startup rollback can remove them again. A stored choice
+        // refreshes it; a failed save (which may have changed one record) refreshes it too and, for the U.S. line, only invalidates what was shown (see below).
+        _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForJapan;
+        _settingsCoordinator.CountryChoiceSaveFailed += OnCountryChoiceSaveFailed;
     }
 
     /// <summary>The only production construction path -- wires the real
@@ -245,6 +258,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
             _traySurface.Show();
             StartProtectionStatusDisplay();
             StartUsReadinessDisplay();
+            StartJapanReadinessDisplay();
         }
         catch
         {
@@ -311,6 +325,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
     {
         Safe(StopProtectionStatusDisplay);
         Safe(StopUsReadinessDisplay);
+        Safe(StopJapanReadinessDisplay);
+        Safe(UnsubscribeCountryChoiceHandlers);
         Safe(() => _promptCoordinator.Dispose());
         Safe(() => _settingsCoordinator.Dispose());
         Safe(() =>
@@ -493,6 +509,97 @@ internal sealed class PrivonAppUiBridge : IDisposable
         }
     }
 
+    // JAPAN SAVED-STATE DISPLAY (0.4.1; exists only when the composition offers Japan and the tray surface implements IJapanReadinessSurface). It shows what the
+    // two Japan records say right now (CountryChoiceService.ReadJapanReadiness -> JapanReadinessPresenter) -- not that detectors are running. It is re-read, never
+    // remembered: on start, whenever the tray menu is about to open, after a stored Settings choice and after a failed Settings save. Each render runs on the UI
+    // scheduler and reads when it RUNS, so a render that arrives late shows the newest state. A read that throws is shown as "cannot be determined", never as an
+    // earlier state. It builds no pipeline, resolves no key, writes nothing, raises no balloon and never touches the protection status text.
+    private void StartJapanReadinessDisplay()
+    {
+        if (_countryChoices is not { JapanOffered: true } || _traySurface is not IJapanReadinessSurface surface) return;
+
+        surface.JapanReadinessRefreshRequested += OnJapanReadinessRefreshRequested;
+        _japanReadinessSubscribed = true;
+        _scheduler.Post(RenderJapanReadiness);
+    }
+
+    private void StopJapanReadinessDisplay()
+    {
+        if (!_japanReadinessSubscribed) return;
+        if (_traySurface is IJapanReadinessSurface surface) surface.JapanReadinessRefreshRequested -= OnJapanReadinessRefreshRequested;
+        _japanReadinessSubscribed = false;
+    }
+
+    private void UnsubscribeCountryChoiceHandlers()
+    {
+        _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForJapan;
+        _settingsCoordinator.CountryChoiceSaveFailed -= OnCountryChoiceSaveFailed;
+    }
+
+    // The menu is about to be shown: re-read RIGHT HERE (the event is raised on the UI thread), so an old line is never what the user sees.
+    private void OnJapanReadinessRefreshRequested(object? sender, EventArgs e) => RenderJapanReadiness();
+
+    private void OnCountryChoiceChangedForJapan(object? sender, EventArgs e) => NotifyJapanReadinessChanged();
+
+    private void OnCountryChoiceSaveFailed(object? sender, EventArgs e)
+    {
+        InvalidateUsReadinessAfterFailedSave();
+        NotifyJapanReadinessChanged();
+    }
+
+    /// <summary>Something the Japan line states may have changed -- show the current state. Safe from any thread; a no-op without Japan or after Dispose.</summary>
+    internal void NotifyJapanReadinessChanged()
+    {
+        if (_disposed || _countryChoices is null) return;
+        _scheduler.Post(RenderJapanReadiness);
+    }
+
+    // A save that failed may have changed one record. The U.S. line is NOT re-resolved here (that would call the pipeline source, which a failed save has no business
+    // triggering): it is only invalidated, so no earlier "ready" stays on screen. The next normal refresh (the menu opening, or any later status change) reads the
+    // real state again exactly as before. A U.S. display that does not exist is left alone.
+    private void InvalidateUsReadinessAfterFailedSave()
+    {
+        if (_disposed || _usReadinessSource is null) return;
+        _scheduler.Post(() =>
+        {
+            if (_disposed || _traySurface is not IUsReadinessSurface surface) return;
+            try
+            {
+                surface.SetUsReadiness(UsReadinessPresenter.Unknown());
+            }
+            catch
+            {
+                // A tray that cannot display the line must not affect clipboard protection or the rest of this bridge.
+            }
+        });
+    }
+
+    private void RenderJapanReadiness()
+    {
+        if (_disposed || _countryChoices is null || _traySurface is not IJapanReadinessSurface surface) return;
+
+        JapanReadinessPresentation presentation;
+        try
+        {
+            var snapshot = _countryChoices.ReadJapanReadiness(_isMasterKeyUnavailable());
+            if (snapshot is not { } read) return;   // Japan is not offered: no line
+            presentation = JapanReadinessPresenter.Present(read);
+        }
+        catch
+        {
+            presentation = JapanReadinessPresenter.Unknown();
+        }
+
+        try
+        {
+            surface.SetJapanReadiness(presentation);
+        }
+        catch
+        {
+            // A tray that cannot display the line must not affect clipboard protection or the rest of this bridge.
+        }
+    }
+
     // EXIT (Phase 3C STEP40 instruction, frozen): the tray's own Exit request is routed through
     // the SAME dispatcher scheduler used for decision-prompt hand-off (uniformly non-blocking,
     // even though a real WinForms tray click already runs on the shared UI thread) and calls
@@ -548,6 +655,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
 
         Safe(StopProtectionStatusDisplay);
         Safe(StopUsReadinessDisplay);
+        Safe(StopJapanReadinessDisplay);
+        Safe(UnsubscribeCountryChoiceHandlers);
         _promptCoordinator.Dispose();
         _settingsCoordinator.Dispose();
 

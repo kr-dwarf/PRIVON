@@ -64,7 +64,8 @@ namespace Privon.App;
 /// already-abandoned one -- every one of these is a NO-OP here instead.
 /// </summary>
 internal sealed class ClipboardDecisionScopeLifecycle :
-    IClipboardNotificationLifecycle, IClipboardDecisionScopeLifecycle, IClipboardGenerationSnapshot, IClipboardDecisionScopeEndNotifier
+    IClipboardNotificationLifecycle, IClipboardDecisionScopeLifecycle, IClipboardGenerationSnapshot, IClipboardDecisionScopeEndNotifier,
+    IClipboardEvaluationStateProbe
 {
     private readonly object _gate = new();
     private long _generation;
@@ -176,6 +177,18 @@ internal sealed class ClipboardDecisionScopeLifecycle :
             lock (_gate)
             {
                 return _generation;
+            }
+        }
+    }
+
+    /// <summary>041-JP-TRIGGER-03 (non-release diagnostic): a read-only view of the evaluation state of the CURRENT generation. Never mutates anything.</summary>
+    public ClipboardEvaluationState EvaluationState
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _evaluationState;
             }
         }
     }

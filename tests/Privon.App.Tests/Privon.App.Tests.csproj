@@ -18,6 +18,17 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <!--
+      041-JP-TRIGGER-32 (A+ isolated integration tests). The EXISTING fake Windows natives are compiled into this test assembly from the Windows integration test project
+      (no copy, no new fake): they let the real ClipboardChangeMonitor run its real CAS / write / rollback / read-back code with no Win32 call. Debug configuration only,
+      matching the Debug-only InternalsVisibleTo grant in Privon.Windows.
+    -->
+    <Compile Include="..\Privon.Windows.IntegrationTests\FakeClipboardMonitorNative.cs" Link="AplusLinkedFakes\FakeClipboardMonitorNative.cs" />
+    <Compile Include="..\Privon.Windows.IntegrationTests\FakeClipboardTextNative.cs" Link="AplusLinkedFakes\FakeClipboardTextNative.cs" />
+    <Compile Include="..\Privon.Windows.IntegrationTests\FakeForegroundTargetSource.cs" Link="AplusLinkedFakes\FakeForegroundTargetSource.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Privon.App\Privon.App.csproj" />
     <!-- ISOLATED product-integration candidate: the five U.S. identifiers, run through the real downstream path. -->

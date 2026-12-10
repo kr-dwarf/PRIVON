@@ -407,12 +407,16 @@ public sealed class UsCategoryBoundaryTests
     }
 
     [Fact]
-    public async Task AMixedClipboard_WithABypassedNameAndALevel3_IsNeverVerified()
+    public async Task AMixedClipboard_WithABypassedNameAndALevel3_ProtectsTheLevel3AtOnce_AndTheBypassedNameStaysAsTheUserChose()
     {
+        // 041-JP-TRIGGER-23 (O-3): the Level 3 value is protected by the guarded write; the name the user switched off is left as it is, like any other Bypass next to a Protect.
         var (tracker, write) = await ScanAsync(Settings(name: false), "Full Name: Alice O'Neil; SSN: 321-54-9876");
 
-        Assert.Equal(ProtectionState.NeedsDecision, tracker.Current.State);
-        Assert.Equal(0, write.CallCount);
+        Assert.Equal(ProtectionState.Verified, tracker.Current.State);
+        Assert.Equal(1, write.CallCount);
+        string written = Assert.Single(write.ReceivedReplacementTexts);
+        Assert.DoesNotContain("321-54-9876", written);
+        Assert.Contains("Alice O'Neil", written);
     }
 
     // ===== the displayed status makes no claim about U.S. coverage ===========================================================
