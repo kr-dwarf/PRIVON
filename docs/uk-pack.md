@@ -102,7 +102,19 @@ No third-party data set is embedded or redistributed by the UK pack: no Royal Ma
 - `Privon.App.Tests` (T1: real store files and DPAPI; disposable runner or QA account only): `UkShippedOptInTests` (activation records, restart, corrupt activation/choice records, the three-pack independence in the store, the settings coordinator and its failed-save path, the tray line, and the **real processor's replacement text** carrying only ASCII stems and no raw UK value); `UkCompositionTests` (T2: the real composition graph; isolated QA account only).
 - All values are synthetic. The Ofcom drama ranges (`07700 900xxx`, `020 7946 0xxx`, `0161 496 0xxx`) are used for phone fixtures.
 
-## Verification status (2026-12-10)
+## Policy decisions applied (Controller, 2026-12-10)
 
-- Run on the development account (pure managed code only): Core 36, Detection 1,083, UsSsn 350, UsMbiSevis 242 and UkProductIntegration 229 tests, 0 failures; the solution builds with 0 errors and no warning in a product project.
-- **Not yet run:** the T1 tests (`UkShippedOptInTests`, and the Japan and U.S. integration suites that guard against regressions from the registry/ownership append) need a disposable CI runner or the isolated QA account; `UkCompositionTests` (T2) and any real-device check need the isolated QA account. Until they run, nothing here is verified on a real machine and the release-gate status of this pack is **not evaluated**.
+- An unlabelled NINO that meets the strict official format is **Level 2** (protected at once).
+- An unlabelled GB driving licence number is **Level 1** (the user is asked) until its false-positive rate has been measured; a labelled one needs only the official shape and is Level 3. In the candidate policy Level 1 is only a *decision* when the detector's confidence is Medium (Level 1 + Low is a Bypass), so the Level 1 detections of this pack (unlabelled GB licence, generic `name:` and honorific names) use Medium.
+- A generic `passport number` label is accepted; the overlap with other countries' 9-digit passports is checked by tests (one candidate, one placeholder, never left raw) rather than avoided.
+- Names stay label- or honorific-based.
+
+## Compatibility with the shared store and earlier versions
+
+The store code is **unchanged** by 0.4.2: the UK is one more country id (`UnitedKingdom`, 1–32 ASCII letters) inside the same two authenticated files, whose format version stays 1, so an earlier version reads the same files and keeps entries it does not know when it saves its own country (`UkSharedStoreCompatibilityTests`, real store). An upgrade finds no UK record and reads it as *Missing* (neither on nor off). The shared-file semantics documented for Japan are unchanged: a save over a missing, damaged or stale file replaces that file as a whole, and a damaged activation file takes every country's gate down while Korean and Global protection continue.
+
+## Verification status (2026-12-11)
+
+- Development account, pure managed code only: Core 36, Detection 1,083, UsSsn 350, UsMbiSevis 242, UkProductIntegration 226; 0 failures; the solution builds with 0 errors and no warning in a product project.
+- GitHub (branch `feat/0.4.2-uk`, head `8848ca5`): CI (product build, safe unit tests incl. the 226 UK tests, extension tests) **success**; the manual disposable-runner workflow (Storage 139, Japan integration 478, U.S. integration 1,145, App tests without the native classes 2,493 incl. `UkShippedOptInTests`) **success**. A first managed run found two real policy defects (Level 1 + Low confidence is a Bypass) and three pinned source-structure assertions to update; all were fixed in the same work package. One timing-based test (`Bug002AutonomousRetryTests.Red004...`) failed once on the first run and passed on the next; it is an existing test, unrelated to the UK code, and is recorded as a flaky candidate.
+- **Not yet run:** `UkCompositionTests` (T2) and any real-device check need the isolated QA account. Until they run, nothing here is verified on a real machine and the release-gate status of this pack is **not evaluated**.
