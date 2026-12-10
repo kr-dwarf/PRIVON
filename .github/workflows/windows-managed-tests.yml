@@ -23,6 +23,8 @@ jobs:
           dotnet-version: 10.0.x
       - name: Storage tests
         run: dotnet test tests/Privon.Storage.Tests/Privon.Storage.Tests.csproj -c Release --nologo
+      - name: Japan product integration tests (guards the registry / ownership appends of the later packs)
+        run: dotnet test tests/Privon.JpProductIntegration.Tests/Privon.JpProductIntegration.Tests.csproj -c Release --nologo
       - name: U.S. product integration tests
         run: dotnet test tests/Privon.UsProductIntegration.Tests/Privon.UsProductIntegration.Tests.csproj -c Release --nologo
       - name: App tests excluding every class that starts a real composition / native monitor
