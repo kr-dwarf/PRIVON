@@ -57,4 +57,11 @@ public enum PiiType
     JpPassport,
     JpDriverLicense,
     JpResidenceCard,
+
+    // ---- appended by PRIVON 0.4.2 (United Kingdom pack); ordinals 25..29. Ordinals 0..24 are untouched. ----
+    UkNationalInsurance,
+    UkHealthNumber,
+    UkUtr,
+    UkPassport,
+    UkDrivingLicence,
 }

@@ -64,6 +64,17 @@ public sealed class DetectorRegistry
         ["jp.phone"]           = 315,
         ["jp.address"]         = 335,
         ["jp.name"]            = 355,
+        // ---- PRIVON 0.4.2 United Kingdom pack (append-only; none of the 34 entries above is changed) ----
+        ["uk.nino"]            =  37,
+        ["uk.nhs_number"]      =  38,
+        ["uk.chi_number"]      =  39,
+        ["uk.utr"]             = 155,
+        ["uk.passport"]        = 165,
+        ["uk.driving_licence"] = 166,
+        ["uk.bank_account"]    = 195,
+        ["uk.phone"]           = 316,
+        ["uk.address"]         = 336,
+        ["uk.name"]            = 356,
     };
 
     private readonly Dictionary<string, DetectorRegistration> _byId;
