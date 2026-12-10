@@ -448,7 +448,7 @@ try {
     }
 
     # -----------------------------------------------------------------------
-    # 5b. Licence terms and runtime notices travel with the binary (PolyForm Shield "Notices" clause; MIT notice of the redistributed .NET runtime).
+    # 5b. Licence terms and runtime notices travel with the binary (PolyForm Shield "Notices" clause; the .NET Library License, Windows SDK License and MIT terms of the redistributed Microsoft components).
     #     Everything is copied from the SAME isolated worktree (the exact commit being packaged): LICENSE at the ZIP root, the .NET runtime LICENSE and
     #     THIRD-PARTY-NOTICES into licenses\. The five native DLLs staged by the publish are verified against third-party/dotnet/native-dlls.sha256;
     #     a runtime update that changes them stops the packaging until the notices and hashes are refreshed on purpose. A missing or empty file stops it too.
@@ -458,7 +458,10 @@ try {
     $noticeMap = @(
         @{ Source = "LICENSE"; Target = "LICENSE" },
         @{ Source = "third-party\dotnet\LICENSE.TXT"; Target = "licenses\dotnet-runtime-LICENSE.txt" },
-        @{ Source = "third-party\dotnet\THIRD-PARTY-NOTICES.TXT"; Target = "licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt" }
+        @{ Source = "third-party\dotnet\THIRD-PARTY-NOTICES.TXT"; Target = "licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt" },
+        @{ Source = "third-party\dotnet\dotnet-library-license.txt"; Target = "licenses\dotnet-library-license.txt" },
+        @{ Source = "third-party\dotnet\windows-sdk-license.txt"; Target = "licenses\windows-sdk-license.txt" },
+        @{ Source = "third-party\dotnet\MICROSOFT-COMPONENTS.txt"; Target = "licenses\MICROSOFT-COMPONENTS.txt" }
     )
     foreach ($entry in $noticeMap) {
         $noticeSource = Join-Path $TempWorktreeDir $entry.Source
@@ -513,7 +516,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zipCheck = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
     try { $zipNames = @($zipCheck.Entries | ForEach-Object { $_.FullName -replace '/', '\' }) } finally { $zipCheck.Dispose() }
-    foreach ($required in @("LICENSE", "licenses\dotnet-runtime-LICENSE.txt", "licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt")) {
+    foreach ($required in @("LICENSE", "licenses\dotnet-runtime-LICENSE.txt", "licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt", "licenses\dotnet-library-license.txt", "licenses\windows-sdk-license.txt", "licenses\MICROSOFT-COMPONENTS.txt")) {
         if ($zipNames -notcontains $required) { Fail "$required is not in the ZIP -- refusing to report a successful package." }
     }
     Write-Info "Verified: LICENSE and the .NET runtime notices are in the ZIP."

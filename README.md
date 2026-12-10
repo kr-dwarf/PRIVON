@@ -335,7 +335,10 @@ PRIVON does not claim or guarantee any of the following:
 The statements below describe the current source code. The automated tests and device checks for v0.4.1-beta have not been re-run (see [Verification Status](#verification-status)).
 
 - All detection and protection processing is performed locally.
-- No telemetry is sent.
+- No telemetry is sent by PRIVON's own code. One exception outside PRIVON's code: the .NET runtime embedded in the
+  single-file release adds extra runtime telemetry to **Windows Error Reporting crash reports** (per Microsoft's
+  license information for .NET on Windows). Windows, not PRIVON, decides whether a crash report is sent, according to
+  your Windows diagnostic and error-reporting settings. See `licenses\MICROSOFT-COMPONENTS.txt` in the release ZIP.
 - No usage analytics are collected.
 - No third-party crash-reporting SDK is used.
 - Diagnostic logs never record raw personal information (raw PII), and diagnostic logging
@@ -603,5 +606,8 @@ PRIVON's source code is publicly visible on GitHub and is distributed under the
   pull requests, etc.) are permitted to the extent the license allows.
 - However, using PRIVON to provide a product or service that **competes** with PRIVON (or
   with another product the licensor provides using PRIVON) is restricted by the license.
+- The release ZIP also contains Microsoft components (the .NET runtime and WPF native libraries) that keep their own terms
+  (.NET Library License, Windows SDK License, MIT). The ZIP carries those texts and a mapping under `licenses\`; using PRIVON
+  includes complying with them for those components (see `licenses\MICROSOFT-COMPONENTS.txt`).
 - For the exact, binding terms, always refer to the [`LICENSE`](./LICENSE) file at the
   repository root. This section is a summary only — the `LICENSE` text governs.

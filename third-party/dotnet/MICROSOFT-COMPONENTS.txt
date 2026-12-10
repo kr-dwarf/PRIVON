@@ -1,0 +1,31 @@
+PRIVON - Microsoft components in this package
+==============================================
+
+PRIVON's own code and documentation are under the license in the file LICENSE at the root of this package.
+
+This package is a self-contained build. Besides PRIVON's own code it redistributes Microsoft components that keep their own terms.
+Mapping source: Microsoft, "License information for .NET on Windows",
+https://github.com/dotnet/core/blob/main/license-information-windows.md (read 2026-12-10).
+
+  Component                                                          Terms
+  ----------------------------------------------------------------   -----------------------------------------------------------
+  .NET runtime embedded in PRIVON.exe (single-file application)      .NET Library License         licenses\dotnet-library-license.txt
+  PresentationNative_cor3.dll, vcruntime140_cor3.dll,                .NET Library License         licenses\dotnet-library-license.txt
+  wpfgfx_cor3.dll
+  D3DCompiler_47_cor3.dll                                            Windows SDK License          licenses\windows-sdk-license.txt
+  Managed .NET libraries bundled in PRIVON.exe, PenImc_cor3.dll      MIT License                  licenses\dotnet-runtime-LICENSE.txt
+  Third-party notices of the .NET runtime                            as listed                    licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt
+
+Terms for people who use PRIVON (these protect the Microsoft components at least as much as the Microsoft terms require):
+By using PRIVON you agree, for the Microsoft components listed above, that you will not reverse engineer, decompile or disassemble
+them (except as applicable law expressly permits), work around their technical limitations, remove or modify Microsoft's or its
+suppliers' notices, use them other than as part of PRIVON, or share, publish, rent, lease or redistribute them as a stand-alone
+offering, and that the disclaimers of warranty and limitations of liability in the Microsoft terms above also apply to them.
+These terms are in addition to the license in the file LICENSE.
+
+Crash reports: PRIVON itself sends no telemetry. According to the Microsoft document named above, the .NET runtime embedded in a
+single-file application adds extra runtime telemetry to Windows Error Reporting crash reports. Whether Windows sends such a report
+is decided by your Windows diagnostic and error-reporting settings. Microsoft privacy statement: https://go.microsoft.com/fwlink/?LinkID=824704
+
+The five native DLLs in this package are unmodified Microsoft files; their SHA-256 values are recorded in the PRIVON repository
+(third-party/dotnet/native-dlls.sha256).
