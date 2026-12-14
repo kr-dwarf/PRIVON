@@ -66,6 +66,9 @@ public sealed class UkCrossPackTests
     [InlineData("Call 01632 96012 1 Dec", "01632 96012")]
     [InlineData("Tel: 01632 96012 1 Dec 2026", "01632 96012")]
     [InlineData("Phone: +44 1632 96012 1 December", "+44 1632 96012")]
+    [InlineData("Call 01632 96012 2 people", "01632 96012")]
+    [InlineData("Tel: 01632 96012 1 a.m.", "01632 96012")]
+    [InlineData("Phone: 01632-96012 5%", "01632-96012")]
     public void The_day_of_a_date_after_a_number_survives_every_pack(string text, string number)
     {
         foreach (var pipeline in new[] { UkOnly(), AllOn() })

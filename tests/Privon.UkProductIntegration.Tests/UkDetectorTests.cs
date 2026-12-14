@@ -716,6 +716,99 @@ public sealed class UkDetectorTests
         }
     }
 
+    // A lone digit set off by a blank and going on into a word or unit is the start of that information, not the number's eleventh digit.
+    [Theory]
+    [InlineData(" 2 people")]
+    [InlineData(" 3 times")]
+    [InlineData(" 1 a.m.")]
+    [InlineData(" 1 pm")]
+    [InlineData(" 1 o'clock")]
+    [InlineData(" 1 hour")]
+    [InlineData(" 2 x")]
+    [InlineData(" 2 명")]
+    [InlineData(" 5%")]
+    [InlineData(" 5 %")]
+    [InlineData(" 1 £")]
+    [InlineData(" 1€")]
+    [InlineData(" 1,000 units")]
+    [InlineData(" 1.5 km")]
+    [InlineData(" 3-5 days")]
+    [InlineData(" 3:1")]
+    [InlineData(" 5-a-side")]
+    [InlineData(" 2 people.")]
+    public void Phone_a_following_quantity_or_time_keeps_its_first_digit(string tail)
+    {
+        foreach (var number in new[] { "01632 96012", "01632-96012", "+44 1632 96012", "0044 1632 96012" })
+        {
+            foreach (var head in new[] { "", "Call ", "Tel: " })
+            {
+                var text = head + number + tail;
+                var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+                Assert.Equal(number, Slice(text, found));
+                Assert.Equal("+44163296012", found.Canonical!.Value.Value);
+            }
+        }
+    }
+
+    // Ambiguous: nothing goes on from the lone digit (or it is joined to the number by a hyphen or a dot), so it stays covered as before.
+    [Theory]
+    [InlineData("01632 96012 1", "")]
+    [InlineData("01632 96012 1", ".")]
+    [InlineData("01632 96012 1", ", thanks")]
+    [InlineData("01632 96012 1", " (home)")]
+    [InlineData("01632 96012 1", "\nDec")]
+    [InlineData("01632 96012 1", "\tpeople")]
+    [InlineData("01632 96012 1", " - call")]
+    [InlineData("01632 96012 1", " 9:30")]
+    [InlineData("01632-96012-1", " Dec")]
+    [InlineData("01632.96012.1", " people")]
+    public void Phone_an_ambiguous_last_digit_is_not_cut_off(string number, string tail)
+    {
+        var text = $"Call {number}{tail}";
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal(number, Slice(text, found));
+    }
+
+    // The last digit of a conventionally written number is never taken for something else, whatever follows.
+    [Theory]
+    [InlineData("01632 960123")]
+    [InlineData("07700 900123")]
+    [InlineData("07700 900 123")]
+    [InlineData("020 7946 0123")]
+    [InlineData("0161 496 0123")]
+    [InlineData("+44 20 7946 0123")]
+    public void Phone_a_full_number_keeps_its_last_digit(string number)
+    {
+        foreach (var tail in new[] { " people", " pm", " Dec", "%", " 2 people", ".5", ",000" })
+        {
+            var text = $"Call {number}{tail}";
+            var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+            Assert.Equal(number, Slice(text, found));
+        }
+    }
+
+    // A ten-digit 01 number written together is a number behind a label, on its own or with anything after it. Without a label it is still not read.
+    [Theory]
+    [InlineData("")]
+    [InlineData(" 9:30")]
+    [InlineData(" 9.30")]
+    [InlineData(" 10 people")]
+    [InlineData(" 2명")]
+    [InlineData(" 2 people")]
+    [InlineData(" 1st")]
+    public void Phone_a_labelled_ten_digit_number_written_together_is_found(string tail)
+    {
+        foreach (var head in new[] { "Tel: ", "Phone: ", "Mobile\n" })
+        {
+            var text = head + "0163296012" + tail;
+            var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+            Assert.Equal("0163296012", Slice(text, found));
+            Assert.Equal("+44163296012", found.Canonical!.Value.Value);
+        }
+
+        Assert.Empty(Run(new UkPhoneCandidateDetector(), "Ref 0163296012" + (tail == " 2 people" ? "" : tail)));
+    }
+
     // Written without a separator, a ten-digit number is read behind a label only together with what follows; the day is still left out.
     [Fact]
     public void Phone_a_labelled_contiguous_number_leaves_the_day_too()

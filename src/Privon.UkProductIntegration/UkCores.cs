@@ -671,24 +671,25 @@ public static class UkPhone
     private const string Label = @"(?:tel(?:ephone)?|phone|mobile|mob|cell|call|fax|contact(?:[ ]number)?)\.?";
 
     private static readonly Regex LabelledContiguous = UkPatterns.Make(
-        UkPatterns.Before + Label + UkPatterns.GapOpt + @"(?<![0-9])(?<v>0[1-37][0-9]{9})" + UkPatterns.After, ignoreCase: true);
+        UkPatterns.Before + Label + UkPatterns.GapOpt + @"(?<![0-9])(?<v>0[1-37][0-9]{9}|01[0-9]{8})" + UkPatterns.After, ignoreCase: true);
 
     // Matches (empty) exactly where a phone label and its gap end: asked at the first character of a candidate.
     private static readonly Regex LabelEndsHere = UkPatterns.Make(@"\G(?<=" + UkPatterns.Before + Label + UkPatterns.GapOpt + ")", ignoreCase: true);
 
-    // A day of the month written before a month name, or as day/month.
-    private static readonly Regex DayBeforeMonth = UkPatterns.Make(
-        @"\G" + Day + @"(?:[  \-.](?:of[  ])?(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?!\p{L})|/" +
-        Month + @"(?![0-9]))", ignoreCase: true);
+    // Something that goes on from a digit into other information: after blanks, a letter or a unit sign ("2 people", "1 pm", "5 %"); or joined straight on, a unit
+    // sign, or one punctuation mark and more text ("1/12", "1,000", "1.5", "1-Dec"). A line break, a tab, a bracket or a sentence mark followed by a blank is not.
+    private static readonly Regex GoesOn = UkPatterns.Make(@"\G(?:[  ]+[\p{L}\p{S}%‰]|[\p{S}%‰]|[,.:/'’\-][\p{L}\p{N}])");
 
     /// <summary>
-    /// The candidate's length, or, when its last group is the day of a date that follows ("01632 96012 1 Dec"), the length without that group -- only when what remains is
-    /// still a number, so the date keeps its day and no digit of a number is ever left behind.
+    /// THE BOUNDARY between a number and what is written after it. Only a ten-digit 01 number (nine after "+44") can be read two ways, with or without one more digit.
+    /// That digit belongs to what follows, not to the number, when all of this holds: it stands alone behind a blank; something goes on from it
+    /// (<see cref="GoesOn"/>); and the number is complete without it. Otherwise it stays covered -- a digit joined to the number, or followed by nothing, cannot be told
+    /// apart from the number. A conventionally written number never ends in a lone digit, so its last digit is never given away.
     /// </summary>
-    private static int LengthWithoutFollowingDay(string text, Group candidate)
+    private static int LengthOfTheNumber(string text, Group candidate)
     {
-        int cut = candidate.Value.LastIndexOfAny([' ', '-', '.']);
-        if (cut < 0 || !DayBeforeMonth.IsMatch(text, candidate.Index + cut + 1)) return candidate.Length;
+        int cut = candidate.Length - 2;
+        if (cut < 1 || candidate.Value[cut] != ' ' || !GoesOn.IsMatch(text, candidate.Index + candidate.Length)) return candidate.Length;
         return NumberOf(candidate.Value[..cut]) is null ? candidate.Length : cut;
     }
 
@@ -721,7 +722,7 @@ public static class UkPhone
         var written = new Written(text);
         foreach (var v in International.SelectMany(written.Numbers))
         {
-            int length = LengthWithoutFollowingDay(text, v);
+            int length = LengthOfTheNumber(text, v);
             if (NumberOf(v.Value[..length]) is { } nsn) hits.Add(new UkHit(v.Index, length, "+44" + nsn, RiskLevel.Level2, DetectionConfidence.High, ResolutionEvidence.S));
         }
 
@@ -738,7 +739,7 @@ public static class UkPhone
             bool mobile = digits.Length >= 2 && digits[1] == '7';
             if (!mobile && !separated) continue;                         // a contiguous landline-shaped run needs a label (above)
             if (digits.Length != 11 && !(digits.Length == 10 && digits[1] == '1' && separated)) continue;
-            int length = LengthWithoutFollowingDay(text, v);
+            int length = LengthOfTheNumber(text, v);
             if (NumberOf(v.Value[..length]) is { } nsn) hits.Add(new UkHit(v.Index, length, "+44" + nsn, RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.S));
         }
 
