@@ -521,6 +521,76 @@ public sealed class UkDetectorTests
     [InlineData("07700900123B")]
     public void Phone_other_shapes_are_not_found(string text) => Assert.Empty(Run(new UkPhoneCandidateDetector(), text));
 
+    // A date or a time is never a phone number, whatever separator it is written with.
+    [Theory]
+    [InlineData("01-12-2026 10:30")]
+    [InlineData("01.12.2026 10:30")]
+    [InlineData("01 12 2026 10:30")]
+    [InlineData("01-12-2026 9.30")]
+    [InlineData("02-12-2026 9.30")]
+    [InlineData("03.12.2026 9.30")]
+    [InlineData("07-12-2026 9.30")]
+    [InlineData("01-12-26 10.30")]
+    [InlineData("01.12.26 1030")]
+    [InlineData("01-12-2026 100")]
+    [InlineData("01-12-2026 103000")]
+    [InlineData("01-31-2026 9.30")]
+    [InlineData("2026-01-12 103000")]
+    [InlineData("2026.01.12 100200")]
+    [InlineData("01.30 10.45 12.00")]
+    [InlineData("Meeting 01-03-2026 09:15 in room 4")]
+    [InlineData("Backup 01-12-2026 10:30:45 finished")]
+    public void Phone_dates_and_times_are_not_read_as_numbers(string text) => Assert.Empty(Run(new UkPhoneCandidateDetector(), text));
+
+    // A number followed by a time, a date or a short count is still a number.
+    [Theory]
+    [InlineData("07700 900123", " 10:30")]
+    [InlineData("07700 900123", " 9:30")]
+    [InlineData("07700 900123", " 9.30")]
+    [InlineData("07700 900123", " 1 Dec 2026")]
+    [InlineData("07700 900123", " 5-12-2026")]
+    [InlineData("07700 900123", " 1/12/2026")]
+    [InlineData("07700 900123", " 12-01-2026")]
+    [InlineData("07700 900123", " 2026")]
+    [InlineData("07700 900123", " 2 people")]
+    [InlineData("07700-900-123", " 1 time")]
+    [InlineData("020 7946 0123", " 9:30")]
+    [InlineData("0161 496 0123", " 5 Jan")]
+    [InlineData("01632 96012", " 10:30")]
+    public void Phone_numbers_followed_by_a_date_time_or_count_are_still_found(string number, string tail)
+    {
+        var text = $"Call {number}{tail}";
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal(number, Slice(text, found));
+    }
+
+    // A number next to a date is found on its own: only the date's own characters are set aside.
+    [Theory]
+    [InlineData("01-12-2026 ", "07700 900123")]
+    [InlineData("01.12.2026 ", "020 7946 0123")]
+    [InlineData("01 12 2026 ", "01632 960123")]
+    [InlineData("01-12-2026 10:30 ", "07700 900123")]
+    [InlineData("01-12-2026 9.30 ", "020 7946 0123")]
+    [InlineData("2026-01-12 ", "0161 496 0123")]
+    [InlineData("Moved 10:01 ", "07700 900123")]
+    [InlineData("Moved 10.01 ", "020 7946 0123")]
+    [InlineData("Since 01-12-26, ring ", "07700.900.123")]
+    public void Phone_numbers_after_a_date_or_time_are_found_exactly(string head, string number)
+    {
+        var text = head + number;
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal(number, Slice(text, found));
+    }
+
+    // A date somewhere in the text never switches phone detection off.
+    [Fact]
+    public void Phone_a_document_with_dates_keeps_every_number()
+    {
+        const string text = "Date: 01-12-2026 10:30\nMobile: 07700 900123\nOffice 020 7946 0123 (open 09.00 to 17.30 from 03-12-2026)\n+44 161 496 0123 on 01/12/2026";
+        var found = Run(new UkPhoneCandidateDetector(), text);
+        Assert.Equal(new[] { "07700 900123", "020 7946 0123", "+44 161 496 0123" }, found.Select(c => Slice(text, c)).ToArray());
+    }
+
     // ---------------------------------------------------------------------------------------------------------------- Address
 
     [Theory]

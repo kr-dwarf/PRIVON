@@ -517,18 +517,33 @@ public static class UkBankAccount
 }
 
 /// <summary>
-/// UK telephone numbers (Ofcom's numbering plan could not be retrieved by an automated reader; the rules below are the structural ones that are stable and widely
-/// documented). Found: mobile 07 + 9 digits (070 personal numbering and 076 pagers excluded), geographic 01/02 and non-geographic 03 numbers of 11 digits, and the +44 / 0044
-/// forms. Geographic and 03 numbers must be written with a separator or sit next to a phone label; a contiguous 11-digit run is only read when it is a mobile number.
-/// Freephone, premium-rate and other service numbers (08, 09) identify organisations, not people, and are not read.
+/// UK telephone numbers. The mobile ranges (071-075, 077-079) follow Ofcom's numbering data (second reading, see docs/uk-pack.md); the other rules are the structural ones
+/// that are stable and widely documented. Found: mobile 07 + 9 digits (070 personal numbering and 076 pagers excluded), geographic 01/02 and non-geographic 03 numbers of
+/// 11 digits (some 01 numbers have 10), and the +44 / 0044 forms. Geographic and 03 numbers must be written with a separator or sit next to a phone label; a contiguous
+/// 11-digit run is only read when it is a mobile number. Freephone, premium-rate and other service numbers (08, 09) identify organisations, not people, and are not read.
+/// The digits of a date or a time never belong to a number: they are set aside before matching, and nothing else in the text is.
 /// </summary>
 public static class UkPhone
 {
     private static readonly Regex International = UkPatterns.Make(
         @"(?<![\p{L}\p{N}+])(?<v>(?:\+|00)[ ]?44(?:[ \-.]?\(0\))?(?:[ \-.]?[0-9]){9,10})" + UkPatterns.After);
 
+    // Exact lengths, longest first: a number followed by another short group ("... 9:30", "... 2 people") is still that number.
     private static readonly Regex National = UkPatterns.Make(
-        @"(?<![\p{L}\p{N}+])(?<v>0[1-37](?:[ \-.]?[0-9]){8,10})" + UkPatterns.After);
+        @"(?<![\p{L}\p{N}+])(?<v>0[1-37](?:[ \-.]?[0-9]){9}|01(?:[ \-.]?[0-9]){8})" + UkPatterns.After);
+
+    private const string Day = "(?:0?[1-9]|[12][0-9]|3[01])";
+
+    private const string Month = "(?:0?[1-9]|1[0-2])";
+
+    // Day-month-year, month-day-year and year-month-day with one separator used twice (a two-digit year never with blanks), clock times with a colon, and a
+    // free-standing clock time with a dot. Slash dates cannot be part of a number but are listed so that one rule covers every written date.
+    private static readonly Regex DateOrTime = UkPatterns.Make(
+        @"(?<![0-9])(?:(?:" + Day + @"(?<s>[\-./ ])" + Month + "|" + Month + @"(?<s>[\-./ ])" + Day + @")\k<s>(?:19|20)[0-9]{2}" +
+        "|(?:" + Day + @"(?<t>[\-./])" + Month + "|" + Month + @"(?<t>[\-./])" + Day + @")\k<t>[0-9]{2}" +
+        @"|(?:19|20)[0-9]{2}(?<u>[\-./ ])" + Month + @"\k<u>" + Day +
+        @"|[0-9]{1,2}(?::[0-9]{2}){1,2}" +
+        @"|(?<![^\s(\[])(?:[01]?[0-9]|2[0-3])\.[0-5][0-9](?!\.[0-9]))(?![0-9])");
 
     private static readonly Regex LabelledContiguous = UkPatterns.Make(
         UkPatterns.Before + @"(?:tel(?:ephone)?|phone|mobile|mob|cell|call|fax|contact(?:[ ]number)?)\.?" + UkPatterns.GapOpt +
@@ -548,6 +563,9 @@ public static class UkPhone
     internal static IReadOnlyList<UkHit> Scan(string text)
     {
         var hits = new List<UkHit>();
+
+        // Same length, so every position still points into the raw text; '#' is neither a digit nor a separator.
+        text = DateOrTime.Replace(text, static m => new string('#', m.Length));
         foreach (Match m in International.Matches(text))
         {
             var v = m.Groups["v"];
