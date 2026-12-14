@@ -691,6 +691,54 @@ public sealed class UkDetectorTests
         }
     }
 
+    // The day of a date written after a number belongs to the date: it is neither replaced nor part of the number.
+    [Theory]
+    [InlineData("01632 96012", " 1 Dec", "+44163296012")]
+    [InlineData("01632 96012", " 1 Dec 2026", "+44163296012")]
+    [InlineData("01632 96012", " 1 December", "+44163296012")]
+    [InlineData("01632 96012", " 1-Dec-2026", "+44163296012")]
+    [InlineData("01632 96012", " 1.Jan", "+44163296012")]
+    [InlineData("01632 96012", " 3 may", "+44163296012")]
+    [InlineData("01632 96012", " 9 Sept 2026", "+44163296012")]
+    [InlineData("01632 96012", " 1/12", "+44163296012")]
+    [InlineData("01632 96012", " 1 of December", "+44163296012")]
+    [InlineData("01632-96012", " 1 Dec", "+44163296012")]
+    [InlineData("+44 1632 96012", " 1 Dec", "+44163296012")]
+    [InlineData("0044 1632 96012", " 1 Dec", "+44163296012")]
+    public void Phone_the_day_of_a_following_date_is_left_in_the_text(string number, string tail, string canonical)
+    {
+        foreach (var head in new[] { "", "Tel: ", "Phone: ", "Call " })
+        {
+            var text = head + number + tail;
+            var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+            Assert.Equal(number, Slice(text, found));
+            Assert.Equal(canonical, found.Canonical!.Value.Value);
+        }
+    }
+
+    // Written without a separator, a ten-digit number is read behind a label only together with what follows; the day is still left out.
+    [Fact]
+    public void Phone_a_labelled_contiguous_number_leaves_the_day_too()
+    {
+        const string text = "Tel: 0163296012 1 Dec";
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal("0163296012", Slice(text, found));
+    }
+
+    // Nothing is cut off when what would remain is not a number: the whole run stays covered, so no digit of a number is left behind.
+    [Theory]
+    [InlineData("07700 90012 1", " Dec")]
+    [InlineData("+44 7700 90012 3", " May")]
+    [InlineData("020 7946 012 3", " May")]
+    [InlineData("020 7946 01 23", " May")]
+    [InlineData("01632 960123", " 1 Dec")]
+    public void Phone_a_number_is_never_shortened_into_a_non_number(string number, string tail)
+    {
+        var text = $"Call {number}{tail}";
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal(number, Slice(text, found));
+    }
+
     // "+44" and "0044" say "telephone number" themselves; no label is needed.
     [Theory]
     [InlineData("+44 20 30 10 2045")]

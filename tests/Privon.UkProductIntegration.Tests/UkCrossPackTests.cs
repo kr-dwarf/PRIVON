@@ -61,6 +61,20 @@ public sealed class UkCrossPackTests
         Assert.Empty(Over(DetectionPipeline.CreateDefault().Detect(text), text, "07700 900123"));
     }
 
+    // Through the whole pipeline, so that no other detector takes the date's day back in.
+    [Theory]
+    [InlineData("Call 01632 96012 1 Dec", "01632 96012")]
+    [InlineData("Tel: 01632 96012 1 Dec 2026", "01632 96012")]
+    [InlineData("Phone: +44 1632 96012 1 December", "+44 1632 96012")]
+    public void The_day_of_a_date_after_a_number_survives_every_pack(string text, string number)
+    {
+        foreach (var pipeline in new[] { UkOnly(), AllOn() })
+        {
+            var found = Assert.Single(pipeline.Detect(text).Candidates);
+            Assert.Equal(number, text.Substring(found.Span.Start, found.Span.Length));
+        }
+    }
+
     [Fact]
     public void The_uk_passport_label_with_the_us_pack_on_still_yields_one_protected_candidate()
     {

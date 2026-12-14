@@ -676,6 +676,33 @@ public static class UkPhone
     // Matches (empty) exactly where a phone label and its gap end: asked at the first character of a candidate.
     private static readonly Regex LabelEndsHere = UkPatterns.Make(@"\G(?<=" + UkPatterns.Before + Label + UkPatterns.GapOpt + ")", ignoreCase: true);
 
+    // A day of the month written before a month name, or as day/month.
+    private static readonly Regex DayBeforeMonth = UkPatterns.Make(
+        @"\G" + Day + @"(?:[  \-.](?:of[  ])?(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?!\p{L})|/" +
+        Month + @"(?![0-9]))", ignoreCase: true);
+
+    /// <summary>
+    /// The candidate's length, or, when its last group is the day of a date that follows ("01632 96012 1 Dec"), the length without that group -- only when what remains is
+    /// still a number, so the date keeps its day and no digit of a number is ever left behind.
+    /// </summary>
+    private static int LengthWithoutFollowingDay(string text, Group candidate)
+    {
+        int cut = candidate.Value.LastIndexOfAny([' ', '-', '.']);
+        if (cut < 0 || !DayBeforeMonth.IsMatch(text, candidate.Index + cut + 1)) return candidate.Length;
+        return NumberOf(candidate.Value[..cut]) is null ? candidate.Length : cut;
+    }
+
+    /// <summary>The national significant number of a written number (national, or "+44"/"0044" form), or null when it is not a personal UK number shape.</summary>
+    private static string? NumberOf(string written)
+    {
+        string digits = UkPatterns.Digits(written);
+        bool international = written[0] == '+' || digits.StartsWith("00", StringComparison.Ordinal);
+        if (!international) return digits.Length > 1 ? Nsn(digits[1..]) : null;
+        if (written.Contains("(0)", StringComparison.Ordinal)) digits = digits.Remove(digits.IndexOf('0', written[0] == '+' ? 2 : 4), 1);   // the national-prefix zero shown in brackets
+        digits = digits.StartsWith("0044", StringComparison.Ordinal) ? digits[4..] : digits.StartsWith("44", StringComparison.Ordinal) ? digits[2..] : digits;
+        return Nsn(digits);
+    }
+
     /// <summary>Returns the national significant number (without the leading 0) when <paramref name="digits"/> (all digits, with country code or leading 0 removed) is a personal UK number shape, else null.</summary>
     private static string? Nsn(string nsn)
     {
@@ -694,10 +721,8 @@ public static class UkPhone
         var written = new Written(text);
         foreach (var v in International.SelectMany(written.Numbers))
         {
-            string digits = UkPatterns.Digits(v.Value);
-            if (v.Value.Contains("(0)", StringComparison.Ordinal)) digits = digits.Remove(digits.IndexOf('0', v.Value.StartsWith('+') ? 2 : 4), 1);   // the national-prefix zero shown in brackets
-            digits = digits.StartsWith("0044", StringComparison.Ordinal) ? digits[4..] : digits.StartsWith("44", StringComparison.Ordinal) ? digits[2..] : digits;
-            if (Nsn(digits) is { } nsn) hits.Add(new UkHit(v.Index, v.Length, "+44" + nsn, RiskLevel.Level2, DetectionConfidence.High, ResolutionEvidence.S));
+            int length = LengthWithoutFollowingDay(text, v);
+            if (NumberOf(v.Value[..length]) is { } nsn) hits.Add(new UkHit(v.Index, length, "+44" + nsn, RiskLevel.Level2, DetectionConfidence.High, ResolutionEvidence.S));
         }
 
         foreach (Match m in LabelledContiguous.Matches(text))
@@ -713,7 +738,8 @@ public static class UkPhone
             bool mobile = digits.Length >= 2 && digits[1] == '7';
             if (!mobile && !separated) continue;                         // a contiguous landline-shaped run needs a label (above)
             if (digits.Length != 11 && !(digits.Length == 10 && digits[1] == '1' && separated)) continue;
-            if (Nsn(digits[1..]) is { } nsn) hits.Add(new UkHit(v.Index, v.Length, "+44" + nsn, RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.S));
+            int length = LengthWithoutFollowingDay(text, v);
+            if (NumberOf(v.Value[..length]) is { } nsn) hits.Add(new UkHit(v.Index, length, "+44" + nsn, RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.S));
         }
 
         return UkHits.Merge(hits);
