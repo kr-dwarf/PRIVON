@@ -289,9 +289,9 @@ Care check digit and the mobile ranges rest on a second reading of the official 
 
 **Things to know:**
 
-- **A date followed by a time can be mistaken for a phone number.** With UK detection on, a
-  string such as `01-12-2026 10:30` is read as a UK phone number and part of it is replaced.
-  Check the pasted text when it contains dates and times.
+- Written dates and clock times are not read as phone numbers. An unusual form can still be
+  mistaken for one: a date written with spaces and a two-digit year, or without a year, followed
+  by a time written without `:` or `.` (for example `01 12 26 1030`).
 - Turning UK detection off does not mean a UK-looking value stays unchanged. Another detector
   that reads the same shape still protects it: the U.S. pack (passport number, full name), or
   the Korean phone rule (a CHI number that starts like a Korean mobile number). This is extra
