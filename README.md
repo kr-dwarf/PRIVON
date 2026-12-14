@@ -16,13 +16,14 @@
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
-- **Status:** beta. This document describes the v0.4.1-beta line, published as a **pre-release** on December 11, 2026 (KST) — see [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Country packs:** U.S., Japan and United Kingdom detection are optional and off until you turn them on.
+- **Status:** beta. This document describes the v0.4.2-beta line, which is **in preparation and not yet published**. The latest published release is v0.4.1-beta, a **pre-release** of December 11, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.1-beta release line, published as a
-> pre-release whose release verification is incomplete (see
+> 1.0-level stability. This document describes the v0.4.2-beta release line, which is not yet
+> published and whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
-> v0.3.2-beta and v0.4.0-beta have already been published on GitHub (see
+> v0.3.2-beta, v0.4.0-beta and v0.4.1-beta have already been published on GitHub (see
 > [Release provenance](#release-provenance)). The
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page lists the releases that are
 > actually published, and [Release provenance](#release-provenance) records the verified
@@ -88,17 +89,18 @@ The clipboard itself is changed before you paste, so ChatGPT receives the protec
 not the original phone number.
 
 > Note for English-speaking readers: the bracketed placeholder label itself
-> (`[전화번호1]`, "phone number 1") is currently always in Korean, regardless of the
-> language of the surrounding text you copy — this is current behavior, not a
-> translation gap in this README.
+> (`[전화번호1]`, "phone number 1") is in Korean, regardless of the language of the
+> surrounding text you copy — this is current behavior, not a translation gap in this
+> README. Some types added by the country packs use ASCII labels instead (for example
+> `[NI-NUMBER1]`).
 
 ---
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the QA target for v0.4.1-beta (its release verification
+- Windows 11 (64-bit, win-x64) — the QA target for v0.4.2-beta (its release verification
   is incomplete; see Verification Status). Earlier beta releases documented Windows 10 / 11; no new
-  Windows 10 verification is claimed for v0.4.1-beta.
+  Windows 10 verification is claimed for v0.4.2-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the authenticated **Claude Desktop** application: the
   non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
@@ -106,14 +108,16 @@ not the original phone number.
   package, an unsigned or differently signed build, and name-only lookalikes are not
   accepted, and unrecognized identities are not accepted; copies made while such an app is in
   front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
-  machine for v0.4.1-beta; the non-packaged Claude Desktop path is **implemented but not verified on a
-  real device** (no such installation was available for QA).
+  machine for v0.4.1-beta and for the v0.4.2-beta candidate (including UK values); the non-packaged
+  Claude Desktop path is **implemented but not verified on a real device**, with UK values or any
+  other (no such installation was available for QA).
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
   `https://gemini.google.com`, `https://grok.com`, and `https://chat.deepseek.com`, through
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
   malformed, or other origins are not supported. **Verification state:** the extension and its
   authorization logic are covered by automated tests; the path has **not been verified on a real
-  browser for v0.4.1-beta** — treat it as implemented, not verified.
+  browser for v0.4.1-beta or v0.4.2-beta**, with UK values or any other — treat it as implemented,
+  not verified.
 - **How to read the verification states above:** they say what has been verified and what this project claims. They are
   not an on/off switch. The product does not disable the non-packaged Claude Desktop or Chrome web paths: when the
   foreground identity or the authenticated Chrome tab meets the conditions listed here, PRIVON processes the copy even
@@ -145,8 +149,10 @@ PRIVON currently attempts to detect and protect the following categories:
 - MAC addresses
 - GPS/location coordinates
 
-The U.S. categories are separate and optional; see
-[U.S. personal information detection](#us-personal-information-detection-optional-off-by-default).
+The U.S., Japan and United Kingdom categories are separate and optional; see
+[U.S.](#us-personal-information-detection-optional-off-by-default),
+[Japan](#japan-personal-information-detection-optional-off-by-default) and
+[United Kingdom](#united-kingdom-personal-information-detection-optional-off-by-default) detection.
 
 > Even for these categories, detection can miss or misjudge values depending on context.
 > PRIVON does not aim for "perfect detection" — please also read
@@ -202,14 +208,14 @@ live:
   value you never want protected)
 - Reset protection scope back to the default (every category on)
 - Reset your exception list
-- Turn U.S. personal information detection on or off (it is off until you turn it on; see
-  below)
+- Turn U.S., Japan or United Kingdom personal information detection on or off (each is off until
+  you turn it on; see below)
 - Your choices are saved locally and persist across restarts
 - If PRIVON's encrypted local storage is currently unavailable, Settings honestly shows
   this degraded state rather than silently pretending your changes were saved
 
-Not yet live: Name, Address, and Company have no working detector yet, so they have no
-Settings control of their own — there is nothing to turn on or off for them. Settings has
+Not yet live: outside the optional country packs, Name, Address, and Company have no working
+detector, so they have no Settings control of their own. Settings has
 no Undo/Restore for a change you already made; a reset restores defaults, it does not step
 back through history.
 
@@ -245,11 +251,55 @@ numbers, postal addresses and labelled personal names. Numbers of these kinds ar
 exact shape the official source gives; a bare run of digits is never treated as an identifier. Values of the highest sensitivity (Level 3) are protected at once, together with
 every other value the policy protects or asks about in the same copy (see [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)); the confirmation prompt
 is only the fallback when that automatic write fails. Uncheck the box to turn it off again; your choice is kept across restarts. If PRIVON cannot verify the saved enablement record, Japan detection stays
-off, and both Settings and the tray menu's "Japan Detection" line say so (that line is part of the v0.4.1-beta source and is not yet verified). The line reports saved settings only, for
+off, and both Settings and the tray menu's "Japan Detection" line say so (the line was added in v0.4.1-beta; the states "Not Enabled", "On (configured)" and "Off (enablement record unverified)" were observed in isolated QA of the v0.4.2-beta candidate). The line reports saved settings only, for
 example "Not Enabled", "Off (your setting)", "On (configured)", "On (saved setting unverified)" or "Off (enablement record unverified)"; it does not show that detectors are running, that
 anything you copied was protected, or that a send is safe. "Not Enabled" means that no verified enablement record was found, which is not proof that it was never enabled. Enablement
 records and on/off settings of different countries are kept in shared files: saving a setting over a missing or damaged file replaces that file as a whole, which can discard another
 country's saved entry. PRIVON does not repair or re-enable anything automatically. What is and is not covered is listed in [docs/japan-pack.md](docs/japan-pack.md).
+
+### United Kingdom personal information detection (optional, off by default)
+
+UK detection is **not enabled automatically** -- not on a new installation and not when you
+update. To enable it, open Settings, find **Country Scope**, and check **United Kingdom
+personal information detection**. It has its own setting, separate from the U.S. and Japan
+settings and from Korean and Global detection. It does not re-check text you copied earlier.
+
+| Value | What PRIVON needs to recognize it |
+|---|---|
+| National Insurance number | the official prefix and suffix rules; found with or without a label |
+| NHS number, Health and Care number | a label and a valid check digit |
+| Scottish CHI number | a label, a date at the start and a valid check digit |
+| Unique Taxpayer Reference (UTR) | a label |
+| UK passport number | a `passport` label |
+| Driving licence number | Great Britain: protected at once with a label; without one you are asked first. Northern Ireland: a label |
+| Bank details | a labelled account number or sort code, a hyphenated sort code followed by an account number, or a GB IBAN |
+| Phone number | `+44` forms, `07` mobile numbers, and `01` / `02` / `03` numbers (a landline written without separators needs a label) |
+| Address | a house number, street and postcode on one line |
+| Name | a name label, or a title such as Mr or Dr (you are asked first for a title or a bare `name:`) |
+
+**Not detected:** NHS, CHI, Health and Care, UTR and account numbers without a label; a
+postcode on its own; immigration identifiers; names without a label or title; company or VAT
+numbers; the meaning of text (for example a description of a health condition).
+
+**Basis and its limits:** the structure of `01` / `02` / `03` numbers, the postcode format, the
+date layout used for an unlabelled Great Britain licence number, the account and sort code
+shapes and the IBAN rule were not checked against a primary source here. The NHS / Health and
+Care check digit and the mobile ranges rest on a second reading of the official pages. See
+[docs/uk-pack.md](docs/uk-pack.md).
+
+**Things to know:**
+
+- **A date followed by a time can be mistaken for a phone number.** With UK detection on, a
+  string such as `01-12-2026 10:30` is read as a UK phone number and part of it is replaced.
+  Check the pasted text when it contains dates and times.
+- Turning UK detection off does not mean a UK-looking value stays unchanged. Another detector
+  that reads the same shape still protects it: the U.S. pack (passport number, full name), or
+  the Korean phone rule (a CHI number that starts like a Korean mobile number). This is extra
+  protection, not a failure.
+- The three countries' records share files. If a record is damaged, all country packs turn off.
+  Turning one on again leaves the others off, so **check all three switches**.
+- The tray menu's "UK Detection" line reports saved settings only; it does not show that anything
+  you copied was protected.
 
 ### Chrome connection and reconnection
 
@@ -330,7 +380,7 @@ PRIVON does not claim or guarantee any of the following:
   cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
   managers); PRIVON does not remove it from those places. This residual exposure (known
   internally as O-3) remains open.
-- A "verified" state that includes the composer. In v0.4.1-beta the status named
+- A "verified" state that includes the composer. In v0.4.1-beta and v0.4.2-beta the status named
   "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
   that the text in a composer was read back or matched, and a composer-level check is not
   part of the released status.
@@ -339,7 +389,7 @@ PRIVON does not claim or guarantee any of the following:
 
 ## Privacy Design
 
-The statements below describe the current source code. The automated tests and device checks for v0.4.1-beta have not been re-run (see [Verification Status](#verification-status)).
+The statements below describe the current source code; see [Verification Status](#verification-status) for what was tested.
 
 - All detection and protection processing is performed locally.
 - No telemetry is sent by PRIVON's own code. One exception outside PRIVON's code: the .NET runtime embedded in the
@@ -437,7 +487,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the intended QA target for v0.4.1-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.4.2-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -477,12 +527,12 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.4.1-beta"
+.\tools\publish-release.ps1 -Version "0.4.2-beta"
 ```
 
 (The command above shows the invocation shape. This README does not claim that a certified
-v0.4.1-beta desktop release package has been published. The planned release tag is
-`v0.4.1-beta`. The script produces a ZIP and a SHA-256 checksum only; it performs no code
+v0.4.2-beta desktop release package has been published. The planned release tag is
+`v0.4.2-beta`. The script produces a ZIP and a SHA-256 checksum only; it performs no code
 signing, and this release line has no automatic updater.)
 
 ---
@@ -518,6 +568,19 @@ signing, and this release line has no automatic updater.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.4.2-beta verification status (in preparation, not published): partial — this is not
+> release approval.** For the candidate product code, the build, the safe unit tests and the
+> extension tests pass in GitHub Actions, and the managed integration suites ran with zero
+> failures on a disposable runner and in an isolated Windows QA account (one Windows test
+> skipped). On a real machine, with synthetic values and the ChatGPT desktop path, the QA
+> observed UK detection off by default and on, independence of the three country packs,
+> persistence across a restart, a damaged activation record, a store shared with a 0.4.1
+> candidate build, and diagnostic logs without raw values. **Not verified:** the Chrome web path
+> and non-packaged Claude Desktop (with UK values or any other), the tray line after turning UK
+> detection off, CPU and memory use for this version, and the final release ZIP. O-3 (below)
+> remains open and also applies to the UK's highest-sensitivity values. See
+> [release-gate.md](docs/release-gate.md).
 
 > **v0.4.1-beta verification status: partial — this is not release approval.** The results
 > listed above were obtained on earlier release lines or revisions. For the v0.4.1-beta
@@ -599,7 +662,7 @@ mean "works perfectly in every environment."
 
 - [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — published versions, ZIP files and SHA-256 checksums
 - [Release gate](docs/release-gate.md) — what is and is not verified, open risks
-- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md)
+- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md)
 - [GitHub release manual](docs/github-release-manual.md) — how a version is built, verified and published
 - [QA environment](docs/qa-environment.md) — how real-device QA is run safely
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
