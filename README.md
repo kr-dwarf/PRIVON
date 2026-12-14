@@ -293,8 +293,9 @@ Care check digit and the mobile ranges rest on a second reading of the official 
   to look like one is still read behind a phone label, with `+44`, or as a `02x` number. Without
   any of these, digits after another prefix that look like a date are treated as a date. A few
   unusual strings are still read as numbers: `01 12 26 1030`, `01-12 103000`, `0730 08.45 100`.
-  A ten-digit `01` number followed by a single digit (`01632 96012 1 Dec`) takes that digit
-  into the placeholder too.
+  The day of a date written after a number (`1 Dec`, `1/12`) stays in your text. A ten-digit
+  `01` number followed by a single digit and another word (`01632 96012 2 people`) still takes
+  that digit into the placeholder.
 - Turning UK detection off does not mean a UK-looking value stays unchanged. Another detector
   that reads the same shape still protects it: the U.S. pack (passport number, full name), or
   the Korean phone rule (a CHI number that starts like a Korean mobile number). This is extra
