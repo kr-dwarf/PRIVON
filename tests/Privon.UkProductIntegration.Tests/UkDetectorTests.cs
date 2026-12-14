@@ -615,7 +615,7 @@ public sealed class UkDetectorTests
             {
                 var number = groups[0];
                 for (int i = 1, c = code; i < groups.Length; i++, c /= 3) number += separators[c % 3] + groups[i];
-                foreach (var text in new[] { "Tel: " + number, number, "Call " + number + " today" })
+                foreach (var text in new[] { "Tel: " + number, number, "Call " + number + " today", number + " 2026" })
                 {
                     var found = Run(new UkPhoneCandidateDetector(), text);
                     if (found.Count != 1 || Slice(text, found[0]) != number) missed.Add(text);
@@ -646,11 +646,116 @@ public sealed class UkDetectorTests
         Assert.Equal(number, Slice(text, found));
     }
 
-    // A date written with a four-digit year never shares its digits with a number.
+    // A date set off as its own field ('-' or '.' after a different separator) is not part of an unlabelled number.
     [Theory]
     [InlineData("Lot 012 01-12-2026")]
     [InlineData("Batch 0123 1.2.2026")]
-    public void Phone_a_full_date_is_never_part_of_a_number(string text) => Assert.Empty(Run(new UkPhoneCandidateDetector(), text));
+    [InlineData("Ref 012 01.12.2026")]
+    [InlineData("Lot 012 01 12 2026")]
+    [InlineData("Ref 0123 01-01-26 10:30")]
+    [InlineData("Ref 0123 12.12.26")]
+    [InlineData("Ref 0123 456 01-12-2026")]
+    public void Phone_a_field_followed_by_a_written_date_is_not_a_number(string text) => Assert.Empty(Run(new UkPhoneCandidateDetector(), text));
+
+    // A year after a number does not turn the number's last four digits into a date.
+    [Theory]
+    [InlineData("", "020 7946 01 23")]
+    [InlineData("Tel: ", "020 7946 01 23")]
+    [InlineData("Phone: ", "020 7946-12 30")]
+    [InlineData("Call ", "0161 496 09 15")]
+    [InlineData("Tel: ", "020 7946 01-23")]
+    public void Phone_a_year_after_a_number_leaves_the_number_whole(string head, string number)
+    {
+        var text = $"{head}{number} 2026";
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal(number, Slice(text, found));
+    }
+
+    // Numbers whose digits also look like a time or a date: read with a phone label and without one.
+    [Theory]
+    [InlineData("01.21 234 5678", "+441212345678")]
+    [InlineData("020 30 10 2045", "+442030102045")]
+    [InlineData("020-30-10-2045", "+442030102045")]
+    [InlineData("020.30.10.2045", "+442030102045")]
+    [InlineData("020-30 10 2045", "+442030102045")]
+    [InlineData("020 30-10-2045", "+442030102045")]
+    [InlineData("020 30.10.2045", "+442030102045")]
+    public void Phone_a_number_that_looks_like_a_time_or_a_date_is_found(string number, string canonical)
+    {
+        foreach (var head in new[] { "", "Tel: ", "Phone: ", "Tel. ", "Mobile\n", "Contact number: " })
+        {
+            var text = head + number;
+            var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+            Assert.Equal(number, Slice(text, found));
+            Assert.Equal(canonical, found.Canonical!.Value.Value);
+        }
+    }
+
+    // "+44" and "0044" say "telephone number" themselves; no label is needed.
+    [Theory]
+    [InlineData("+44 20 30 10 2045")]
+    [InlineData("+44 20 30-10-2045")]
+    [InlineData("0044 20 30.10.2045")]
+    [InlineData("+44 20 7946 01.23")]
+    public void Phone_an_international_number_that_looks_like_a_date_is_found(string number)
+    {
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), number));
+        Assert.Equal(number, Slice(number, found));
+    }
+
+    // With a phone label the number is read however its groups are separated; the label says what the digits are.
+    [Fact]
+    public void Phone_a_labelled_number_is_found_whatever_it_looks_like()
+    {
+        string[] separators = [" ", "-", "."];
+        string[][] groupings = [["020", "30", "10", "2045"], ["020", "31", "12", "1999"], ["01.21", "234", "5678"], ["0161", "1", "2", "2026"]];
+        var missed = new List<string>();
+        foreach (var groups in groupings)
+        {
+            for (int code = 0; code < (int)Math.Pow(3, groups.Length - 1); code++)
+            {
+                var number = groups[0];
+                for (int i = 1, c = code; i < groups.Length; i++, c /= 3) number += separators[c % 3] + groups[i];
+                foreach (var head in new[] { "Tel: ", "Phone: " })
+                {
+                    var text = head + number;
+                    var found = Run(new UkPhoneCandidateDetector(), text);
+                    if (found.Count != 1 || Slice(text, found[0]) != number) missed.Add(text);
+                }
+            }
+        }
+
+        Assert.Empty(missed);
+    }
+
+    // A phone label does not turn a date, a clock time or a timetable into a number.
+    [Theory]
+    [InlineData("Call 01-12-2026 10:30")]
+    [InlineData("Phone: 01-12-2026 10:30")]
+    [InlineData("Tel: 01.12.2026 9.30")]
+    [InlineData("Phone: 01 12 2026 10:30")]
+    [InlineData("Tel: 2026-01-12 103000")]
+    [InlineData("Fax: 01-12-26 10.30")]
+    [InlineData("Tel: 01.30 10.45 12.00")]
+    [InlineData("Contact 03.12.2026 9.30")]
+    public void Phone_a_label_does_not_make_a_date_or_a_time_a_number(string text) => Assert.Empty(Run(new UkPhoneCandidateDetector(), text));
+
+    // A time that could start a number is a time when a whole number stands after it.
+    [Theory]
+    [InlineData("Ring after 07.30 ", "020 7946 0123", "")]
+    [InlineData("Call 01.30 ", "020 7946 0123", "")]
+    [InlineData("Call 01.30 ", "07700 900123", "")]
+    [InlineData("Since 02.15 ", "0161 496 0123", "")]
+    [InlineData("Tel: 03.45 ", "07700 900123", " today")]
+    [InlineData("Tel: ", "020 7946 0123", " 01-12-2026")]
+    [InlineData("Phone: ", "07700 900123", " 09.30")]
+    [InlineData("Tel: ", "01632 96012", " 5-12-2026")]
+    public void Phone_adjacent_times_and_dates_keep_the_number_whole(string head, string number, string tail)
+    {
+        var text = head + number + tail;
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal(number, Slice(text, found));
+    }
 
     // A date somewhere in the text never switches phone detection off.
     [Fact]
@@ -796,6 +901,9 @@ public sealed class UkDetectorTests
     [InlineData("NHS number: ")]
     [InlineData("12 Acacia Road, ")]
     [InlineData("Full name: A")]
+    [InlineData("01.30 100 4567 ")]
+    [InlineData("01.30 10.45 ")]
+    [InlineData("Tel: 01.30 100 4567 ")]
     public void Hostile_long_inputs_scan_in_bounded_time_without_throwing(string unit)
     {
         string text = string.Concat(Enumerable.Repeat(unit, 120_000 / unit.Length));

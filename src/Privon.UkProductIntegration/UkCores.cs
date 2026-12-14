@@ -521,9 +521,16 @@ public static class UkBankAccount
 /// that are stable and widely documented. Found: mobile 07 + 9 digits (070 personal numbering and 076 pagers excluded), geographic 01/02 and non-geographic 03 numbers of
 /// 11 digits (some 01 numbers have 10), and the +44 / 0044 forms. Geographic and 03 numbers must be written with a separator or sit next to a phone label; a contiguous
 /// 11-digit run is only read when it is a mobile number. Freephone, premium-rate and other service numbers (08, 09) identify organisations, not people, and are not read.
-/// DATES AND TIMES. A number candidate is found first, on the raw text, and then judged against the written dates and times it overlaps. A date with a four-digit year never
-/// shares digits with a number. A clock time or a two-digit-year date is part of the number only when it lies wholly inside the candidate and does not start it ("020 7946
-/// 01.23"); a candidate that starts with one, or stops in the middle of one, is not that number. Nothing else in the text is affected.
+/// DATES AND TIMES. A number candidate (exact length, prefix and boundaries as above) is found first, on the raw text, and then judged against the written dates and times it
+/// overlaps, in this order:
+///   1. It may not start inside one, or stop in the middle of one. One exception: when only a four-digit YEAR is left outside, and the day and month are the number's own last
+///      four digits, the year is a year after the number ("020 7946 01 23 2026") -- with blank-separated day and month, or behind a phone label.
+///   2. It may not start with a date. It may start with a clock time ("01.21 234 5678") only when no whole number stands after that time and, without a phone label, no other
+///      date or time is inside it.
+///   3. Further in, a clock time is part of the number ("020 7946 01.23"). A date (two- or four-digit year) is part of it behind a phone label, or in a three-digit 02x
+///      number, whose eight remaining digits are written in groups that can look like a date ("020 30 10 2045"); after any other prefix it is a field of its own
+///      ("012 01-12-2026").
+/// A phone label is the list the labelled contiguous rule already uses, directly before the number; "+44" and "0044" count as one. Nothing else in the text is affected.
 /// </summary>
 public static class UkPhone
 {
@@ -540,6 +547,9 @@ public static class UkPhone
     private static Regex InternationalOf(int digits) => UkPatterns.Make(
         @"(?<![\p{L}\p{N}+])(?<v>(?:\+|00)[ ]?44(?:[ \-.]?\(0\))?(?:[ \-.]?[0-9]){" + digits.ToString(CultureInfo.InvariantCulture) + "})" + UkPatterns.After);
 
+    // Longer than the longest written number with its separators ("0044 (0)20 7946 0123" and the like).
+    private const int NumberWindow = 40;
+
     private const string Day = "(?:0?[1-9]|[12][0-9]|3[01])";
 
     private const string Month = "(?:0?[1-9]|1[0-2])";
@@ -549,54 +559,99 @@ public static class UkPhone
         @"(?<![0-9])(?:(?:" + Day + @"(?<s>[\-./ ])" + Month + "|" + Month + @"(?<s>[\-./ ])" + Day + @")\k<s>(?:19|20)[0-9]{2}" +
         @"|(?:19|20)[0-9]{2}(?<u>[\-./ ])" + Month + @"\k<u>" + Day + ")(?![0-9])");
 
-    // A two-digit-year date (never with blanks), a clock time with a colon, and a free-standing clock time with a dot.
-    private static readonly Regex ShortDateOrTime = UkPatterns.Make(
-        "(?<![0-9])(?:(?:" + Day + @"(?<t>[\-./])" + Month + "|" + Month + @"(?<t>[\-./])" + Day + @")\k<t>[0-9]{2}" +
-        @"|[0-9]{1,2}(?::[0-9]{2}){1,2}" +
-        @"|(?<![^\s(\[])(?:[01]?[0-9]|2[0-3])\.[0-5][0-9](?!\.[0-9]))(?![0-9])");
+    // A two-digit-year date is never written with blanks.
+    private static readonly Regex ShortDate = UkPatterns.Make(
+        "(?<![0-9])(?:" + Day + @"(?<t>[\-./])" + Month + "|" + Month + @"(?<t>[\-./])" + Day + @")\k<t>[0-9]{2}(?![0-9])");
+
+    // A clock time with a colon, and a free-standing clock time with a dot.
+    private static readonly Regex ClockTime = UkPatterns.Make(
+        @"(?<![0-9])(?:[0-9]{1,2}(?::[0-9]{2}){1,2}|(?<![^\s(\[])(?:[01]?[0-9]|2[0-3])\.[0-5][0-9](?!\.[0-9]))(?![0-9])");
+
+    private enum WrittenKind { Time, ShortDate, FullDate }
 
     /// <summary>The written dates and times of one text, indexed by position so that judging a candidate costs only its own length.</summary>
     private sealed class Written
     {
-        private readonly List<(int Start, int End, bool FourDigitYear)> _tokens = [];
+        private readonly string _text;
+
+        private readonly List<(int Start, int End, WrittenKind Kind)> _tokens = [];
 
         private readonly int[] _owner;   // 0 = none, otherwise 1 + index into _tokens
 
         public Written(string text)
         {
+            _text = text;
             _owner = new int[text.Length];
-            Add(ShortDateOrTime.Matches(text), fourDigitYear: false);
-            Add(FullDate.Matches(text), fourDigitYear: true);    // added last: a full date wins the positions it shares
+            Add(ClockTime.Matches(text), WrittenKind.Time);
+            Add(ShortDate.Matches(text), WrittenKind.ShortDate);
+            Add(FullDate.Matches(text), WrittenKind.FullDate);    // added last: a full date wins the positions it shares
         }
 
-        private void Add(MatchCollection matches, bool fourDigitYear)
+        private void Add(MatchCollection matches, WrittenKind kind)
         {
             foreach (Match m in matches)
             {
-                _tokens.Add((m.Index, m.Index + m.Length, fourDigitYear));
+                _tokens.Add((m.Index, m.Index + m.Length, kind));
                 Array.Fill(_owner, _tokens.Count, m.Index, m.Length);
             }
         }
 
-        /// <summary>True when the candidate is a number in its own right (see the class remarks on dates and times).</summary>
-        public bool Allows(Group candidate)
+        /// <summary>True when the candidate is a number in its own right (the three rules in the class remarks).</summary>
+        private bool Allows(Group candidate)
         {
             int start = candidate.Index;
             int end = start + candidate.Length;
+            // "+44" and "0044" are a phone context of their own (no national number starts with two zeros).
+            bool? labelled = _text[start] == '+' || (_text[start] == '0' && _text[start + 1] == '0') ? true : null;
+            bool startsWithTime = false;
+            int others = 0;
+            int last = 0;
             for (int i = start; i < end; i++)
             {
-                if (_owner[i] == 0) continue;
-                var (tokenStart, tokenEnd, fourDigitYear) = _tokens[_owner[i] - 1];
-                if (fourDigitYear || tokenStart <= start || tokenEnd > end) return false;
+                if (_owner[i] == 0 || _owner[i] == last) continue;
+                last = _owner[i];
+                var (tokenStart, tokenEnd, kind) = _tokens[last - 1];
+                if (tokenStart < start) return false;
+                if (tokenEnd > end)
+                {
+                    bool yearAfterTheNumber = kind == WrittenKind.FullDate && tokenStart > start && end - tokenStart == 5 && tokenEnd - end == 5 &&
+                        (_text[tokenStart + 2] == ' ' || (labelled ??= Labelled(start)));
+                    if (!yearAfterTheNumber) return false;
+                    continue;
+                }
+
+                if (tokenStart == start)
+                {
+                    if (kind != WrittenKind.Time || NumberStandsAfter(tokenEnd, end)) return false;
+                    startsWithTime = true;
+                    continue;
+                }
+
+                others++;
+                if (kind != WrittenKind.Time && !HasAn02xPrefix(start) && !(labelled ??= Labelled(start))) return false;
             }
 
-            return true;
+            return !startsWithTime || others == 0 || (labelled ??= Labelled(start));
         }
 
-        /// <summary>Every match of <paramref name="pattern"/> that is allowed. After a refused candidate the search resumes one character later, not after it.</summary>
-        public IEnumerable<Group> Numbers(Regex pattern, string text)
+        private bool Labelled(int start) => LabelEndsHere.Match(_text, start) is { Success: true } m && m.Index == start;
+
+        // Looked for in a window that is longer than any number, never to the end of the text: the cost stays proportional to the candidate. The window starts at the
+        // end of a time, which is never followed by a digit, so no number can begin at its very first character and lose what stands before it.
+        private bool NumberStandsAfter(int position, int end)
         {
-            var m = pattern.Match(text);
+            string window = _text.Substring(position, Math.Min(_text.Length - position, end - position + NumberWindow));
+            return National.Concat(International).Any(pattern => pattern.Match(window) is { Success: true } m && position + m.Groups["v"].Index < end);
+        }
+
+        // "02x" written as its own group: the only UK numbers with a three-digit first group.
+        private bool HasAn02xPrefix(int start) =>
+            _text[start] == '0' && _text[start + 1] == '2' && char.IsAsciiDigit(_text[start + 2]) && !char.IsAsciiDigit(_text[start + 3]);
+
+        /// <summary>Every match of <paramref name="pattern"/> that is allowed. After a refused candidate the search resumes one character later, not after it.</summary>
+        public IEnumerable<Group> Numbers(Regex pattern)
+        {
+            var m = pattern.Match(_text);
             while (m.Success)
             {
                 var v = m.Groups["v"];
@@ -607,15 +662,19 @@ public static class UkPhone
                 }
                 else
                 {
-                    m = pattern.Match(text, v.Index + 1);
+                    m = pattern.Match(_text, v.Index + 1);
                 }
             }
         }
     }
 
+    private const string Label = @"(?:tel(?:ephone)?|phone|mobile|mob|cell|call|fax|contact(?:[ ]number)?)\.?";
+
     private static readonly Regex LabelledContiguous = UkPatterns.Make(
-        UkPatterns.Before + @"(?:tel(?:ephone)?|phone|mobile|mob|cell|call|fax|contact(?:[ ]number)?)\.?" + UkPatterns.GapOpt +
-        @"(?<![0-9])(?<v>0[1-37][0-9]{9})" + UkPatterns.After, ignoreCase: true);
+        UkPatterns.Before + Label + UkPatterns.GapOpt + @"(?<![0-9])(?<v>0[1-37][0-9]{9})" + UkPatterns.After, ignoreCase: true);
+
+    // Matches (empty) exactly where a phone label and its gap end: asked at the first character of a candidate.
+    private static readonly Regex LabelEndsHere = UkPatterns.Make(@"\G(?<=" + UkPatterns.Before + Label + UkPatterns.GapOpt + ")", ignoreCase: true);
 
     /// <summary>Returns the national significant number (without the leading 0) when <paramref name="digits"/> (all digits, with country code or leading 0 removed) is a personal UK number shape, else null.</summary>
     private static string? Nsn(string nsn)
@@ -633,7 +692,7 @@ public static class UkPhone
         var hits = new List<UkHit>();
 
         var written = new Written(text);
-        foreach (var v in International.SelectMany(pattern => written.Numbers(pattern, text)))
+        foreach (var v in International.SelectMany(written.Numbers))
         {
             string digits = UkPatterns.Digits(v.Value);
             if (v.Value.Contains("(0)", StringComparison.Ordinal)) digits = digits.Remove(digits.IndexOf('0', v.Value.StartsWith('+') ? 2 : 4), 1);   // the national-prefix zero shown in brackets
@@ -647,7 +706,7 @@ public static class UkPhone
             if (Nsn(v.Value[1..]) is { } nsn) hits.Add(new UkHit(v.Index, v.Length, "+44" + nsn, RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
 
-        foreach (var v in National.SelectMany(pattern => written.Numbers(pattern, text)))
+        foreach (var v in National.SelectMany(written.Numbers))
         {
             string digits = UkPatterns.Digits(v.Value);
             bool separated = digits.Length != v.Length;
