@@ -293,6 +293,8 @@ Care check digit and the mobile ranges rest on a second reading of the official 
   to look like one is still read behind a phone label, with `+44`, or as a `02x` number. Without
   any of these, digits after another prefix that look like a date are treated as a date. A few
   unusual strings are still read as numbers: `01 12 26 1030`, `01-12 103000`, `0730 08.45 100`.
+  A ten-digit `01` number followed by a single digit (`01632 96012 1 Dec`) takes that digit
+  into the placeholder too.
 - Turning UK detection off does not mean a UK-looking value stays unchanged. Another detector
   that reads the same shape still protects it: the U.S. pack (passport number, full name), or
   the Korean phone rule (a CHI number that starts like a Korean mobile number). This is extra
@@ -577,7 +579,9 @@ mean "works perfectly in every environment."
 > skipped). On a real machine, with synthetic values and the ChatGPT desktop path, the QA
 > observed UK detection off by default and on, independence of the three country packs,
 > persistence across a restart, a damaged activation record, a store shared with a 0.4.1
-> candidate build, and diagnostic logs without raw values. **Not verified:** the Chrome web path
+> candidate build, and diagnostic logs without raw values. The UK phone detector was corrected
+> after that round; its tests and the affected phone cases were run again on the final candidate,
+> and all required checks pass. **Not verified:** the Chrome web path
 > and non-packaged Claude Desktop (with UK values or any other), the tray line after turning UK
 > detection off, CPU and memory use for this version, and the final release ZIP. O-3 (below)
 > remains open and also applies to the UK's highest-sensitivity values. See
