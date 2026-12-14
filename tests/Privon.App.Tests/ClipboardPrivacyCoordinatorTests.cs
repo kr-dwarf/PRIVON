@@ -1304,6 +1304,9 @@ public class ClipboardPrivacyCoordinatorTests
         // coalescing (one notification was dropped before ever being processed).
         Assert.Equal(2, targetCapture.CaptureCallCount);
 
+        // The capture is counted before the read is issued: wait for the read itself, or the release below can find nothing to release, leaving the worker
+        // waiting forever and Stop() timing out (this fake's Stop, unlike the real monitor's, does not complete held reads).
+        await WaitUntilAsync(() => transport.PendingHeldReadCount == 1);
         transport.ReleaseNextRead(ClipboardTextReadResult.Failure(ClipboardReadOutcome.FormatUnavailable));
         coordinator.Stop();
     }

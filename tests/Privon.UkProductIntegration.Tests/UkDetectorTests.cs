@@ -582,6 +582,76 @@ public sealed class UkDetectorTests
         Assert.Equal(number, Slice(text, found));
     }
 
+    // The last digits of a number may look like a clock time ("01.23"). They are still the number's digits.
+    [Theory]
+    [InlineData("Tel: ", "020 7946 01.23", "+442079460123")]
+    [InlineData("", "020 7946 01.23", "+442079460123")]
+    [InlineData("Office ", "0161-496 12.30", "+441614961230")]
+    [InlineData("", "07700 90 09.15", "+447700900915")]
+    [InlineData("Tel: ", "+44 20 7946 01.23", "+442079460123")]
+    public void Phone_a_number_ending_like_a_time_is_still_the_number(string head, string number, string canonical)
+    {
+        var text = head + number;
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal(number, Slice(text, found));
+        Assert.Equal(canonical, found.Canonical!.Value.Value);
+    }
+
+    // Every separator the detector accepts (blank, hyphen, dot), in every position, including endings that look like a time or a short date.
+    [Fact]
+    public void Phone_numbers_are_found_whatever_they_are_separated_with()
+    {
+        string[] separators = [" ", "-", "."];
+        string[][] groupings =
+        [
+            ["020", "7946", "0123"], ["0161", "496", "0123"], ["01632", "960123"], ["07700", "900123"], ["07700", "900", "123"],
+            ["020", "7946", "01", "23"], ["020", "7946", "12", "30"], ["020", "7946", "23", "59"], ["0161", "496", "09", "15"],
+            ["07700", "90", "01", "23"], ["020", "79", "01", "12", "26"],
+        ];
+        var missed = new List<string>();
+        foreach (var groups in groupings)
+        {
+            for (int code = 0; code < (int)Math.Pow(3, groups.Length - 1); code++)
+            {
+                var number = groups[0];
+                for (int i = 1, c = code; i < groups.Length; i++, c /= 3) number += separators[c % 3] + groups[i];
+                foreach (var text in new[] { "Tel: " + number, number, "Call " + number + " today" })
+                {
+                    var found = Run(new UkPhoneCandidateDetector(), text);
+                    if (found.Count != 1 || Slice(text, found[0]) != number) missed.Add(text);
+                }
+            }
+        }
+
+        Assert.Empty(missed);
+    }
+
+    // A colon is not a number separator: this form was never read and still is not.
+    [Theory]
+    [InlineData("Tel: 020 7946 01:23")]
+    [InlineData("020 7946 01:23")]
+    public void Phone_a_colon_does_not_join_digits_into_a_number(string text) => Assert.Empty(Run(new UkPhoneCandidateDetector(), text));
+
+    // A number never takes digits from the date or time that follows it.
+    [Theory]
+    [InlineData("01632 96012", " 9.30")]
+    [InlineData("01632 96012", " 9:30")]
+    [InlineData("01632 96012", " 5-12-2026")]
+    [InlineData("01632 96012", " 5.12.26")]
+    [InlineData("+44 1632 96012", " 5-12-2026")]
+    public void Phone_a_following_date_or_time_keeps_its_own_digits(string number, string tail)
+    {
+        var text = $"Call {number}{tail}";
+        var found = Assert.Single(Run(new UkPhoneCandidateDetector(), text));
+        Assert.Equal(number, Slice(text, found));
+    }
+
+    // A date written with a four-digit year never shares its digits with a number.
+    [Theory]
+    [InlineData("Lot 012 01-12-2026")]
+    [InlineData("Batch 0123 1.2.2026")]
+    public void Phone_a_full_date_is_never_part_of_a_number(string text) => Assert.Empty(Run(new UkPhoneCandidateDetector(), text));
+
     // A date somewhere in the text never switches phone detection off.
     [Fact]
     public void Phone_a_document_with_dates_keeps_every_number()

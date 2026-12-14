@@ -521,29 +521,97 @@ public static class UkBankAccount
 /// that are stable and widely documented. Found: mobile 07 + 9 digits (070 personal numbering and 076 pagers excluded), geographic 01/02 and non-geographic 03 numbers of
 /// 11 digits (some 01 numbers have 10), and the +44 / 0044 forms. Geographic and 03 numbers must be written with a separator or sit next to a phone label; a contiguous
 /// 11-digit run is only read when it is a mobile number. Freephone, premium-rate and other service numbers (08, 09) identify organisations, not people, and are not read.
-/// The digits of a date or a time never belong to a number: they are set aside before matching, and nothing else in the text is.
+/// DATES AND TIMES. A number candidate is found first, on the raw text, and then judged against the written dates and times it overlaps. A date with a four-digit year never
+/// shares digits with a number. A clock time or a two-digit-year date is part of the number only when it lies wholly inside the candidate and does not start it ("020 7946
+/// 01.23"); a candidate that starts with one, or stops in the middle of one, is not that number. Nothing else in the text is affected.
 /// </summary>
 public static class UkPhone
 {
-    private static readonly Regex International = UkPatterns.Make(
-        @"(?<![\p{L}\p{N}+])(?<v>(?:\+|00)[ ]?44(?:[ \-.]?\(0\))?(?:[ \-.]?[0-9]){9,10})" + UkPatterns.After);
+    // One pattern per exact length, longest first: a number followed by another short group ("... 9:30", "... 2 people") is still that number, and a shorter
+    // reading stays available when the longer one has to be refused.
+    private static readonly Regex[] International = [InternationalOf(10), InternationalOf(9)];
 
-    // Exact lengths, longest first: a number followed by another short group ("... 9:30", "... 2 people") is still that number.
-    private static readonly Regex National = UkPatterns.Make(
-        @"(?<![\p{L}\p{N}+])(?<v>0[1-37](?:[ \-.]?[0-9]){9}|01(?:[ \-.]?[0-9]){8})" + UkPatterns.After);
+    private static readonly Regex[] National =
+    [
+        UkPatterns.Make(@"(?<![\p{L}\p{N}+])(?<v>0[1-37](?:[ \-.]?[0-9]){9})" + UkPatterns.After),
+        UkPatterns.Make(@"(?<![\p{L}\p{N}+])(?<v>01(?:[ \-.]?[0-9]){8})" + UkPatterns.After),
+    ];
+
+    private static Regex InternationalOf(int digits) => UkPatterns.Make(
+        @"(?<![\p{L}\p{N}+])(?<v>(?:\+|00)[ ]?44(?:[ \-.]?\(0\))?(?:[ \-.]?[0-9]){" + digits.ToString(CultureInfo.InvariantCulture) + "})" + UkPatterns.After);
 
     private const string Day = "(?:0?[1-9]|[12][0-9]|3[01])";
 
     private const string Month = "(?:0?[1-9]|1[0-2])";
 
-    // Day-month-year, month-day-year and year-month-day with one separator used twice (a two-digit year never with blanks), clock times with a colon, and a
-    // free-standing clock time with a dot. Slash dates cannot be part of a number but are listed so that one rule covers every written date.
-    private static readonly Regex DateOrTime = UkPatterns.Make(
+    // Day-month-year, month-day-year and year-month-day with a four-digit year and one separator used twice.
+    private static readonly Regex FullDate = UkPatterns.Make(
         @"(?<![0-9])(?:(?:" + Day + @"(?<s>[\-./ ])" + Month + "|" + Month + @"(?<s>[\-./ ])" + Day + @")\k<s>(?:19|20)[0-9]{2}" +
-        "|(?:" + Day + @"(?<t>[\-./])" + Month + "|" + Month + @"(?<t>[\-./])" + Day + @")\k<t>[0-9]{2}" +
-        @"|(?:19|20)[0-9]{2}(?<u>[\-./ ])" + Month + @"\k<u>" + Day +
+        @"|(?:19|20)[0-9]{2}(?<u>[\-./ ])" + Month + @"\k<u>" + Day + ")(?![0-9])");
+
+    // A two-digit-year date (never with blanks), a clock time with a colon, and a free-standing clock time with a dot.
+    private static readonly Regex ShortDateOrTime = UkPatterns.Make(
+        "(?<![0-9])(?:(?:" + Day + @"(?<t>[\-./])" + Month + "|" + Month + @"(?<t>[\-./])" + Day + @")\k<t>[0-9]{2}" +
         @"|[0-9]{1,2}(?::[0-9]{2}){1,2}" +
         @"|(?<![^\s(\[])(?:[01]?[0-9]|2[0-3])\.[0-5][0-9](?!\.[0-9]))(?![0-9])");
+
+    /// <summary>The written dates and times of one text, indexed by position so that judging a candidate costs only its own length.</summary>
+    private sealed class Written
+    {
+        private readonly List<(int Start, int End, bool FourDigitYear)> _tokens = [];
+
+        private readonly int[] _owner;   // 0 = none, otherwise 1 + index into _tokens
+
+        public Written(string text)
+        {
+            _owner = new int[text.Length];
+            Add(ShortDateOrTime.Matches(text), fourDigitYear: false);
+            Add(FullDate.Matches(text), fourDigitYear: true);    // added last: a full date wins the positions it shares
+        }
+
+        private void Add(MatchCollection matches, bool fourDigitYear)
+        {
+            foreach (Match m in matches)
+            {
+                _tokens.Add((m.Index, m.Index + m.Length, fourDigitYear));
+                Array.Fill(_owner, _tokens.Count, m.Index, m.Length);
+            }
+        }
+
+        /// <summary>True when the candidate is a number in its own right (see the class remarks on dates and times).</summary>
+        public bool Allows(Group candidate)
+        {
+            int start = candidate.Index;
+            int end = start + candidate.Length;
+            for (int i = start; i < end; i++)
+            {
+                if (_owner[i] == 0) continue;
+                var (tokenStart, tokenEnd, fourDigitYear) = _tokens[_owner[i] - 1];
+                if (fourDigitYear || tokenStart <= start || tokenEnd > end) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Every match of <paramref name="pattern"/> that is allowed. After a refused candidate the search resumes one character later, not after it.</summary>
+        public IEnumerable<Group> Numbers(Regex pattern, string text)
+        {
+            var m = pattern.Match(text);
+            while (m.Success)
+            {
+                var v = m.Groups["v"];
+                if (Allows(v))
+                {
+                    yield return v;
+                    m = m.NextMatch();
+                }
+                else
+                {
+                    m = pattern.Match(text, v.Index + 1);
+                }
+            }
+        }
+    }
 
     private static readonly Regex LabelledContiguous = UkPatterns.Make(
         UkPatterns.Before + @"(?:tel(?:ephone)?|phone|mobile|mob|cell|call|fax|contact(?:[ ]number)?)\.?" + UkPatterns.GapOpt +
@@ -564,11 +632,9 @@ public static class UkPhone
     {
         var hits = new List<UkHit>();
 
-        // Same length, so every position still points into the raw text; '#' is neither a digit nor a separator.
-        text = DateOrTime.Replace(text, static m => new string('#', m.Length));
-        foreach (Match m in International.Matches(text))
+        var written = new Written(text);
+        foreach (var v in International.SelectMany(pattern => written.Numbers(pattern, text)))
         {
-            var v = m.Groups["v"];
             string digits = UkPatterns.Digits(v.Value);
             if (v.Value.Contains("(0)", StringComparison.Ordinal)) digits = digits.Remove(digits.IndexOf('0', v.Value.StartsWith('+') ? 2 : 4), 1);   // the national-prefix zero shown in brackets
             digits = digits.StartsWith("0044", StringComparison.Ordinal) ? digits[4..] : digits.StartsWith("44", StringComparison.Ordinal) ? digits[2..] : digits;
@@ -581,9 +647,8 @@ public static class UkPhone
             if (Nsn(v.Value[1..]) is { } nsn) hits.Add(new UkHit(v.Index, v.Length, "+44" + nsn, RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
 
-        foreach (Match m in National.Matches(text))
+        foreach (var v in National.SelectMany(pattern => written.Numbers(pattern, text)))
         {
-            var v = m.Groups["v"];
             string digits = UkPatterns.Digits(v.Value);
             bool separated = digits.Length != v.Length;
             bool mobile = digits.Length >= 2 && digits[1] == '7';
