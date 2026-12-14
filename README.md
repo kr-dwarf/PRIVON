@@ -289,9 +289,12 @@ Care check digit and the mobile ranges rest on a second reading of the official 
 
 **Things to know:**
 
-- Written dates and clock times are not read as phone numbers. An unusual form can still be
-  mistaken for one: a date written with spaces and a two-digit year, or without a year, followed
-  by a time written without `:` or `.` (for example `01 12 26 1030`).
+- Written dates and clock times are not read as phone numbers. Unusual writing can still go
+  wrong in both directions. Read as a number: a date with spaces and a two-digit year, or
+  without a year, followed by a time written without `:` or `.` (`01 12 26 1030`), or a
+  four-digit group, a dotted time and more digits (`0730 08.45 100`). Missed: a number whose
+  first group looks like a time (`01.21 234 5678`) or whose last eight digits look like a date
+  with a full year (`020 30 10 2045`).
 - Turning UK detection off does not mean a UK-looking value stays unchanged. Another detector
   that reads the same shape still protects it: the U.S. pack (passport number, full name), or
   the Korean phone rule (a CHI number that starts like a Korean mobile number). This is extra
