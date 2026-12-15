@@ -9,8 +9,9 @@ namespace Privon.BrProductIntegration;
 // reads settings, storage, the clock or the network, and no third-party data set is embedded.
 //
 // DESIGN RULES (enforced by tests):
-//   * A bare run of digits is never a Brazilian identifier. Without a label only shapes that are distinctive on their own are read: the punctuated CPF and CNPJ masks with
-//     valid check digits, a "+55" or "(DD)" or "DD NNNNN-NNNN" phone number, a street address and a Pix "copia e cola" payload.
+//   * A digit run is never a Brazilian identifier because of its length. Without a label only shapes that carry their own evidence are read: the punctuated CPF and CNPJ
+//     masks with valid check digits, a "+55" or "(DD)" or "DD NNNNN-NNNN" phone number, a street address and a Pix "copia e cola" payload. One exception (Controller,
+//     2026-12-15): eleven digits written together that pass the CPF check digits are asked about (Level 1), never rewritten on that evidence alone.
 //   * Check digits are applied only where an official document states the algorithm (CPF, CNPJ, CNS, PIS/PASEP). CNH, RG, passport and account numbers have none.
 //   * Every pattern is bounded and the matching is linear. An exception (a match timeout) is never caught: a scan that failed must not look like "nothing found".
 //
@@ -169,8 +170,10 @@ internal static class BrHits
 
 /// <summary>
 /// CPF: 11 digits, the last two check digits (modulus 11; a remainder below 2 gives 0), and a number of one repeated digit is refused (ANS, SIB "Algoritmos Aplicativo de
-/// carga", gov.br). The Carteira de Identidade Nacional carries the CPF number (Governo Digital), so its labels read it too. Without a label only the punctuated mask
-/// NNN.NNN.NNN-NN is read.
+/// carga", gov.br). The Carteira de Identidade Nacional carries the CPF number (Governo Digital), so its labels read it too. Without a label the punctuated mask
+/// NNN.NNN.NNN-NN is read, and eleven digits written together with valid check digits are read as a question (Level 1): about one in a hundred random eleven-digit
+/// numbers passes. That run must stand alone: it is not read inside a longer token, a path, a URL query, an e-mail address or a file name, after a currency sign, before a
+/// decimal part or a percent sign. A value that also appears with a label or the mask in the same text is the same CPF and takes that level, so it is not asked twice.
 /// </summary>
 public static class BrCpf
 {
@@ -185,6 +188,14 @@ public static class BrCpf
 
     private static readonly Regex Mask = BrPatterns.Make(
         BrPatterns.Start + @"(?<v>[0-9]{3}\.[0-9]{3}\.[0-9]{3}" + BrPatterns.Hy + "[0-9]{2})" + BrPatterns.End);
+
+    // Eleven digits standing alone. Each look-around is a structural boundary: a longer token (letters, digits, underscore, or a dot / hyphen / slash join), a path, an
+    // e-mail address, "+" (a phone number), "#" (a reference), a currency amount, a URL query value, a decimal or a percentage. Commas, semicolons, blanks, tabs and line
+    // breaks separate list items and do not block.
+    private static readonly Regex Bare = BrPatterns.Make(
+        @"(?<![\p{L}\p{N}_@+#/\\$€£¥])(?<![\p{L}\p{N}][.\-])(?<![$€£¥][ \u00A0]{1,3})(?<![?&][\p{L}\p{N}_\-]{1,40}=)" +
+        "(?<v>[0-9]{11})" +
+        @"(?![\p{L}\p{N}_])(?![.\-/\\@_][\p{L}\p{N}])(?!,[0-9]{1,2}(?![0-9]))(?![ \u00A0]{0,2}%)");
 
     public static bool IsValid(string? elevenDigits)
     {
@@ -215,6 +226,18 @@ public static class BrCpf
         var hits = new List<BrHit>();
         BrHits.Add(hits, Labelled, text, Canonical, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
         BrHits.Add(hits, Mask, text, Canonical, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.S);
+
+        // The values this text already identifies as a CPF: a second, bare occurrence of one of them is protected with it instead of being asked about.
+        var identified = new HashSet<string>(hits.Select(h => h.Canonical), StringComparer.Ordinal);
+        foreach (Match m in Bare.Matches(text))
+        {
+            var v = m.Groups["v"];
+            if (!IsValid(v.Value)) continue;
+            hits.Add(identified.Contains(v.Value)
+                ? new BrHit(v.Index, v.Length, v.Value, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.S)
+                : new BrHit(v.Index, v.Length, v.Value, RiskLevel.Level1, DetectionConfidence.Medium, ResolutionEvidence.S));     // Level 1 + Medium = the user is asked
+        }
+
         return BrHits.Merge(hits);
     }
 }
@@ -371,7 +394,7 @@ public static class BrCnh
 /// </summary>
 public static class BrRg
 {
-    private const string Value = "(?:[A-Z]{2}" + BrPatterns.Dash + @"?)?[0-9]{1,3}(?:\.?[0-9]{3}){1,2}(?:" + BrPatterns.Hy + "?[0-9X])?";
+    private const string Value = "(?:[A-Z]{2}" + BrPatterns.Dash + @"?)?(?:[0-9]{11}|[0-9]{1,3}(?:\.?[0-9]{3}){1,2}(?:" + BrPatterns.Hy + "?[0-9X])?)";
 
     private const string Long = @"(?:registro[ ]geral|carteira[ ]de[ ]identidade|identidade)";
 

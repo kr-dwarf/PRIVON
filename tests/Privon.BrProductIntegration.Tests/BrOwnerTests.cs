@@ -182,6 +182,37 @@ public sealed class BrOwnerTests
         return rig.BrOwner.CurrentPipeline();
     }
 
+    // Synthetic numbers that pass the CPF check digits AND have the shape of another family. One candidate covers each, and a detector that has more evidence for what
+    // the number is (a phone shape, a label) wins over the bare CPF question.
+    [Theory]
+    [InlineData("01012340074", "01012340074", "kr.phone", RiskLevel.Level2)]          // a Korean mobile number
+    [InlineData("07700900019", "07700900019", "uk.phone", RiskLevel.Level2)]          // a UK mobile number
+    [InlineData("Tel: 02079400029", "02079400029", "uk.phone", RiskLevel.Level2)]     // a UK landline behind a phone label
+    [InlineData("Tel: 11987600010", "11987600010", "br.phone", RiskLevel.Level2)]     // a Brazilian mobile behind a phone label
+    [InlineData("(11) 98760-0010", "(11) 98760-0010", "br.phone", RiskLevel.Level2)]
+    [InlineData("11987600010", "11987600010", "br.cpf", RiskLevel.Level1)]            // the same digits with no evidence of a phone: a question
+    [InlineData("PIS: 29000000092", "29000000092", "br.pis", RiskLevel.Level3)]       // valid as PIS and as CPF
+    [InlineData("29000000092", "29000000092", "br.cpf", RiskLevel.Level1)]
+    [InlineData("Pix: 11987600010", "11987600010", "br.cpf", RiskLevel.Level3)]
+    [InlineData("11144477735", "11144477735", "br.cpf", RiskLevel.Level1)]
+    public void A_number_of_two_families_gets_exactly_one_candidate(string text, string value, string detectorId, RiskLevel level)
+    {
+        var one = Assert.Single(AllOn().Detect(text).Candidates);
+        Assert.Equal(detectorId, one.DetectorId!.Value);
+        Assert.Equal(level, one.RiskLevel);
+        Assert.Equal(value, text.Substring(one.Span.Start, one.Span.Length));
+    }
+
+    [Fact]
+    public void With_brazil_off_an_eleven_digit_cpf_is_not_read_at_all()
+    {
+        var rig = MakeRig();
+        rig.Us.TurnOn();
+        rig.Jp.TurnOn();
+        rig.Uk.TurnOn();
+        Assert.Empty(rig.BrOwner.CurrentPipeline().Detect("pedido 11144477735").Candidates);
+    }
+
     [Theory]
     [InlineData("+55 11 91234-5678")]
     [InlineData("(11) 91234-5678")]

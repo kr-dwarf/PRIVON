@@ -9,7 +9,8 @@ It is a scope statement, not a security guarantee: a detector finding a value is
 - **Not retroactive.** Turning it on does not re-check text copied earlier.
 - **Independent of the United States, Japan and United Kingdom packs.** Separate stored choice and activation record (country id `Brazil`) in the same two authenticated store files; the store format version is unchanged. The Brazil owner is layered over the UK owner; before a Brazil activation it returns exactly what the UK owner returns.
 - **Fail toward protection once on; fail closed before.** After an intact activation only an authenticated *Off* stops the pack. An activation record that cannot be verified keeps Brazil off and the screen says so. A damaged shared activation file takes every country's gate down until each is enabled again; Korean and Global detection are never affected.
-- **No fixed digit-length detection.** A bare run of digits is never treated as a Brazilian identifier (the same rule as the Japan and UK packs). Without a label only shapes distinctive on their own are read: the punctuated CPF and CNPJ masks with valid check digits, phone numbers written with `+55`, `(DD)` or `DD NNNNN-NNNN`, a street address, and a Pix "copia e cola" payload.
+- **No fixed digit-length detection.** A digit run is never treated as a Brazilian identifier because of its length (the same rule as the Japan and UK packs). Without a label only shapes that carry their own evidence are read: the punctuated CPF and CNPJ masks with valid check digits, phone numbers written with `+55`, `(DD)` or `DD NNNNN-NNNN`, a street address, and a Pix "copia e cola" payload.
+- **A CPF written without a label and without separators is a question** (Controller, 2026-12-15): eleven digits that pass both check digits and stand alone are Level 1, so the user is asked. See *CPF without a label* below.
 - **Check digits only where an official document states them.** CPF, CNPJ, CNS and PIS/PASEP are checked; CNH, RG, passport and account numbers are not.
 - **Turning Brazil off does not promise that a Brazilian value stays unchanged.** Another detector that reads the same shape still protects it (for example the shipped e-mail detector for a Pix e-mail key).
 
@@ -36,12 +37,12 @@ Not established from a primary text, and therefore implemented as **label-requir
 
 | Detector id | Rank | Level | What it needs |
 |---|---|---|---|
-| `br.cpf` | 31 | 3 | valid check digits, and either the mask `NNN.NNN.NNN-NN` or a label (CPF, CPF/MF, CIN, Carteira de Identidade Nacional, Pix, …) before `NNNNNNNNNNN` or a separated form |
+| `br.cpf` | 31 | 3 / 1 | valid check digits and not one repeated digit. Level 3: the mask `NNN.NNN.NNN-NN`, or a label (CPF, CPF/MF, CIN, Carteira de Identidade Nacional, Pix, …) before `NNNNNNNNNNN` or a separated form. Level 1: `NNNNNNNNNNN` standing alone, with no label |
 | `br.cnpj` | 32 | 2 | valid check digits (numeric or alphanumeric), and either the capital-letter mask `XX.XXX.XXX/XXXX-NN` or a label (CNPJ, Pix, …) |
 | `br.cns` | 33 | 3 | label (CNS, Cartão SUS, Cartão Nacional de Saúde, SUS) + 15 digits passing the ANS rule |
 | `br.pis` | 34 | 3 | label (PIS, PASEP, NIS, NIT) + 11 digits with a valid check digit |
 | `br.cnh` | 167 | 3 | label (CNH, carteira de habilitação / motorista) + 11 digits |
-| `br.rg` | 168 | 3 | label (RG, Registro Geral, identidade) + 5–11 digits, optional state prefix and final digit/X. With only a blank after `RG`, the number must be dotted, or `RG` in capitals before 7–10 digits |
+| `br.rg` | 168 | 3 | label (RG, Registro Geral, identidade) + 5–11 digits (eleven written together also covers a new card's CPF number written after "RG"), optional state prefix and final digit/X. With only a blank after `RG`, the number must be dotted, or `RG` in capitals before 7–10 digits |
 | `br.passport` | 169 | 3 | label (passaporte / passport) + two letters and six digits |
 | `br.pix` | 196 | 3 | a UUID next to a Pix / chave aleatória / EVP label; or a whole "copia e cola" payload on one line |
 | `br.bank_account` | 197 | 3 / 2 | a labelled account (3) or agência (2); `Ag 1234 CC 12345-6` together |
@@ -51,11 +52,35 @@ Not established from a primary text, and therefore implemented as **label-requir
 
 Level 3 values are protected at once with the other values of the same copy (the existing O-3 behaviour is unchanged); the decision prompt remains the fallback. CNPJ is Level 2 because it identifies a legal entity; it is read because a sole trader's (MEI) CNPJ is personal.
 
+## CPF without a label
+
+**What is read.** Eleven ASCII digits with valid check digits that stand alone. Commas, semicolons, blanks, tabs, pipes, quotes and line breaks separate list items.
+
+**What is left alone** (structural boundaries, each tested): part of a longer token or digit run; joined by a dot, hyphen, slash, backslash or underscore (serials, dates, versions, file names, paths); a URL query value; an e-mail address; after `+` or `#`; after a currency sign; before a decimal part or `%`; a bare slash-separated list.
+
+**What wins over the question.** Any candidate with more evidence for the same span: a phone shape (Korean, UK), a phone label, or a label of another identifier (PIS, CNH, account, RG). A value that also appears in the same text with a CPF label or the mask is that CPF and takes Level 3, so it is neither asked twice nor replaced differently.
+
+**With other values in the same copy** (existing policy, unchanged):
+- If the copy holds any Level 3 value, everything that would be asked about is protected at once, the bare CPF included.
+- If it holds **no** Level 3 value, the pending question means **nothing is rewritten until the user decides**, including a Level 2 value (for example a phone number) that would otherwise be protected at once. This is the existing Level 1 behaviour; a bare CPF makes it more frequent.
+
+**How often it asks about something that is not a CPF** (2026-12-15, 1,000,000 synthetic numbers per family, measured with the product's own rule):
+
+| Family | Read as a bare CPF |
+|---|---|
+| uniform eleven digits | 1.02 % |
+| Brazilian mobile written together (DDD + 9 digits) | 1.00 % |
+| valid PIS/NIS numbers beginning 1 or 2 | 0.69 % |
+| sequential order numbers | 1.00 % |
+
+The rate is per number: a copy holding many unrelated eleven-digit identifiers is likely to raise at least one question (about 10 % for ten of them, about 63 % for a hundred), and each such number is one item in the prompt. These are synthetic families, not a sample of real Brazilian text; the false-positive rate in actual use is not known. In contexts that the boundaries above cover (amounts, dates, URLs, file names, joined serials) the tests show no question.
+
 ## Not detected, on purpose or as a known limit
 
 | Item | Why |
 |---|---|
-| CPF, CNPJ or phone written as a bare digit run without a label | the no-fixed-length rule. **This is the largest recall limit of the pack for Brazil**, where CPF is often typed without punctuation |
+| CNPJ or phone written as a bare digit run without a label | the no-fixed-length rule |
+| Bare CPFs joined by `/` or `-` | they cannot be told from a path, a date or a serial |
 | CPF/CNPJ with a wrong check digit | taken as not being that number |
 | A second phone number without its area code after `/` | no label and no area code |
 | Addresses in lower case, without a street type, or split over lines; district and city after the number when no state or CEP follows | cannot be told apart from ordinary text |
@@ -82,5 +107,5 @@ None is embedded: no CEP or address database, no area-code list, no bank code li
 
 ## Verification status (2026-12-15)
 
-- Development account, pure managed code only: Core 36, Detection 1,088, UsSsn 350, UsMbiSevis 242, UkProductIntegration 387, BrProductIntegration 247; 0 failures; the solution builds with 0 errors and no warning in a product project.
+- Development account, pure managed code only: Core 36, Detection 1,088, UsSsn 350, UsMbiSevis 242, UkProductIntegration 387, BrProductIntegration 309; 0 failures; the solution builds with 0 errors and no warning in a product project.
 - **Not run:** the store- and DPAPI-backed tests (`Privon.App.Tests` including `BrShippedOptInTests`, `Privon.Storage.Tests`, the Japan and U.S. integration tests), the composition tests, GitHub CI and CodeQL, any real-machine check. No independent review yet.

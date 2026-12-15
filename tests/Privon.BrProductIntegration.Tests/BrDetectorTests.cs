@@ -131,8 +131,10 @@ public sealed class BrDetectorTests
     public void Cpf_is_read_with_its_separators_and_labels(string text, string value) => One(text, "br.cpf", value);
 
     [Theory]
-    [InlineData("pedido 11144477735")]                  // a bare run of digits is never an identifier
-    [InlineData("111 444 777 35")]                      // nor are blank-separated groups without a label
+    [InlineData("pedido 11144477734")]                  // eleven digits with a wrong check digit
+    [InlineData("pedido 11111111111")]
+    [InlineData("pedido 111444777350")]                 // the length alone is never evidence
+    [InlineData("111 444 777 35")]                      // blank-separated groups need a label
     [InlineData("CPF: 111.444.777-34")]                 // wrong check digit
     [InlineData("111.111.111-11")]
     [InlineData("CPF 111444777350")]                    // twelve digits are not a CPF with a tail
@@ -152,6 +154,110 @@ public sealed class BrDetectorTests
         One(text, "br.cpf", value);
         var all = Run(text);
         Assert.Single(all);                              // nothing else on the line is taken: no date, time or amount
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ a CPF with no label and no separator (a question)
+
+    [Theory]
+    [InlineData("11144477735")]
+    [InlineData("pedido 11144477735")]
+    [InlineData("segue: 11144477735.")]
+    [InlineData("João,11144477735,SP")]
+    [InlineData("1,11144477735")]
+    [InlineData("11144477735; obrigado")]
+    [InlineData("| 11144477735 |")]
+    [InlineData("nome\t11144477735\tSP")]
+    [InlineData("\"cpf_num\": \"11144477735\"")]
+    [InlineData("😀11144477735😀")]
+    public void Eleven_valid_digits_alone_are_asked_about(string text)
+    {
+        var one = Assert.Single(Run(text), c => c.DetectorId!.Value == "br.cpf");
+        Assert.Equal(CpfDigits, text.Substring(one.Span.Start, one.Span.Length));
+        Assert.Equal(RiskLevel.Level1, one.RiskLevel);
+        Assert.Equal(DetectionConfidence.Medium, one.Confidence);
+    }
+
+    [Theory]
+    [InlineData("SN11144477735")]                       // part of a longer token
+    [InlineData("AB-11144477735")]
+    [InlineData("11144477735-1")]
+    [InlineData("id_11144477735")]
+    [InlineData("11144477735_v2")]
+    [InlineData("1.11144477735")]
+    [InlineData("11144477735.5")]
+    [InlineData("11144477735/2026")]
+    [InlineData("123/11144477735")]
+    [InlineData("https://exemplo.com.br/pedido/11144477735")]
+    [InlineData("https://exemplo.com.br/x?id=11144477735")]
+    [InlineData("exemplo.com.br/x?a=1&ref=11144477735")]
+    [InlineData("C:\\dados\\11144477735")]
+    [InlineData("11144477735.pdf")]
+    [InlineData("11144477735@exemplo.com")]
+    [InlineData("+11144477735")]
+    [InlineData("#11144477735")]
+    [InlineData("R$ 11144477735")]
+    [InlineData("$11144477735")]
+    [InlineData("11144477735,00")]
+    [InlineData("11144477735,5 kg")]
+    [InlineData("11144477735%")]
+    [InlineData("4111111144477735")]
+    [InlineData("202612151114447773500")]
+    public void Eleven_digits_that_belong_to_something_else_are_left_alone(string text) => None(text, "br.cpf");
+
+    [Fact]
+    public void Two_bare_cpfs_in_a_list_are_two_questions_and_dates_and_amounts_stay_out()
+    {
+        const string text = "11144477735 52998224725\n15/12/2026 14:30 R$ 1.234,56 11144477735";
+        Assert.Equal([CpfDigits, "52998224725", CpfDigits], Found(text, "br.cpf"));
+        Assert.Equal(3, Run(text).Count);
+    }
+
+    [Theory]
+    [InlineData("CPF: 111.444.777-35 e depois 11144477735")]
+    [InlineData("11144477735 ... CPF 11144477735")]
+    [InlineData("111.444.777-35 / obs 11144477735")]
+    [InlineData("Chave Pix: 11144477735 (11144477735)")]
+    public void A_value_already_identified_in_the_text_is_not_asked_about_again(string text)
+    {
+        var all = Run(text).Where(c => c.DetectorId!.Value == "br.cpf").ToList();
+        Assert.Equal(2, all.Count);
+        Assert.All(all, c => Assert.Equal(RiskLevel.Level3, c.RiskLevel));
+    }
+
+    [Fact]
+    public void Another_cpf_next_to_a_labelled_one_is_still_only_a_question()
+    {
+        var all = Run("CPF: 111.444.777-35 ref 52998224725").OrderBy(c => c.Span.Start).ToList();
+        Assert.Equal([RiskLevel.Level3, RiskLevel.Level1], all.Select(c => c.RiskLevel).ToList());
+    }
+
+    // A label that says what the number is wins over the bare reading (the resolver is exercised in BrOwnerTests).
+    [Theory]
+    [InlineData("PIS: 12056412545", "br.pis")]
+    [InlineData("CNH 12345678909", "br.cnh")]
+    [InlineData("Conta: 11144477735", "br.bank_account")]
+    [InlineData("RG: 11144477735", "br.rg")]
+    [InlineData("Tel: 11987654321", "br.phone")]
+    public void A_labelled_number_of_another_kind_is_read_by_its_own_detector(string text, string detectorId) =>
+        Assert.Single(Found(text, detectorId));
+
+    // How often the bare reading fires on numbers that are not CPFs. Uniform eleven-digit numbers pass the two check digits about one time in a hundred; the same holds
+    // for any other eleven-digit family (mobile numbers written together, order numbers) that does not follow the CPF rule.
+    [Theory]
+    [InlineData("")]
+    [InlineData("119")]
+    public void Random_eleven_digit_numbers_are_asked_about_at_about_one_in_a_hundred(string prefix)
+    {
+        var random = new Random(20261215);
+        const int count = 100_000;
+        int read = 0;
+        for (int i = 0; i < count; i++)
+        {
+            string digits = prefix + string.Concat(Enumerable.Range(0, 11 - prefix.Length).Select(_ => (char)('0' + random.Next(10))));
+            if (BrCpf.IsValid(digits)) read++;
+        }
+
+        Assert.InRange(read, count * 8 / 1000, count * 12 / 1000);
     }
 
     // ------------------------------------------------------------------------------------------------------------------ CNPJ
@@ -372,6 +478,7 @@ public sealed class BrDetectorTests
     public void Eleven_digits_after_pix_are_a_cpf_when_the_check_digits_say_so_and_a_phone_otherwise()
     {
         var cpf = Run("Pix: 11144477735");
+        Assert.Equal(RiskLevel.Level3, Assert.Single(cpf).RiskLevel);
         Assert.Equal("br.cpf", Assert.Single(cpf).DetectorId!.Value);
         var phone = Run("Pix: 11912345678");
         Assert.Equal("br.phone", Assert.Single(phone).DetectorId!.Value);
@@ -525,6 +632,8 @@ public sealed class BrDetectorTests
         string.Concat(Enumerable.Repeat("CPF: 111.444.777-35 ", 6_000)),
         string.Concat(Enumerable.Repeat("12.345.678/", 12_000)),
         string.Concat(Enumerable.Repeat("conta conta: ", 10_000)),
+        string.Concat(Enumerable.Repeat("11144477735 ", 10_000)),
+        string.Concat(Enumerable.Repeat("?a=11144477735", 8_000)),
         string.Concat(Enumerable.Repeat("ag 123 ", 20_000)),
         string.Concat(Enumerable.Repeat("Rua A, 1 - 2 andar, ", 5_000)),
     ];
