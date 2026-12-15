@@ -203,6 +203,17 @@ public sealed class BrOwnerTests
         Assert.Equal(value, text.Substring(one.Span.Start, one.Span.Length));
     }
 
+    [Theory]
+    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test", "joao.52998224725@mail.test")]
+    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test", "52998224725@mail.test")]
+    public void An_email_address_holding_an_identified_cpf_is_replaced_whole(string text, string address)
+    {
+        var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();
+        Assert.Equal(2, candidates.Count);
+        Assert.Equal("global.email", candidates[1].DetectorId!.Value);
+        Assert.Equal(address, text.Substring(candidates[1].Span.Start, candidates[1].Span.Length));
+    }
+
     [Fact]
     public void With_brazil_off_an_eleven_digit_cpf_is_not_read_at_all()
     {

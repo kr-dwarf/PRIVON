@@ -165,6 +165,8 @@ public sealed class BrDetectorTests
     [InlineData("João,11144477735,SP")]
     [InlineData("1,11144477735,João")]                 // an id column before the number
     [InlineData("11144477735,42,SP")]                   // a short number column after it
+    [InlineData("1,11144477735")]                       // a two-column CSV row
+    [InlineData("id,cpf\n2,11144477735")]
     [InlineData("11144477735; obrigado")]
     [InlineData("| 11144477735 |")]
     [InlineData("nome\t11144477735\tSP")]
@@ -199,7 +201,7 @@ public sealed class BrDetectorTests
     [InlineData("R$ 11144477735")]
     [InlineData("$11144477735")]
     [InlineData("11144477735,00")]
-    [InlineData("1,11144477735")]                       // a decimal number: nothing is listed after it
+    [InlineData("total 1,11144477735")]                 // a decimal number inside a line: nothing is listed after it
     [InlineData("-23,11144477735")]
     [InlineData("-11144477735")]
     [InlineData("₩11144477735")]
@@ -310,6 +312,44 @@ public sealed class BrDetectorTests
     {
         var accounts = Run(text).Where(c => c.DetectorId!.Value == "br.bank_account" && c.RiskLevel == RiskLevel.Level3).ToList();
         Assert.Equal("12345-6", text.Substring(Assert.Single(accounts).Span.Start, accounts[0].Span.Length));
+    }
+
+    // Regressions found by the second independent review.
+    [Theory]
+    [InlineData("Celular (11) 91234-5678", "(11) 91234-5678")]
+    [InlineData("Telefone (19) 3456-7890", "(19) 3456-7890")]
+    [InlineData("WhatsApp (11) 9 1234-5678", "(11) 9 1234-5678")]
+    [InlineData("Tel. (11) 91234-5678", "(11) 91234-5678")]
+    [InlineData("fone (011) 3456-7890", "(011) 3456-7890")]
+    [InlineData("Contato (21) 3456-7890", "(21) 3456-7890")]
+    [InlineData("chave pix (11) 91234-5678", "(11) 91234-5678")]
+    [InlineData("Tel 2026/11 91234-5678", "91234-5678")]
+    public void The_area_code_stays_with_its_number_and_a_date_does_not_become_one(string text, string value)
+    {
+        Assert.Equal([value], Found(text, "br.phone"));
+    }
+
+    [Theory]
+    [InlineData("Conta de luz: 1500")]
+    [InlineData("conta do mês: 2026")]
+    [InlineData("conta de água: 12345")]
+    [InlineData("Conta do restaurante = 3200")]
+    public void A_bill_is_not_a_bank_account(string text) => None(text, "br.bank_account");
+
+    [Theory]
+    [InlineData("Conta do titular: 12345-6")]
+    [InlineData("conta (cliente): 12345-6")]
+    [InlineData("conta do favorecido: 12345-6")]
+    public void The_holder_of_an_account_may_be_named_after_conta(string text) => One(text, "br.bank_account", "12345-6");
+
+    [Theory]
+    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test")]
+    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test")]
+    public void A_repeat_inside_an_email_address_does_not_outrank_the_address(string text)
+    {
+        var inside = Run(text).Where(c => c.DetectorId!.Value == "br.cpf" && c.Span.Start > 18).ToList();
+        Assert.All(inside, c => Assert.Equal(RiskLevel.Level2, c.RiskLevel));
+        Assert.Single(inside);
     }
 
     // How often the bare reading fires on numbers that are not CPFs. Uniform eleven-digit numbers pass the two check digits about one time in a hundred; the same holds

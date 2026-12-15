@@ -77,7 +77,7 @@ Level 3 values are protected at once with the other values of the same copy (the
 
 The rate is per number: a copy holding many unrelated eleven-digit identifiers is likely to raise at least one question (about 10 % for ten of them, about 63 % for a hundred), and each such number is one item in the prompt. These are synthetic families, not a sample of real Brazilian text; the false-positive rate in actual use is not known. In contexts that the boundaries above cover (amounts, dates, URLs, file names, joined serials) the tests show no question.
 
-**Labels** may say whose identifier it is (`CPF do cliente:`, `RG (titular):`). Two date-adjacent cases: in `12/11 91234-5678` the `11` is the month, so only the subscriber number is replaced.
+**Labels** may say whose identifier it is when a separator follows (`CPF do cliente:`, `RG (titular):`); the bare word `conta` accepts only a holder (`Conta do titular:`), so that a bill (`Conta de luz: 1500`) is not an account. An identified value repeated inside an e-mail address does not outrank the address, which is replaced whole. Two date-adjacent cases: in `12/11 91234-5678` the `11` is the month, so only the subscriber number is replaced.
 
 ## Not detected, on purpose or as a known limit
 
@@ -95,7 +95,7 @@ The rate is per number: a copy holding many unrelated eleven-digit identifiers i
 | A "Pix copia e cola" payload longer than 512 characters or broken over lines | bounded scan |
 | Dates of birth and other special-category content | the product detects identifiers and contact data, not meaning |
 
-Known false positives that are accepted: a number written like `45 6789-0123` is read as a phone number; `Cliente: Novo Cadastro` is read as a name; a CEP asks even when it is a company's.
+Known false positives that are accepted: a number written like `45 6789-0123` is read as a phone number, so a two-digit number before `NNNN-NNNN` is taken as its area code (`dia 15 2345-6789`); `Cliente: Novo Cadastro` is read as a name; a CEP asks even when it is a company's.
 
 ## Cross-pack findings (observed by tests)
 
@@ -112,5 +112,5 @@ None is embedded: no CEP or address database, no area-code list, no bank code li
 
 ## Verification status (2026-12-15)
 
-- Development account, pure managed code only: Core 36, Detection 1,088, UsSsn 350, UsMbiSevis 242, UkProductIntegration 387, BrProductIntegration 348; 0 failures; the solution builds with 0 errors and no warning in a product project.
-- **Not run:** the store- and DPAPI-backed tests (`Privon.App.Tests` including `BrShippedOptInTests`, `Privon.Storage.Tests`, the Japan and U.S. integration tests), the composition tests, GitHub CI and CodeQL, any real-machine check. An independent review (Opus, 2026-12-15) of commit `957612a` found two ways a value stayed in clear (a repeat of an identified CPF; the account in `Agência 1234 Conta 12345-6`) and boundary defects; they were fixed afterwards.
+- Development account, pure managed code only: Core 36, Detection 1,088, UsSsn 350, UsMbiSevis 242, UkProductIntegration 387, BrProductIntegration 369; 0 failures; the solution builds with 0 errors and no warning in a product project.
+- **Not run:** the store- and DPAPI-backed tests (`Privon.App.Tests` including `BrShippedOptInTests`, `Privon.Storage.Tests`, the Japan and U.S. integration tests), the composition tests, GitHub CI and CodeQL, any real-machine check. An independent review (Opus, 2026-12-15) of commit `957612a` found two ways a value stayed in clear (a repeat of an identified CPF; the account in `Agência 1234 Conta 12345-6`) and boundary defects. A second pass over the fixes (`8fc4750`) found that three of them had introduced new defects (an area code left in clear after a phone label; bills read as accounts; an e-mail address partly replaced); those were fixed afterwards.

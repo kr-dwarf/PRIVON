@@ -45,7 +45,12 @@ internal static class BrPatterns
     private const string NumberWord = @"(?:[ \u00A0]{0,3}(?:n[º°]\.?|n\.[º°]|no\.|num\.|n(?:ú|u\u0301?)mero|number|num))?";
 
     /// <summary>Whose identifier it is, written between an identifier's label and its value: "CPF do cliente", "RG (titular)". Never applied to name labels.</summary>
-    public const string Qualifier = @"(?:[ ]d(?:[aoe]s?)[ ]\p{L}{2,20}|[ ]{0,2}\([^()\r\n]{1,30}\))?";
+    public const string Qualifier =
+        @"(?:(?:[ ]d(?:[aoe]s?)[ ]\p{L}{2,20}|[ ]{0,2}\((?=[^()\r\n]{0,29}\p{L})[^()\r\n]{1,30}\))(?=[ \t ]{0,3}(?:[:=]|é[ ]|é[ ])))?";
+
+    /// <summary>The only qualifiers the bare word "conta" may carry: who holds the account ("conta de luz: 150" is a bill, not an account).</summary>
+    public const string HolderQualifier =
+        @"(?:[ ]d[oa][ ](?:titular|cliente|favorecid[oa]|benefici(?:á|á?)ri[oa]|recebedor|pagador)|[ ]{0,2}\((?:titular|cliente|favorecid[oa])\))?";
 
     /// <summary>After an identifier label that needs no separator: a qualifier, blanks, at most one separator, at most ONE line break. All bounded.</summary>
     public const string GapOpt = Qualifier + NumberWord + @"(?:[ \t\u00A0]{0,6}" + Separator + @")?[ \t\u00A0]{0,6}" + Line;
@@ -181,8 +186,27 @@ internal static class BrHits
         foreach (Match m in ElevenDigits.Matches(text))
         {
             var v = m.Groups["v"];
-            if (known.TryGetValue(BrPatterns.Digits(v.Value), out var source)) hits.Add(source with { Start = v.Index, Length = v.Length });
+            if (!known.TryGetValue(BrPatterns.Digits(v.Value), out var source)) continue;
+            // Inside an e-mail address the copy stays at most Level 2, so that the longer e-mail candidate covers the whole address; the digits are still covered
+            // if nothing reads the address.
+            var level = InEmailAddress(text, v.Index, v.Length) && source.Level == RiskLevel.Level3 ? RiskLevel.Level2 : source.Level;
+            hits.Add(source with { Start = v.Index, Length = v.Length, Level = level });
         }
+    }
+
+    private const int EmailReach = 80;
+
+    private static bool InEmailAddress(string text, int start, int length)
+    {
+        static bool Part(char ch) => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '%' or '+' or '-';
+
+        int after = start + length;
+        while (after < text.Length && after - start < EmailReach && Part(text[after])) after++;
+        if (after < text.Length && text[after] == '@') return true;      // in the local part
+
+        int before = start - 1;
+        while (before >= 0 && start - before < EmailReach && Part(text[before])) before--;
+        return before >= 0 && text[before] == '@';                      // in the domain
     }
 
     /// <summary>Adds one hit for every match of <paramref name="pattern"/> whose "v" group <paramref name="canonical"/> accepts (returns non-null).</summary>
@@ -220,11 +244,11 @@ public static class BrCpf
 
     // Eleven digits standing alone. Each look-around is a structural boundary: a longer token (letters, digits, underscore, or a dot / hyphen / slash join), a path, an
     // e-mail address, "+" (a phone number), "#" (a reference), "-" (a negative number), a currency amount, a URL query value, a decimal or a percentage. Commas,
-    // semicolons, blanks, tabs and line breaks separate list items and do not block; "1,11144477735" with nothing listed after it is read as a decimal number.
+    // semicolons, blanks, tabs and line breaks separate list items and do not block; "1,11144477735" inside a line with nothing listed after it is read as a decimal number; at the start of a line it is a CSV row.
     private static readonly Regex Bare = BrPatterns.Make(
         @"(?<![\p{L}\p{N}_@+#/\\\-\p{Sc}])(?<![\p{L}\p{N}]\.)(?<!\p{Sc}[  ]{1,3})(?<![?&][\p{L}\p{N}_\-]{1,40}=)" +
         "(?<v>[0-9]{11})" +
-        @"(?!(?<=(?<![0-9])[0-9]{1,3},[0-9]{11})(?![,;|\t]))" +
+        @"(?!(?<=(?<![0-9])(?<!^)(?<![\r\n])[0-9]{1,3},[0-9]{11})(?![,;|\t]))" +
         @"(?![\p{L}\p{N}_])(?![.\-/\\@_][\p{L}\p{N}])(?!,[0-9]{1,2}(?![0-9]|,[\p{L}\p{N}]))(?![  ]{0,2}%)");
 
     public static bool IsValid(string? elevenDigits)
@@ -503,7 +527,7 @@ public static class BrBankAccount
     private const string AccountValue = @"[0-9]{4,13}(?:" + BrPatterns.Hy + "[0-9X])?";
 
     private static readonly Regex Account = BrPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:(?:conta[ ](?:corrente|poupan(?:ç|c\u0327?)a|banc(?:á|a\u0301?)ria|sal(?:á|a\u0301?)rio)|c/c)" + BrPatterns.GapOpt + "|conta" + BrPatterns.Qualifier + BrPatterns.GapReq + ")" +
+        @"(?<![\p{L}\p{N}])(?:(?:conta[ ](?:corrente|poupan(?:ç|c\u0327?)a|banc(?:á|a\u0301?)ria|sal(?:á|a\u0301?)rio)|c/c)" + BrPatterns.GapOpt + "|conta" + BrPatterns.HolderQualifier + BrPatterns.GapReq + ")" +
         BrPatterns.Start + "(?<v>" + AccountValue + ")" + BrPatterns.End + @"(?!,\p{N})", ignoreCase: true);
 
     private static readonly Regex Branch = BrPatterns.Make(
@@ -562,8 +586,8 @@ public static class BrPhone
     private static readonly Regex Spaced = BrPatterns.Make(
         BrPatterns.Start + @"(?<!\+)(?<v>" + Area + "(?:" + BrPatterns.Blank + "|" + BrPatterns.Hy + ")(?:[7-9]" + BrPatterns.Blank + "?[0-9]{4}|[2-6][0-9]{3})" + BrPatterns.Hy + "[0-9]{4})" + BrPatterns.End);
 
-    // Matches (empty) where the two characters that follow are the month of "d/MM".
-    private static readonly Regex AfterDateSlash = BrPatterns.Make(@"\G(?<=(?<![0-9])[0-9]{1,2}/)");
+    // Matches (empty) where the two characters that follow are the month of "d/MM" or "yyyy/MM".
+    private static readonly Regex AfterDateSlash = BrPatterns.Make(@"\G(?<=(?<![0-9\-])(?:[0-9]{1,2}|(?:19|20)[0-9]{2})/)");
 
     private const string Label =
         @"(?:telefones?(?:[ ](?:fixo|celular))?|tel\.?|fones?|celular(?:es)?|cel\.?|whats(?:app)?|zap|contatos?|ligue|fax|phone|mobile)";
