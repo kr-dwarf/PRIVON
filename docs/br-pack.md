@@ -42,10 +42,10 @@ Not established from a primary text, and therefore implemented as **label-requir
 | `br.cns` | 33 | 3 | label (CNS, Cartão SUS, Cartão Nacional de Saúde, SUS) + 15 digits passing the ANS rule |
 | `br.pis` | 34 | 3 | label (PIS, PASEP, NIS, NIT) + 11 digits with a valid check digit |
 | `br.cnh` | 167 | 3 | label (CNH, carteira de habilitação / motorista) + 11 digits |
-| `br.rg` | 168 | 3 | label (RG, Registro Geral, identidade) + 5–11 digits (eleven written together also covers a new card's CPF number written after "RG"), optional state prefix and final digit/X. With only a blank after `RG`, the number must be dotted, or `RG` in capitals before 7–10 digits |
+| `br.rg` | 168 | 3 | label (RG, Registro Geral, identidade) + 5–11 digits (eleven written together also covers a new card's CPF number written after "RG"), optional state prefix and final digit/X. With only a blank after `RG`, the number must be dotted, or `RG` in capitals before 7–11 digits |
 | `br.passport` | 169 | 3 | label (passaporte / passport) + two letters and six digits |
 | `br.pix` | 196 | 3 | a UUID next to a Pix / chave aleatória / EVP label; or a whole "copia e cola" payload on one line |
-| `br.bank_account` | 197 | 3 / 2 | a labelled account (3) or agência (2); `Ag 1234 CC 12345-6` together |
+| `br.bank_account` | 197 | 3 / 2 | a labelled account (3) or agência (2); `Ag 1234 CC 12345-6` or `Agência 1234 Conta 12345-6` together |
 | `br.phone` | 317 | 2 | `+55` / `0055`, `(DD)`, `DD NNNNN-NNNN` with its hyphen; behind a phone label also without area code or written together; `Pix` + area code + mobile. 0800/0300 not read |
 | `br.address` | 337 | 2 / 1 | street type + capitalised name + number (or s/n), with complement; district, city and state only when the run ends in a state abbreviation or a CEP. A CEP alone next to "CEP" is Level 1 (the user is asked) |
 | `br.name` | 357 | 2 / 1 | specific name labels (2), role words followed by two or more words (2), a bare "Nome" or an honorific (1) |
@@ -56,9 +56,11 @@ Level 3 values are protected at once with the other values of the same copy (the
 
 **What is read.** Eleven ASCII digits with valid check digits that stand alone. Commas, semicolons, blanks, tabs, pipes, quotes and line breaks separate list items.
 
-**What is left alone** (structural boundaries, each tested): part of a longer token or digit run; joined by a dot, hyphen, slash, backslash or underscore (serials, dates, versions, file names, paths); a URL query value; an e-mail address; after `+` or `#`; after a currency sign; before a decimal part or `%`; a bare slash-separated list.
+**What is left alone** (structural boundaries, each tested): part of a longer token or digit run; joined by a dot, hyphen, slash, backslash or underscore (serials, dates, versions, file names, paths); a URL query value; an e-mail address; after `+`, `#` or `-`; after a currency sign; the integer part of an amount with one or two decimals; the fraction of a decimal number (`-23,11144477735` with nothing listed after it); before `%`; a bare slash-separated list.
 
-**What wins over the question.** Any candidate with more evidence for the same span: a phone shape (Korean, UK), a phone label, or a label of another identifier (PIS, CNH, account, RG). A value that also appears in the same text with a CPF label or the mask is that CPF and takes Level 3, so it is neither asked twice nor replaced differently.
+**A value the text already identifies** (by a label or the mask) is protected wherever else its digits stand, those places included (a file name, a path, a reference), at the same level and with the same placeholder. The same holds for an eleven-digit PIS, CNH, RG, account or phone number that its own detector identified.
+
+**What wins over the question.** Any candidate with more evidence for the same span: a phone shape (Korean, UK), a phone label, or a label of another identifier (PIS, CNH, account, RG). A value that also appears in the same text with a CPF label or the mask is that CPF and takes Level 3, so it is neither asked twice nor left in clear.
 
 **With other values in the same copy** (existing policy, unchanged):
 - If the copy holds any Level 3 value, everything that would be asked about is protected at once, the bare CPF included.
@@ -75,12 +77,15 @@ Level 3 values are protected at once with the other values of the same copy (the
 
 The rate is per number: a copy holding many unrelated eleven-digit identifiers is likely to raise at least one question (about 10 % for ten of them, about 63 % for a hundred), and each such number is one item in the prompt. These are synthetic families, not a sample of real Brazilian text; the false-positive rate in actual use is not known. In contexts that the boundaries above cover (amounts, dates, URLs, file names, joined serials) the tests show no question.
 
+**Labels** may say whose identifier it is (`CPF do cliente:`, `RG (titular):`). Two date-adjacent cases: in `12/11 91234-5678` the `11` is the month, so only the subscriber number is replaced.
+
 ## Not detected, on purpose or as a known limit
 
 | Item | Why |
 |---|---|
 | CNPJ or phone written as a bare digit run without a label | the no-fixed-length rule |
 | Bare CPFs joined by `/` or `-` | they cannot be told from a path, a date or a serial |
+| A label-required value (CNPJ, CNS, passport, …) repeated elsewhere without its label | only eleven-digit values are followed to their repeats |
 | CPF/CNPJ with a wrong check digit | taken as not being that number |
 | A second phone number without its area code after `/` | no label and no area code |
 | Addresses in lower case, without a street type, or split over lines; district and city after the number when no state or CEP follows | cannot be told apart from ordinary text |
@@ -107,5 +112,5 @@ None is embedded: no CEP or address database, no area-code list, no bank code li
 
 ## Verification status (2026-12-15)
 
-- Development account, pure managed code only: Core 36, Detection 1,088, UsSsn 350, UsMbiSevis 242, UkProductIntegration 387, BrProductIntegration 309; 0 failures; the solution builds with 0 errors and no warning in a product project.
-- **Not run:** the store- and DPAPI-backed tests (`Privon.App.Tests` including `BrShippedOptInTests`, `Privon.Storage.Tests`, the Japan and U.S. integration tests), the composition tests, GitHub CI and CodeQL, any real-machine check. No independent review yet.
+- Development account, pure managed code only: Core 36, Detection 1,088, UsSsn 350, UsMbiSevis 242, UkProductIntegration 387, BrProductIntegration 348; 0 failures; the solution builds with 0 errors and no warning in a product project.
+- **Not run:** the store- and DPAPI-backed tests (`Privon.App.Tests` including `BrShippedOptInTests`, `Privon.Storage.Tests`, the Japan and U.S. integration tests), the composition tests, GitHub CI and CodeQL, any real-machine check. An independent review (Opus, 2026-12-15) of commit `957612a` found two ways a value stayed in clear (a repeat of an identified CPF; the account in `Agência 1234 Conta 12345-6`) and boundary defects; they were fixed afterwards.

@@ -163,7 +163,8 @@ public sealed class BrDetectorTests
     [InlineData("pedido 11144477735")]
     [InlineData("segue: 11144477735.")]
     [InlineData("João,11144477735,SP")]
-    [InlineData("1,11144477735")]
+    [InlineData("1,11144477735,João")]                 // an id column before the number
+    [InlineData("11144477735,42,SP")]                   // a short number column after it
     [InlineData("11144477735; obrigado")]
     [InlineData("| 11144477735 |")]
     [InlineData("nome\t11144477735\tSP")]
@@ -198,6 +199,11 @@ public sealed class BrDetectorTests
     [InlineData("R$ 11144477735")]
     [InlineData("$11144477735")]
     [InlineData("11144477735,00")]
+    [InlineData("1,11144477735")]                       // a decimal number: nothing is listed after it
+    [InlineData("-23,11144477735")]
+    [InlineData("-11144477735")]
+    [InlineData("₩11144477735")]
+    [InlineData("₩ 11144477735")]
     [InlineData("11144477735,5 kg")]
     [InlineData("11144477735%")]
     [InlineData("4111111144477735")]
@@ -240,6 +246,71 @@ public sealed class BrDetectorTests
     [InlineData("Tel: 11987654321", "br.phone")]
     public void A_labelled_number_of_another_kind_is_read_by_its_own_detector(string text, string detectorId) =>
         Assert.Single(Found(text, detectorId));
+
+    // A value the text identifies is that value wherever else it stands -- also inside a file name, a path or a reference, where an unknown number would be left alone.
+    [Theory]
+    [InlineData("CPF: 529.982.247-25 arquivo 52998224725.pdf")]
+    [InlineData("CPF 529.982.247-25/52998224725")]
+    [InlineData("CPF 529.982.247-25 ref #52998224725")]
+    [InlineData("CPF 529.982.247-25 ref 52998224725-01")]
+    [InlineData("CPF 529.982.247-25 ref 52998224725_v2")]
+    [InlineData("CPF 529.982.247-25 C:\\clientes\\52998224725\\doc.pdf")]
+    [InlineData("CPF: 52998224725\n/clientes/52998224725")]
+    [InlineData("CPF 529.982.247-25 R$ 52998224725")]
+    [InlineData("CPF 529.982.247-25 +52998224725")]
+    [InlineData("CPF 529.982.247-25 x52998224725")]
+    [InlineData("CPF 52998224725, anexo 529982247-25.pdf")]
+    public void An_identified_value_is_not_left_in_clear_anywhere_in_the_text(string text)
+    {
+        var covered = new char[text.Length];
+        Array.Fill(covered, ' ');
+        foreach (var c in Run(text).Where(c => c.DetectorId!.Value == "br.cpf"))
+        {
+            Assert.Equal(RiskLevel.Level3, c.RiskLevel);
+            for (int i = c.Span.Start; i < c.Span.End; i++) covered[i] = text[i];
+        }
+
+        string left = new(text.Select((ch, i) => covered[i] == ch ? '*' : ch).ToArray());
+        Assert.DoesNotContain("2998224725", left.Replace(".", "").Replace("-", ""), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("PIS 96703219990 e depois 96703219990", "br.pis")]
+    [InlineData("CNH: 52998224725 e 52998224725", "br.cnh")]
+    [InlineData("Conta: 11144477735 (11144477735)", "br.bank_account")]
+    [InlineData("RG: 11144477735 cópia 11144477735", "br.rg")]
+    [InlineData("Tel: 11987600010 e 11987600010", "br.phone")]
+    public void A_repeated_identifier_of_another_kind_is_covered_by_its_own_detector(string text, string detectorId) =>
+        Assert.Equal(2, Found(text, detectorId).Count);
+
+    [Theory]
+    [InlineData("CPF do cliente: 52998224725")]
+    [InlineData("CPF (titular): 52998224725")]
+    [InlineData("o CPF do paciente é 52998224725")]
+    public void A_label_that_says_whose_cpf_it_is_is_still_a_label(string text) =>
+        Assert.Equal(RiskLevel.Level3, Assert.Single(Run(text), c => c.DetectorId!.Value == "br.cpf").RiskLevel);
+
+    [Theory]
+    [InlineData("RG 52998224725", "br.rg", "52998224725")]
+    [InlineData("PIS do funcionário: 12056412545", "br.pis", "12056412545")]
+    [InlineData("CNPJ da empresa: 11222333000181", "br.cnpj", "11222333000181")]
+    [InlineData("Telefone do cliente: 11912345678", "br.phone", "11912345678")]
+    [InlineData("Rua Treze de Maio, 1.234", "br.address", "Rua Treze de Maio, 1.234")]
+    [InlineData("12/11 91234-5678", "br.phone", "91234-5678")]                // the date keeps its month; the number is protected
+    [InlineData("em 12/11 3456-7890", "br.phone", "3456-7890")]
+    [InlineData("11 91234-5678/11 91234-5679", "br.phone", "11 91234-5678|11 91234-5679")]
+    public void Forms_found_by_the_independent_review(string text, string detectorId, string values) =>
+        Assert.Equal(values.Split('|'), Found(text, detectorId));
+
+    [Theory]
+    [InlineData("Agência 1234 Conta 12345-6")]
+    [InlineData("agência 1234, conta 12345-6")]
+    [InlineData("Banco 001 Agência 1234-5 Conta 12345-6")]
+    public void A_branch_followed_by_a_bare_conta_still_protects_the_account(string text)
+    {
+        var accounts = Run(text).Where(c => c.DetectorId!.Value == "br.bank_account" && c.RiskLevel == RiskLevel.Level3).ToList();
+        Assert.Equal("12345-6", text.Substring(Assert.Single(accounts).Span.Start, accounts[0].Span.Length));
+    }
 
     // How often the bare reading fires on numbers that are not CPFs. Uniform eleven-digit numbers pass the two check digits about one time in a hundred; the same holds
     // for any other eleven-digit family (mobile numbers written together, order numbers) that does not follow the CPF rule.
@@ -634,6 +705,9 @@ public sealed class BrDetectorTests
         string.Concat(Enumerable.Repeat("conta conta: ", 10_000)),
         string.Concat(Enumerable.Repeat("11144477735 ", 10_000)),
         string.Concat(Enumerable.Repeat("?a=11144477735", 8_000)),
+        string.Concat(Enumerable.Repeat("Sr. ", 80_000)),
+        string.Concat(Enumerable.Repeat("11144477735 ", 40_000)),
+        "CPF 11144477735 " + string.Concat(Enumerable.Repeat("1 ", 100_000)),
         string.Concat(Enumerable.Repeat("ag 123 ", 20_000)),
         string.Concat(Enumerable.Repeat("Rua A, 1 - 2 andar, ", 5_000)),
     ];

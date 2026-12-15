@@ -44,8 +44,11 @@ internal static class BrPatterns
     /// <summary>"nº", "n°", "no.", "número", "number" written between a label and its value.</summary>
     private const string NumberWord = @"(?:[ \u00A0]{0,3}(?:n[º°]\.?|n\.[º°]|no\.|num\.|n(?:ú|u\u0301?)mero|number|num))?";
 
-    /// <summary>After a label that needs no separator: blanks, at most one separator, at most ONE line break. All bounded.</summary>
-    public const string GapOpt = NumberWord + @"(?:[ \t\u00A0]{0,6}" + Separator + @")?[ \t\u00A0]{0,6}" + Line;
+    /// <summary>Whose identifier it is, written between an identifier's label and its value: "CPF do cliente", "RG (titular)". Never applied to name labels.</summary>
+    public const string Qualifier = @"(?:[ ]d(?:[aoe]s?)[ ]\p{L}{2,20}|[ ]{0,2}\([^()\r\n]{1,30}\))?";
+
+    /// <summary>After an identifier label that needs no separator: a qualifier, blanks, at most one separator, at most ONE line break. All bounded.</summary>
+    public const string GapOpt = Qualifier + NumberWord + @"(?:[ \t\u00A0]{0,6}" + Separator + @")?[ \t\u00A0]{0,6}" + Line;
 
     /// <summary>After a SHORT or common-word label: a real separator, "nº", a tab or a line break is required; a blank alone is not enough.</summary>
     public const string GapReq =
@@ -141,19 +144,45 @@ internal static class BrHits
     public static IReadOnlyList<BrHit> Merge(List<BrHit> strongestFirst)
     {
         var kept = new List<BrHit>(strongestFirst.Count);
-        var taken = new SortedSet<(int Start, int End)>();
+        int last = 0;
+        foreach (var hit in strongestFirst) last = Math.Max(last, hit.Start + hit.Length);
+        var taken = new System.Collections.BitArray(last);      // positions already covered: linear in the total length of the hits
         foreach (var hit in strongestFirst)
         {
-            int end = hit.Start + hit.Length;
-            // Kept spans never overlap each other, so only the last one that starts before this hit's end can overlap it.
-            var before = taken.GetViewBetween((0, 0), (end - 1, int.MaxValue));
-            if (before.Count > 0 && before.Max.End > hit.Start) continue;
-            taken.Add((hit.Start, end));
+            bool overlaps = false;
+            for (int i = hit.Start; i < hit.Start + hit.Length && !overlaps; i++) overlaps = taken[i];
+            if (overlaps) continue;
+            for (int i = hit.Start; i < hit.Start + hit.Length; i++) taken[i] = true;
             kept.Add(hit);
         }
 
         kept.Sort((a, b) => a.Start.CompareTo(b.Start));
         return kept;
+    }
+
+    // Every place where eleven digits stand, written together or in CPF / PIS groups; only a longer digit run blocks.
+    private static readonly Regex ElevenDigits = BrPatterns.Make(@"(?<![0-9])(?=(?<v>[0-9]{3}[. ]?[0-9]{3}[. ]?[0-9]{3}[\-./ ]?[0-9]{2})(?![0-9]))");
+
+    /// <summary>
+    /// A value this text has already identified is the same value wherever else its digits stand -- also in a file name, a path or a reference, where the boundaries that
+    /// protect an UNKNOWN number would leave it. Adds a copy of the identifying hit (same level, same canonical, so the same placeholder) for each such place. Eleven-digit
+    /// values only: they are the ones a bare CPF can be confused with. Call after the identifying hits and before any weaker reading.
+    /// </summary>
+    public static void Repeat(List<BrHit> hits, string text, Func<BrHit, string> digitsOf)
+    {
+        Dictionary<string, BrHit>? known = null;
+        foreach (var hit in hits)
+        {
+            string key = digitsOf(hit);
+            if (BrPatterns.AllDigits(key, 11)) (known ??= new Dictionary<string, BrHit>(StringComparer.Ordinal)).TryAdd(key, hit);
+        }
+
+        if (known is null) return;
+        foreach (Match m in ElevenDigits.Matches(text))
+        {
+            var v = m.Groups["v"];
+            if (known.TryGetValue(BrPatterns.Digits(v.Value), out var source)) hits.Add(source with { Start = v.Index, Length = v.Length });
+        }
     }
 
     /// <summary>Adds one hit for every match of <paramref name="pattern"/> whose "v" group <paramref name="canonical"/> accepts (returns non-null).</summary>
@@ -190,12 +219,13 @@ public static class BrCpf
         BrPatterns.Start + @"(?<v>[0-9]{3}\.[0-9]{3}\.[0-9]{3}" + BrPatterns.Hy + "[0-9]{2})" + BrPatterns.End);
 
     // Eleven digits standing alone. Each look-around is a structural boundary: a longer token (letters, digits, underscore, or a dot / hyphen / slash join), a path, an
-    // e-mail address, "+" (a phone number), "#" (a reference), a currency amount, a URL query value, a decimal or a percentage. Commas, semicolons, blanks, tabs and line
-    // breaks separate list items and do not block.
+    // e-mail address, "+" (a phone number), "#" (a reference), "-" (a negative number), a currency amount, a URL query value, a decimal or a percentage. Commas,
+    // semicolons, blanks, tabs and line breaks separate list items and do not block; "1,11144477735" with nothing listed after it is read as a decimal number.
     private static readonly Regex Bare = BrPatterns.Make(
-        @"(?<![\p{L}\p{N}_@+#/\\$€£¥])(?<![\p{L}\p{N}][.\-])(?<![$€£¥][ \u00A0]{1,3})(?<![?&][\p{L}\p{N}_\-]{1,40}=)" +
+        @"(?<![\p{L}\p{N}_@+#/\\\-\p{Sc}])(?<![\p{L}\p{N}]\.)(?<!\p{Sc}[  ]{1,3})(?<![?&][\p{L}\p{N}_\-]{1,40}=)" +
         "(?<v>[0-9]{11})" +
-        @"(?![\p{L}\p{N}_])(?![.\-/\\@_][\p{L}\p{N}])(?!,[0-9]{1,2}(?![0-9]))(?![ \u00A0]{0,2}%)");
+        @"(?!(?<=(?<![0-9])[0-9]{1,3},[0-9]{11})(?![,;|\t]))" +
+        @"(?![\p{L}\p{N}_])(?![.\-/\\@_][\p{L}\p{N}])(?!,[0-9]{1,2}(?![0-9]|,[\p{L}\p{N}]))(?![  ]{0,2}%)");
 
     public static bool IsValid(string? elevenDigits)
     {
@@ -227,16 +257,9 @@ public static class BrCpf
         BrHits.Add(hits, Labelled, text, Canonical, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
         BrHits.Add(hits, Mask, text, Canonical, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.S);
 
-        // The values this text already identifies as a CPF: a second, bare occurrence of one of them is protected with it instead of being asked about.
-        var identified = new HashSet<string>(hits.Select(h => h.Canonical), StringComparer.Ordinal);
-        foreach (Match m in Bare.Matches(text))
-        {
-            var v = m.Groups["v"];
-            if (!IsValid(v.Value)) continue;
-            hits.Add(identified.Contains(v.Value)
-                ? new BrHit(v.Index, v.Length, v.Value, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.S)
-                : new BrHit(v.Index, v.Length, v.Value, RiskLevel.Level1, DetectionConfidence.Medium, ResolutionEvidence.S));     // Level 1 + Medium = the user is asked
-        }
+        // A value identified above is that CPF wherever it stands again: it takes the same level and is not asked about.
+        BrHits.Repeat(hits, text, h => h.Canonical);
+        BrHits.Add(hits, Bare, text, v => IsValid(v) ? v : null, RiskLevel.Level1, DetectionConfidence.Medium, ResolutionEvidence.S);     // Level 1 + Medium = the user is asked
 
         return BrHits.Merge(hits);
     }
@@ -365,6 +388,7 @@ public static class BrPis
     {
         var hits = new List<BrHit>();
         BrHits.Add(hits, Labelled, text, v => BrPatterns.Digits(v) is var d && IsValid(d) ? d : null, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
+        BrHits.Repeat(hits, text, h => h.Canonical);
         return BrHits.Merge(hits);
     }
 }
@@ -383,6 +407,7 @@ public static class BrCnh
     {
         var hits = new List<BrHit>();
         BrHits.Add(hits, Labelled, text, v => BrPatterns.AllSame(v) ? null : v, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
+        BrHits.Repeat(hits, text, h => h.Canonical);
         return BrHits.Merge(hits);
     }
 }
@@ -399,7 +424,7 @@ public static class BrRg
     private const string Long = @"(?:registro[ ]geral|carteira[ ]de[ ]identidade|identidade)";
 
     private static readonly Regex Labelled = BrPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:" + Long + BrPatterns.GapOpt + @"|(?:RG|R\.G\.)" + BrPatterns.GapReq + @"|(?:RG|R\.G\.)[ ]{1,3}(?=(?:[A-Z]{2}-?)?[0-9]{1,3}\.[0-9]{3})|(?-i:RG)[ ]{1,3}(?=[0-9]{7,10}(?![0-9])))" +
+        @"(?<![\p{L}\p{N}])(?:" + Long + BrPatterns.GapOpt + @"|(?:RG|R\.G\.)" + BrPatterns.Qualifier + BrPatterns.GapReq + @"|(?:RG|R\.G\.)[ ]{1,3}(?=(?:[A-Z]{2}-?)?[0-9]{1,3}\.[0-9]{3})|(?-i:RG)[ ]{1,3}(?=[0-9]{7,11}(?![0-9])))" +
         BrPatterns.Start + "(?<v>" + Value + ")" + BrPatterns.End, ignoreCase: true);
 
     internal static IReadOnlyList<BrHit> Scan(string text)
@@ -409,6 +434,7 @@ public static class BrRg
             hits, Labelled, text,
             v => BrPatterns.Digits(v).Length is >= 5 and <= 11 ? BrPatterns.Compact(v) : null,
             RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.S);
+        BrHits.Repeat(hits, text, h => h.Canonical);
         return BrHits.Merge(hits);
     }
 }
@@ -477,7 +503,7 @@ public static class BrBankAccount
     private const string AccountValue = @"[0-9]{4,13}(?:" + BrPatterns.Hy + "[0-9X])?";
 
     private static readonly Regex Account = BrPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:(?:conta[ ](?:corrente|poupan(?:ç|c\u0327?)a|banc(?:á|a\u0301?)ria|sal(?:á|a\u0301?)rio)|c/c)" + BrPatterns.GapOpt + "|conta" + BrPatterns.GapReq + ")" +
+        @"(?<![\p{L}\p{N}])(?:(?:conta[ ](?:corrente|poupan(?:ç|c\u0327?)a|banc(?:á|a\u0301?)ria|sal(?:á|a\u0301?)rio)|c/c)" + BrPatterns.GapOpt + "|conta" + BrPatterns.Qualifier + BrPatterns.GapReq + ")" +
         BrPatterns.Start + "(?<v>" + AccountValue + ")" + BrPatterns.End + @"(?!,\p{N})", ignoreCase: true);
 
     private static readonly Regex Branch = BrPatterns.Make(
@@ -485,7 +511,7 @@ public static class BrBankAccount
 
     // "Ag 1234 CC 12345-6": the short forms are evidence only together.
     private static readonly Regex Pair = BrPatterns.Make(
-        @"(?<![\p{L}\p{N}])ag\.?[ ]{0,3}:?[ ]{0,3}(?<g>[0-9]{3,5}(?:-[0-9X])?)[ ,;/|\-]{1,5}(?:c/c|cc|c\.c\.|conta)\.?[ ]{0,3}:?[ ]{0,3}(?<v>" + AccountValue + ")" + BrPatterns.End + @"(?!,\p{N})",
+        @"(?<![\p{L}\p{N}])(?:ag(?:ê|ê?)ncia|ag\.?)[ ]{0,3}:?[ ]{0,3}(?<g>[0-9]{3,5}(?:-[0-9X])?)[ ,;/|\-]{1,5}(?:c/c|cc|c\.c\.|conta)\.?[ ]{0,3}:?[ ]{0,3}(?<v>" + AccountValue + ")" + BrPatterns.End + @"(?!,\p{N})",
         ignoreCase: true);
 
     internal static IReadOnlyList<BrHit> Scan(string text)
@@ -501,6 +527,7 @@ public static class BrBankAccount
 
         BrHits.Add(hits, Account, text, BrPatterns.Compact, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
         BrHits.Add(hits, Branch, text, BrPatterns.Compact, RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC);
+        BrHits.Repeat(hits, text, h => h.Canonical);
         return BrHits.Merge(hits);
     }
 }
@@ -534,6 +561,9 @@ public static class BrPhone
     // Without brackets the subscriber number must carry its hyphen, and the area code must not be the tail of a date, a decimal or a longer number.
     private static readonly Regex Spaced = BrPatterns.Make(
         BrPatterns.Start + @"(?<!\+)(?<v>" + Area + "(?:" + BrPatterns.Blank + "|" + BrPatterns.Hy + ")(?:[7-9]" + BrPatterns.Blank + "?[0-9]{4}|[2-6][0-9]{3})" + BrPatterns.Hy + "[0-9]{4})" + BrPatterns.End);
+
+    // Matches (empty) where the two characters that follow are the month of "d/MM".
+    private static readonly Regex AfterDateSlash = BrPatterns.Make(@"\G(?<=(?<![0-9])[0-9]{1,2}/)");
 
     private const string Label =
         @"(?:telefones?(?:[ ](?:fixo|celular))?|tel\.?|fones?|celular(?:es)?|cel\.?|whats(?:app)?|zap|contatos?|ligue|fax|phone|mobile)";
@@ -571,7 +601,16 @@ public static class BrPhone
         BrHits.Add(hits, Labelled, text, v => IsYearRange(v) ? null : Canonical(v), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC);
         BrHits.Add(hits, PixPhone, text, v => BrCpf.IsValid(BrPatterns.Digits(v)) ? null : Canonical(v), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC);
         BrHits.Add(hits, Bracketed, text, Canonical, RiskLevel.Level2, DetectionConfidence.High, ResolutionEvidence.S);
-        BrHits.Add(hits, Spaced, text, v => IsYearRange(v) ? null : Canonical(v), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.S);
+        foreach (Match m in Spaced.Matches(text))
+        {
+            var v = m.Groups["v"];
+            if (IsYearRange(v.Value)) continue;
+            // "12/11 91234-5678": the two digits are the end of a date, not an area code. The date is left as written and the subscriber number is still protected.
+            int skip = AfterDateSlash.IsMatch(text, v.Index) ? 3 : 0;
+            hits.Add(new BrHit(v.Index + skip, v.Length - skip, Canonical(v.Value[skip..]), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.S));
+        }
+
+        BrHits.Repeat(hits, text, h => h.Canonical.StartsWith("+55", StringComparison.Ordinal) ? h.Canonical[3..] : h.Canonical);
         return BrHits.Merge(hits);
     }
 }
@@ -591,7 +630,7 @@ public static class BrAddress
         @"(?<![\p{L}\p{N}])(?:(?i:Rua|Avenida|Travessa|Alameda|Pra(?:ç|c\u0327?)a|Rodovia|Estrada|Largo|Viela|Beco)|R\.|Av\.?|Tv\.|Al\.|P(?:ç|c\u0327?)a\.?|Rod\.|Estr\.)" +
         @"(?:[ ]{1,2}(?:" + Particle + "|" + Word + @"|[0-9]{1,4}(?=[ ]de[ ]))){1,7}" +
         // The number follows a comma or "nº"; after a blank alone it must not be a count ("Rua Principal 2 carros").
-        @"(?:(?:[ ]{0,2},[ ]{0,2}(?i:n[º°.]{0,2}[ ]{0,2})?|[ ]{1,2}(?i:n[º°.]{1,2}[ ]{0,2}))(?:[0-9]{1,5}[A-Za-z]?|(?i:s/n))(?![\p{L}\p{N}])|[ ]{1,2}(?:[0-9]{1,5}[A-Za-z]?(?![\p{L}\p{N}])(?![ ]{1,3}\p{Ll})|(?i:s/n)(?![\p{L}\p{N}])))" +
+        @"(?:(?:[ ]{0,2},[ ]{0,2}(?i:n[º°.]{0,2}[ ]{0,2})?|[ ]{1,2}(?i:n[º°.]{1,2}[ ]{0,2}))(?:(?:[0-9]{1,3}\.[0-9]{3}|[0-9]{1,5})[A-Za-z]?|(?i:s/n))(?![\p{L}\p{N}])|[ ]{1,2}(?:(?:[0-9]{1,3}\.[0-9]{3}|[0-9]{1,5})[A-Za-z]?(?![\p{L}\p{N}])(?![ ]{1,3}\p{Ll})|(?i:s/n)(?![\p{L}\p{N}])))" +
         @"(?![.,/:]\p{N})" +
         @"(?:[ ]{0,2}[,\-\u2013][ ]{0,2}(?:(?i:apto?\.?|apartamento|sala|bloco|casa|andar|conj\.?|loja)[ ]{0,2}[0-9A-Z]{1,5}(?![\p{L}\p{N}])|[0-9]{1,3}[º°ª]?[ ](?i:andar)(?![\p{L}\p{N}]))){0,3}");
 
