@@ -17,11 +17,11 @@
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
 - **Country packs:** U.S., Japan and United Kingdom detection are optional and off until you turn them on.
-- **Status:** beta. This document describes the v0.4.2-beta line, which is **in preparation and not yet published**. The latest published release is v0.4.1-beta, a **pre-release** of December 11, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Status:** beta. This document describes the v0.4.2-beta line, published as a **pre-release** on December 15, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.2-beta release line, which is not yet
-> published and whose release verification is incomplete (see
+> 1.0-level stability. This document describes the v0.4.2-beta release line, published as a
+> pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
 > v0.3.2-beta, v0.4.0-beta and v0.4.1-beta have already been published on GitHub (see
 > [Release provenance](#release-provenance)). The
@@ -536,9 +536,9 @@ required — there is no default:
 .\tools\publish-release.ps1 -Version "0.4.2-beta"
 ```
 
-(The command above shows the invocation shape. This README does not claim that a certified
-v0.4.2-beta desktop release package has been published. The planned release tag is
-`v0.4.2-beta`. The script produces a ZIP and a SHA-256 checksum only; it performs no code
+(The command above shows the invocation shape; the published v0.4.2-beta package was made this
+way, see [Release provenance](#release-provenance). The script produces a ZIP and a SHA-256
+checksum only; it performs no code
 signing, and this release line has no automatic updater.)
 
 ---
@@ -575,8 +575,8 @@ signing, and this release line has no automatic updater.)
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
 
-> **v0.4.2-beta verification status (in preparation, not published): partial — this is not
-> release approval.** For the candidate product code, the build, the safe unit tests and the
+> **v0.4.2-beta verification status: partial — published as a pre-release, the release gate is
+> not complete.** For the released product code, the build, the safe unit tests and the
 > extension tests pass in GitHub Actions, and the managed integration suites ran with zero
 > failures on a disposable runner and in an isolated Windows QA account (one Windows test
 > skipped). On a real machine, with synthetic values and the ChatGPT desktop path, the QA
@@ -586,7 +586,8 @@ mean "works perfectly in every environment."
 > after that round; its tests and the affected phone cases were run again on the final candidate,
 > and all required checks pass. **Not verified:** the Chrome web path
 > and non-packaged Claude Desktop (with UK values or any other), the tray line after turning UK
-> detection off, CPU and memory use for this version, and the final release ZIP. O-3 (below)
+> detection off, CPU and memory use for this version, and the released ZIP itself (its contents
+> and version stamp were verified, but it was not run on a real device). O-3 (below)
 > remains open and also applies to the UK's highest-sensitivity values. See
 > [release-gate.md](docs/release-gate.md).
 
@@ -663,6 +664,18 @@ mean "works perfectly in every environment."
   items (including the Chrome web path and non-packaged Claude Desktop, which are implemented but not verified on a real
   device) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
 <!-- PROVENANCE_CHECKED 2026-12-11: the v0.4.1-beta values above were compared with the public GitHub Release (publication time, prerelease, target main), the tag (commit 4328c45) and a fresh download of the release ZIP (69,682,244 bytes, SHA-256 77fa74ab...0a94) against the .sha256 asset content. -->
+
+**v0.4.2-beta**
+
+- Published on GitHub Releases as a pre-release on December 15, 2026 (KST) (2026-12-15T00:42:00Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.2-beta>
+- Tagged commit: `7a75ffaa969b561f16b78cc8d5f5dd4df6cc1052` (a `main` commit)
+- Release ZIP `PRIVON-0.4.2-beta-win-x64.zip` (69,699,545 bytes) SHA-256:
+  `2d810f190206d601b65b072d5b58c4bf60c9ba10630d2cf7728353358667bf60`
+- The release was not marked as passing the full release gate. The open and unverified items (including the Chrome web
+  path and non-packaged Claude Desktop, which are implemented but not verified on a real device) are listed in the release
+  notes and in [docs/release-gate.md](docs/release-gate.md).
+<!-- PROVENANCE_CHECKED 2026-12-15: the v0.4.2-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 7a75ffa) and a fresh download of the release ZIP (69,699,545 bytes, SHA-256 2d810f19...bf60) against the .sha256 asset content. -->
 
 ---
 
