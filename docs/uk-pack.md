@@ -1,7 +1,7 @@
 # United Kingdom country pack (PRIVON 0.4.2, work package 042-UK-WP01)
 
 This document records what the UK pack detects, on what official basis, what it deliberately does **not** detect, what could not be verified against a primary text, and how it is wired into the product.
-It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is in development on `feat/0.4.2-uk`; no release contains it yet.
+It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is part of v0.4.2-beta, published as a pre-release on 2026-12-15; [release-gate.md](release-gate.md) records what is and is not verified.
 
 ## Policy
 
