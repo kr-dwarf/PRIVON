@@ -42,17 +42,22 @@ public sealed class EmailDetector : IDetector
     private const string DotOrMarker = @"\s*(?:\.|\(\s*dot\s*\))\s*";
     private const string AtWordMarker = @"(?:\(\s*at\s*\)|\[\s*at\s*\])";
 
+    // LINEAR TIME (0.4.3): the three address patterns run on the non-backtracking engine. With the backtracking engine an unbroken run of local-part characters was
+    // rescanned from every position, so the cost grew with the square of its length (20,000 characters took about 12 seconds, delaying every later copy and blocking a
+    // clean exit). The patterns, and what they match, are unchanged. These patterns must stay free of lookarounds and backreferences, which this engine does not support.
+    private const RegexOptions LinearTime = RegexOptions.NonBacktracking;
+
     // "user@example.com" / "first.last@example.com" / "user+tag@example.co.kr" -- literal
     // '@', plain-dot-separated domain only.
     private static readonly Regex StandardPattern = new(
         $@"(?<local>{LocalPart})@(?<domain>{DomainLabel}(?:{PlainDot}{DomainLabel})*{PlainDot}{Tld})",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled | LinearTime);
 
     // "user(at)example.com" / "user [at] example (dot) com" -- (at)/[at] marker instead of
     // '@'; domain separators may be plain dots or "(dot)" markers, freely mixed.
     private static readonly Regex ObfuscatedAtPattern = new(
         $@"(?<local>{LocalPart})\s*{AtWordMarker}\s*(?<domain>{DomainLabel}(?:{DotOrMarker}{DomainLabel})*{DotOrMarker}{Tld})",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | LinearTime);
 
     // "user@example(dot)com" -- literal '@', but domain uses at least one "(dot)" marker.
     // Same shape as StandardPattern with DotOrMarker instead of PlainDot; HasObfuscatedDotMarker
@@ -60,7 +65,7 @@ public sealed class EmailDetector : IDetector
     // StandardPattern and must not be double-detected.
     private static readonly Regex ObfuscatedDotPattern = new(
         $@"(?<local>{LocalPart})@(?<domain>{DomainLabel}(?:{DotOrMarker}{DomainLabel})*{DotOrMarker}{Tld})",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | LinearTime);
 
     private static readonly Regex HasObfuscatedDotMarker = new(
         @"\(\s*dot\s*\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
