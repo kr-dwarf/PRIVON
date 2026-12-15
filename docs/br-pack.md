@@ -86,6 +86,7 @@ The rate is per number: a copy holding many unrelated eleven-digit identifiers i
 | CNPJ or phone written as a bare digit run without a label | the no-fixed-length rule |
 | Bare CPFs joined by `/` or `-` | they cannot be told from a path, a date or a serial |
 | A label-required value (CNPJ, CNS, passport, …) repeated elsewhere without its label | only eleven-digit values are followed to their repeats |
+| A qualifier with no separator after it (`celular do João 91234-5678`, `CNH (vence 2030) …`) | read as ordinary text; with `:`, `=` or `é` after the qualifier the label is read |
 | CPF/CNPJ with a wrong check digit | taken as not being that number |
 | A second phone number without its area code after `/` | no label and no area code |
 | Addresses in lower case, without a street type, or split over lines; district and city after the number when no state or CEP follows | cannot be told apart from ordinary text |
@@ -113,4 +114,4 @@ None is embedded: no CEP or address database, no area-code list, no bank code li
 ## Verification status (2026-12-15)
 
 - Development account, pure managed code only: Core 36, Detection 1,088, UsSsn 350, UsMbiSevis 242, UkProductIntegration 387, BrProductIntegration 369; 0 failures; the solution builds with 0 errors and no warning in a product project.
-- **Not run:** the store- and DPAPI-backed tests (`Privon.App.Tests` including `BrShippedOptInTests`, `Privon.Storage.Tests`, the Japan and U.S. integration tests), the composition tests, GitHub CI and CodeQL, any real-machine check. An independent review (Opus, 2026-12-15) of commit `957612a` found two ways a value stayed in clear (a repeat of an identified CPF; the account in `Agência 1234 Conta 12345-6`) and boundary defects. A second pass over the fixes (`8fc4750`) found that three of them had introduced new defects (an area code left in clear after a phone label; bills read as accounts; an e-mail address partly replaced); those were fixed afterwards.
+- **Not run:** the store- and DPAPI-backed tests (`Privon.App.Tests` including `BrShippedOptInTests`, `Privon.Storage.Tests`, the Japan and U.S. integration tests), the composition tests, GitHub CI and CodeQL, any real-machine check. An independent review (Opus, 2026-12-15) of commit `957612a` found two ways a value stayed in clear (a repeat of an identified CPF; the account in `Agência 1234 Conta 12345-6`) and boundary defects. A second pass over the fixes (`8fc4750`) found that three of them had introduced new defects (an area code left in clear after a phone label; bills read as accounts; an e-mail address partly replaced); those were fixed afterwards. A third pass over `0ef5e01` judged the candidate acceptable, with the qualifier limit listed above.
