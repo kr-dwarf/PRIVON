@@ -296,7 +296,8 @@ Care check digit and the mobile ranges rest on a second reading of the official 
   A date, a time or a count written after a number stays in your text (`01632 96012 1 Dec`,
   `01632 96012 2 people`). Where a single digit after a ten-digit `01` number could be part of
   the number (nothing follows it, or it is joined with a hyphen or a dot), it is covered with
-  the number.
+  the number. A number written with its last digit standing alone before a word
+  (`01632 96012 1 please`), which is not a usual UK form, leaves that digit in the text.
 - Turning UK detection off does not mean a UK-looking value stays unchanged. Another detector
   that reads the same shape still protects it: the U.S. pack (passport number, full name), or
   the Korean phone rule (a CHI number that starts like a Korean mobile number). This is extra
