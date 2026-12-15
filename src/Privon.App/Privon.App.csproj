@@ -21,6 +21,7 @@
     <ProjectReference Include="..\Privon.Detection\Privon.Detection.csproj" />
     <ProjectReference Include="..\Privon.Storage\Privon.Storage.csproj" />
     <ProjectReference Include="..\Privon.JpProductIntegration\Privon.JpProductIntegration.csproj" />
+    <ProjectReference Include="..\Privon.UkProductIntegration\Privon.UkProductIntegration.csproj" />
     <ProjectReference Include="..\Privon.UsProductIntegration\Privon.UsProductIntegration.csproj" />
     <ProjectReference Include="..\Privon.Windows\Privon.Windows.csproj" />
   </ItemGroup>

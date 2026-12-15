@@ -54,6 +54,12 @@ public static class AliasLabelProvider
         PiiType.JpPassport => "JP-PASSPORT",
         PiiType.JpDriverLicense => "JP-LICENSE",
         PiiType.JpResidenceCard => "RESIDENCE-CARD",
+        // ---- appended by PRIVON 0.4.2 (United Kingdom pack): ASCII stems, distinct from every existing stem. ----
+        PiiType.UkNationalInsurance => "NI-NUMBER",
+        PiiType.UkHealthNumber => "HEALTH-NUMBER",
+        PiiType.UkUtr => "UTR",
+        PiiType.UkPassport => "UK-PASSPORT",
+        PiiType.UkDrivingLicence => "UK-LICENCE",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No alias label is defined for this PiiType."),
     };
 }

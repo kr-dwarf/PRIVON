@@ -186,6 +186,7 @@ public sealed class SettingsToggleUiaTests : IDisposable
         public event EventHandler<bool>? EmailToggleRequested { add => Real.EmailToggleRequested += value; remove => Real.EmailToggleRequested -= value; }
         public event EventHandler<bool>? UnitedStatesToggleRequested { add => Real.UnitedStatesToggleRequested += value; remove => Real.UnitedStatesToggleRequested -= value; }
         public event EventHandler<bool>? JapanToggleRequested { add => Real.JapanToggleRequested += value; remove => Real.JapanToggleRequested -= value; }
+        public event EventHandler<bool>? UkToggleRequested { add => Real.UkToggleRequested += value; remove => Real.UkToggleRequested -= value; }
         public event EventHandler? ResetProtectionScopeRequested { add => Real.ResetProtectionScopeRequested += value; remove => Real.ResetProtectionScopeRequested -= value; }
         public event EventHandler<AddExceptionRequest>? AddExceptionRequested { add => Real.AddExceptionRequested += value; remove => Real.AddExceptionRequested -= value; }
         public event EventHandler<UserExceptionValue>? DeleteExceptionRequested { add => Real.DeleteExceptionRequested += value; remove => Real.DeleteExceptionRequested -= value; }

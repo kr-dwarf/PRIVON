@@ -41,6 +41,19 @@ internal static class DetectorCountryOwnership
             case "jp.name":
                 owner = CountryPack.Japan;
                 return true;
+            // PRIVON 0.4.2: the ten United Kingdom identities (exact literals, same discipline as above).
+            case "uk.nino":
+            case "uk.nhs_number":
+            case "uk.chi_number":
+            case "uk.utr":
+            case "uk.passport":
+            case "uk.driving_licence":
+            case "uk.bank_account":
+            case "uk.phone":
+            case "uk.address":
+            case "uk.name":
+                owner = CountryPack.UnitedKingdom;
+                return true;
             default:
                 return false;
         }

@@ -29,6 +29,9 @@ internal sealed record UnitedStatesChoiceView(
 internal sealed record JapanChoiceView(
     bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.JpProductIntegration.JpOptInGate Gate);
 
+internal sealed record UkChoiceView(
+    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.UkProductIntegration.UkOptInGate Gate);
+
 internal sealed record SettingsViewState(
     bool PhoneEnabled,
     bool EmailEnabled,
@@ -38,4 +41,5 @@ internal sealed record SettingsViewState(
     NativeMessagingRegistrationReadiness ChromeNativeMessagingReadiness = NativeMessagingRegistrationReadiness.Failed,
     NativeMessagingRegistrationReadiness EdgeNativeMessagingReadiness = NativeMessagingRegistrationReadiness.Failed,
     UnitedStatesChoiceView? UnitedStatesChoice = null,
-    JapanChoiceView? JapanChoice = null);
+    JapanChoiceView? JapanChoice = null,
+    UkChoiceView? UkChoice = null);

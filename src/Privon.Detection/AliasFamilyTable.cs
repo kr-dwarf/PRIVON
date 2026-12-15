@@ -42,6 +42,11 @@ public static class AliasFamilyTable
         PiiType.JpPassport => "JpPassport",
         PiiType.JpDriverLicense => "JpDriverLicense",
         PiiType.JpResidenceCard => "JpResidenceCard",
+        PiiType.UkNationalInsurance => "UkNationalInsurance",
+        PiiType.UkHealthNumber => "UkHealthNumber",
+        PiiType.UkUtr => "UkUtr",
+        PiiType.UkPassport => "UkPassport",
+        PiiType.UkDrivingLicence => "UkDrivingLicence",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No alias family is defined for this PiiType."),
     });
 
@@ -78,6 +83,11 @@ public static class AliasFamilyTable
             "JpPassport" => "JP-PASSPORT",
             "JpDriverLicense" => "JP-LICENSE",
             "JpResidenceCard" => "RESIDENCE-CARD",
+            "UkNationalInsurance" => "NI-NUMBER",
+            "UkHealthNumber" => "HEALTH-NUMBER",
+            "UkUtr" => "UTR",
+            "UkPassport" => "UK-PASSPORT",
+            "UkDrivingLicence" => "UK-LICENCE",
             _ => throw new ArgumentOutOfRangeException(nameof(family), family.Value, "No frozen token stem is defined for this alias family."),
         }
         : throw new ArgumentOutOfRangeException(nameof(family), "default(AliasFamilyId) has no frozen token stem.");

@@ -1,5 +1,6 @@
 using Privon.JpProductIntegration;
 using Privon.Storage;
+using Privon.UkProductIntegration;
 using Privon.UsProductIntegration;
 
 namespace Privon.App;
@@ -55,11 +56,13 @@ internal sealed class CountryChoiceService
 {
     public const string UnitedStatesId = "UnitedStates";
     public const string JapanId = "Japan";
+    public const string UnitedKingdomId = "UnitedKingdom";
 
     private readonly ICountryChoiceStore _store;
     private readonly ICountryActivationStore? _activation;
     private readonly Func<bool>? _authorityUsable;
     private readonly bool _offerJapan;
+    private readonly bool _offerUk;
 
     public CountryChoiceService(PrivonLocalStore store)
         : this(new PrivonLocalCountryChoiceStore(store ?? throw new ArgumentNullException(nameof(store))))
@@ -73,7 +76,7 @@ internal sealed class CountryChoiceService
     }
 
     // The shipped opt-in (P1): the service also owns the activation record, and the control shows the effective state under the gate.
-    internal CountryChoiceService(ICountryChoiceStore store, ICountryActivationStore activation, Func<bool> authorityUsable, bool offerJapan = false)
+    internal CountryChoiceService(ICountryChoiceStore store, ICountryActivationStore activation, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false)
         : this(store)
     {
         ArgumentNullException.ThrowIfNull(activation);
@@ -81,13 +84,14 @@ internal sealed class CountryChoiceService
         _activation = activation;
         _authorityUsable = authorityUsable;
         _offerJapan = offerJapan;
+        _offerUk = offerUk;
     }
 
     /// <summary>The shipped configuration: the real store for both records, and the owner's statement of whether the production authority is usable.</summary>
-    internal static CountryChoiceService ForShippedOptIn(PrivonLocalStore store, Func<bool> authorityUsable, bool offerJapan = false)
+    internal static CountryChoiceService ForShippedOptIn(PrivonLocalStore store, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false)
     {
         ArgumentNullException.ThrowIfNull(store);
-        return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable, offerJapan);
+        return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable, offerJapan, offerUk);
     }
 
     /// <summary>The stored United States choice as the store can verify it right now.</summary>
@@ -224,5 +228,59 @@ internal sealed class CountryChoiceService
         var gate = JpOptInGateRules.Resolve(activation);
         CountryChoiceState? choice = gate == JpOptInGate.OptedIn ? _store.Load(JapanId).State : null;
         return new JapanReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ United Kingdom (0.4.2)
+    // The UK control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("UnitedKingdom"): turning it ON records the country choice On and
+    // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
+    // A UK request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
+    // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
+
+    public bool UkOffered => _offerUk && _activation is not null;
+
+    public CountryChoiceRead SetUk(bool enabled)
+    {
+        if (!UkOffered)
+        {
+            throw new InvalidOperationException("United Kingdom detection is not offered by this composition.");
+        }
+
+        var read = SetChoice(UnitedKingdomId, enabled);
+        if (enabled && _activation!.Load(UnitedKingdomId).State != CountryChoiceState.On)
+        {
+            _activation.Save(UnitedKingdomId, CountryChoiceOrigin.SettingsUserAction);
+            if (_activation.Load(UnitedKingdomId).State != CountryChoiceState.On)
+            {
+                throw new InvalidOperationException("The United Kingdom activation was not read back as the user's activation.");
+            }
+        }
+
+        return read;
+    }
+
+    public UkChoiceView? ViewUk(bool masterKeyUnavailable)
+    {
+        if (!UkOffered) return null;
+
+        var read = _store.Load(UnitedKingdomId);
+        bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
+        var activation = _activation!.Load(UnitedKingdomId);
+        var gate = UkOptInGateRules.Resolve(activation.State);
+        return gate switch
+        {
+            UkOptInGate.OptedIn => new UkChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
+            UkOptInGate.Unverifiable => new UkChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
+            _ => new UkChoiceView(false, read.State, choiceEditable, gate),
+        };
+    }
+
+    public UkReadinessSnapshot? ReadUkReadiness(bool masterKeyUnavailable)
+    {
+        if (!UkOffered) return null;
+
+        var activation = _activation!.Load(UnitedKingdomId).State;
+        var gate = UkOptInGateRules.Resolve(activation);
+        CountryChoiceState? choice = gate == UkOptInGate.OptedIn ? _store.Load(UnitedKingdomId).State : null;
+        return new UkReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
     }
 }

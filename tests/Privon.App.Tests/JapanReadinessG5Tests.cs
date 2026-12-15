@@ -320,6 +320,7 @@ public sealed class CountrySaveOutcomeRenderTests : IDisposable
         public event EventHandler<bool>? EmailToggleRequested;
         public event EventHandler<bool>? UnitedStatesToggleRequested;
         public event EventHandler<bool>? JapanToggleRequested;
+        public event EventHandler<bool>? UkToggleRequested;
         public event EventHandler? ResetProtectionScopeRequested;
         public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
         public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -652,9 +653,9 @@ public sealed class JapanReadinessSourceStructureTests
     public void SettingsCoordinator_FailureEvent_IsRaisedOncePerHandler_AfterTheRedraw_AndTheRedrawHelperTouchesNoStoreOrPipeline()
     {
         string s = AppSource("SettingsCoordinator.cs");
-        Assert.Equal(2, CountOf(s, "RaiseCountryChoiceSaveFailed();"));   // one per handler
+        Assert.Equal(3, CountOf(s, "RaiseCountryChoiceSaveFailed();"));   // one per handler (United States, Japan; 0.4.2: United Kingdom)
         string helper = Body(s, "private void RenderAfterCountrySave");
-        foreach (var forbidden in new[] { "SetUnitedStates", "SetJapan", "Save", "_pipeline", "Detect(" })
+        foreach (var forbidden in new[] { "SetUnitedStates", "SetJapan", "SetUk", "Save", "_pipeline", "Detect(" })
             Assert.DoesNotContain(forbidden, helper, StringComparison.Ordinal);
     }
 

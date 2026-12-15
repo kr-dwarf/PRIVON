@@ -110,6 +110,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
     private readonly CountryChoiceService? _countryChoices;
     private readonly Func<bool> _isMasterKeyUnavailable;
     private bool _japanReadinessSubscribed;
+    private bool _ukReadinessSubscribed;
     private readonly WindowsAutoStartCoordinator _autoStartCoordinator;
     private readonly NativeMessagingHostRegistrationCoordinator _registrationCoordinator;
     private readonly object _gate = new();
@@ -175,6 +176,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         // The Japan line follows the same two Settings signals through NAMED handlers, so Dispose and the startup rollback can remove them again. A stored choice
         // refreshes it; a failed save (which may have changed one record) refreshes it too and, for the U.S. line, only invalidates what was shown (see below).
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForJapan;
+        _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForUk;
         _settingsCoordinator.CountryChoiceSaveFailed += OnCountryChoiceSaveFailed;
     }
 
@@ -259,6 +261,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
             StartProtectionStatusDisplay();
             StartUsReadinessDisplay();
             StartJapanReadinessDisplay();
+            StartUkReadinessDisplay();
         }
         catch
         {
@@ -326,6 +329,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(StopProtectionStatusDisplay);
         Safe(StopUsReadinessDisplay);
         Safe(StopJapanReadinessDisplay);
+        Safe(StopUkReadinessDisplay);
         Safe(UnsubscribeCountryChoiceHandlers);
         Safe(() => _promptCoordinator.Dispose());
         Safe(() => _settingsCoordinator.Dispose());
@@ -533,6 +537,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
     private void UnsubscribeCountryChoiceHandlers()
     {
         _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForJapan;
+        _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForUk;
         _settingsCoordinator.CountryChoiceSaveFailed -= OnCountryChoiceSaveFailed;
     }
 
@@ -541,10 +546,13 @@ internal sealed class PrivonAppUiBridge : IDisposable
 
     private void OnCountryChoiceChangedForJapan(object? sender, EventArgs e) => NotifyJapanReadinessChanged();
 
+    private void OnCountryChoiceChangedForUk(object? sender, EventArgs e) => NotifyUkReadinessChanged();
+
     private void OnCountryChoiceSaveFailed(object? sender, EventArgs e)
     {
         InvalidateUsReadinessAfterFailedSave();
         NotifyJapanReadinessChanged();
+        NotifyUkReadinessChanged();
     }
 
     /// <summary>Something the Japan line states may have changed -- show the current state. Safe from any thread; a no-op without Japan or after Dispose.</summary>
@@ -593,6 +601,61 @@ internal sealed class PrivonAppUiBridge : IDisposable
         try
         {
             surface.SetJapanReadiness(presentation);
+        }
+        catch
+        {
+            // A tray that cannot display the line must not affect clipboard protection or the rest of this bridge.
+        }
+    }
+
+    // UNITED KINGDOM SAVED-STATE DISPLAY (0.4.2; exists only when the composition offers the UK pack and the tray surface implements IUkReadinessSurface). Same discipline as
+    // the Japan line above: it shows what the two UK records say right now (CountryChoiceService.ReadUkReadiness -> UkReadinessPresenter), never that detectors are
+    // running; it is re-read on start, when the menu is about to open, after a stored Settings choice and after a failed Settings save; a read that throws is shown as
+    // "cannot be determined", never as an earlier state. It builds no pipeline, resolves no key, writes nothing and raises no balloon.
+    private void StartUkReadinessDisplay()
+    {
+        if (_countryChoices is not { UkOffered: true } || _traySurface is not IUkReadinessSurface surface) return;
+
+        surface.UkReadinessRefreshRequested += OnUkReadinessRefreshRequested;
+        _ukReadinessSubscribed = true;
+        _scheduler.Post(RenderUkReadiness);
+    }
+
+    private void StopUkReadinessDisplay()
+    {
+        if (!_ukReadinessSubscribed) return;
+        if (_traySurface is IUkReadinessSurface surface) surface.UkReadinessRefreshRequested -= OnUkReadinessRefreshRequested;
+        _ukReadinessSubscribed = false;
+    }
+
+    private void OnUkReadinessRefreshRequested(object? sender, EventArgs e) => RenderUkReadiness();
+
+    /// <summary>Something the UK line states may have changed -- show the current state. Safe from any thread; a no-op without the UK pack or after Dispose.</summary>
+    internal void NotifyUkReadinessChanged()
+    {
+        if (_disposed || _countryChoices is null) return;
+        _scheduler.Post(RenderUkReadiness);
+    }
+
+    private void RenderUkReadiness()
+    {
+        if (_disposed || _countryChoices is null || _traySurface is not IUkReadinessSurface surface) return;
+
+        UkReadinessPresentation presentation;
+        try
+        {
+            var snapshot = _countryChoices.ReadUkReadiness(_isMasterKeyUnavailable());
+            if (snapshot is not { } read) return;   // the UK pack is not offered: no line
+            presentation = UkReadinessPresenter.Present(read);
+        }
+        catch
+        {
+            presentation = UkReadinessPresenter.Unknown();
+        }
+
+        try
+        {
+            surface.SetUkReadiness(presentation);
         }
         catch
         {
@@ -656,6 +719,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(StopProtectionStatusDisplay);
         Safe(StopUsReadinessDisplay);
         Safe(StopJapanReadinessDisplay);
+        Safe(StopUkReadinessDisplay);
         Safe(UnsubscribeCountryChoiceHandlers);
         _promptCoordinator.Dispose();
         _settingsCoordinator.Dispose();
