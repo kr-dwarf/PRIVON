@@ -163,16 +163,22 @@ public sealed class LongInputCoordinatorTests
         Assert.DoesNotContain(rig.Seen, s => s.State == ProtectionState.Verified);
     }
 
+    // The scan is held until exit has been asked for, so the whole 100,000-character scan runs while the coordinator is waiting for its worker -- not before.
     [Fact]
-    public async Task ExitWhileALongRunIsBeingScanned_CompletesWithinTheWorkerStopTimeout()
+    public async Task ExitAskedForBeforeALongScanRuns_StillCompletesWithinTheWorkerStopTimeout()
     {
-        using var rig = new Rig();
+        using var hold = new ManualResetEventSlim();
+        using var rig = new Rig(hold);
 
         rig.Copy(LongRun);
         await rig.Processor.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         var watch = Stopwatch.StartNew();
-        rig.Coordinator.Stop();                                                 // throws when the worker does not finish within 5 seconds
+        var exit = Task.Run(rig.Coordinator.Stop);                              // Stop throws when the worker does not finish within 5 seconds
+        await Task.Delay(200);
+        Assert.False(exit.IsCompleted);                                         // it is waiting for the worker, which has the scan still to do
+        hold.Set();
+        await exit.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
     }
