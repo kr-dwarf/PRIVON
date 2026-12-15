@@ -65,6 +65,15 @@ public static class PiiTypeIdCodec
         PiiType.UkUtr => "UkUtr",
         PiiType.UkPassport => "UkPassport",
         PiiType.UkDrivingLicence => "UkDrivingLicence",
+        // ---- appended by PRIVON 0.4.3 (Brazil pack). ----
+        PiiType.BrCpf => "BrCpf",
+        PiiType.BrCnpj => "BrCnpj",
+        PiiType.BrHealthNumber => "BrHealthNumber",
+        PiiType.BrSocialNumber => "BrSocialNumber",
+        PiiType.BrDrivingLicence => "BrDrivingLicence",
+        PiiType.BrIdentityCard => "BrIdentityCard",
+        PiiType.BrPassport => "BrPassport",
+        PiiType.BrPixKey => "BrPixKey",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No stable persisted ID is defined for this PiiType."),
     };
 
@@ -110,6 +119,15 @@ public static class PiiTypeIdCodec
             case "UkUtr": type = PiiType.UkUtr; return true;
             case "UkPassport": type = PiiType.UkPassport; return true;
             case "UkDrivingLicence": type = PiiType.UkDrivingLicence; return true;
+            // ---- appended by PRIVON 0.4.3 (Brazil pack). ----
+            case "BrCpf": type = PiiType.BrCpf; return true;
+            case "BrCnpj": type = PiiType.BrCnpj; return true;
+            case "BrHealthNumber": type = PiiType.BrHealthNumber; return true;
+            case "BrSocialNumber": type = PiiType.BrSocialNumber; return true;
+            case "BrDrivingLicence": type = PiiType.BrDrivingLicence; return true;
+            case "BrIdentityCard": type = PiiType.BrIdentityCard; return true;
+            case "BrPassport": type = PiiType.BrPassport; return true;
+            case "BrPixKey": type = PiiType.BrPixKey; return true;
             default: type = default; return false;
         }
     }

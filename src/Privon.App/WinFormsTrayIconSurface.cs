@@ -45,7 +45,7 @@ namespace Privon.App;
 /// routes through the SAME <see cref="PrivonAppUiBridge"/>-owned dispatcher hand-off as every other
 /// tray command here.
 /// </summary>
-internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface
+internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface
 {
     private readonly Icon _brandIcon;
     private readonly NotifyIcon _icon;
@@ -57,6 +57,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     private readonly ToolStripSeparator _usReadinessSeparator;
     private readonly ToolStripMenuItem _japanReadinessItem;
     private readonly ToolStripMenuItem _ukReadinessItem;
+    private readonly ToolStripMenuItem _brReadinessItem;
     private string _usReadinessDetail = string.Empty;
     private bool _disposed;
 
@@ -95,16 +96,21 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         // United Kingdom saved-state line (offered only when the composition serves a UK pack): hidden until a presentation is set, menu text and tooltip only.
         _ukReadinessItem = new ToolStripMenuItem("") { Visible = false };
 
+        // Brazil saved-state line: same rules.
+        _brReadinessItem = new ToolStripMenuItem("") { Visible = false };
+
         _menu = new ContextMenuStrip();
         _menu.Opening += (_, _) =>
         {
             UsReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
             JapanReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
             UkReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
+            BrReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
         };
         _menu.Items.Add(_usReadinessItem);
         _menu.Items.Add(_japanReadinessItem);
         _menu.Items.Add(_ukReadinessItem);
+        _menu.Items.Add(_brReadinessItem);
         _menu.Items.Add(_usReadinessSeparator);
         _menu.Items.Add(_settingsItem);
         _menu.Items.Add(_autoStartItem);
@@ -137,6 +143,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     public event EventHandler? UsReadinessRefreshRequested;
     public event EventHandler? JapanReadinessRefreshRequested;
     public event EventHandler? UkReadinessRefreshRequested;
+    public event EventHandler? BrReadinessRefreshRequested;
 
     public void Show()
     {
@@ -220,6 +227,18 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _usReadinessSeparator.Visible = true;
     }
 
+    // Brazil saved-state line (offered only with a Brazil pack). Menu text and tooltip only: no balloon, no click action, no change to the protection tooltip.
+    public void SetBrReadiness(BrReadinessPresentation presentation)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(presentation);
+
+        _brReadinessItem.Text = presentation.MenuText;
+        _brReadinessItem.ToolTipText = presentation.Detail;
+        _brReadinessItem.Visible = true;
+        _usReadinessSeparator.Visible = true;
+    }
+
     private void ShowUsReadinessDetail()
     {
         if (_disposed || _usReadinessDetail.Length == 0) return;
@@ -242,6 +261,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _usReadinessItem.Dispose();
         _japanReadinessItem.Dispose();
         _ukReadinessItem.Dispose();
+        _brReadinessItem.Dispose();
         _usReadinessSeparator.Dispose();
     }
 }

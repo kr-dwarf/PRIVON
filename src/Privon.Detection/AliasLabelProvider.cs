@@ -60,6 +60,15 @@ public static class AliasLabelProvider
         PiiType.UkUtr => "UTR",
         PiiType.UkPassport => "UK-PASSPORT",
         PiiType.UkDrivingLicence => "UK-LICENCE",
+        // ---- appended by PRIVON 0.4.3 (Brazil pack): ASCII stems, distinct from every existing stem. ----
+        PiiType.BrCpf => "CPF",
+        PiiType.BrCnpj => "CNPJ",
+        PiiType.BrHealthNumber => "CNS",
+        PiiType.BrSocialNumber => "PIS",
+        PiiType.BrDrivingLicence => "CNH",
+        PiiType.BrIdentityCard => "RG",
+        PiiType.BrPassport => "BR-PASSPORT",
+        PiiType.BrPixKey => "PIX-KEY",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No alias label is defined for this PiiType."),
     };
 }

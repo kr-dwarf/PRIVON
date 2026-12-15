@@ -76,17 +76,21 @@ public sealed class BridgeSemanticTypeTests
         Assert.Equal(27, (int)PiiType.UkUtr);
         Assert.Equal(28, (int)PiiType.UkPassport);
         Assert.Equal(29, (int)PiiType.UkDrivingLicence);
+        // 0.4.3: the Brazil types take the next eight ordinals.
+        Assert.Equal(30, (int)PiiType.BrCpf);
+        Assert.Equal(37, (int)PiiType.BrPixKey);
     }
 
     [Fact]
-    public void SemanticTypeDomain_IsExactlyThirty_AndCodecIsTotalBothDirections()
+    public void SemanticTypeDomain_IsExactlyThirtyEight_AndCodecIsTotalBothDirections()
     {
         // 0.4.1 (041-JP-WP01) amendment: the closed domain was 21; the Japan pack appends exactly four (JpMyNumber, JpPassport, JpDriverLicense,
         // JpResidenceCard) at ordinals 21..24. Ordinals 0..20 are pinned unchanged by PreExistingOrdinals_AreUnchangedByTheAppend.
         var all = Enum.GetValues<PiiType>();
         // 0.4.2 (042-UK-WP01) amendment: the domain was 25; the United Kingdom pack appends exactly five (UkNationalInsurance, UkHealthNumber, UkUtr,
         // UkPassport, UkDrivingLicence) at ordinals 25..29. Ordinals 0..24 are pinned unchanged above.
-        Assert.Equal(30, all.Length);
+        // 0.4.3 (BR-WP01) amendment: the domain was 30; the Brazil pack appends exactly eight at ordinals 30..37.
+        Assert.Equal(38, all.Length);
 
         foreach (var type in all)
         {
@@ -122,7 +126,7 @@ public sealed class BridgeSemanticTypeTests
     [Fact]
     public void EveryPiiType_HasExactlyOneAliasFamilyAndOneFrozenStem()
     {
-        // PII_TYPE_CODEC_TOTALITY + §22.3: 1:1 and injective across all 30 (21 + the four Japan types appended in 0.4.1 + the five United Kingdom types appended in 0.4.2).
+        // PII_TYPE_CODEC_TOTALITY + §22.3: 1:1 and injective across all 38 (21 + the four Japan types appended in 0.4.1 + the five United Kingdom types appended in 0.4.2 + the eight Brazil types appended in 0.4.3).
         var stems = new HashSet<string>(StringComparer.Ordinal);
         var families = new HashSet<string>(StringComparer.Ordinal);
 
@@ -135,8 +139,8 @@ public sealed class BridgeSemanticTypeTests
             Assert.False(string.IsNullOrEmpty(stem));
             Assert.True(stems.Add(stem), "stem not injective: " + stem);
         }
-        Assert.Equal(30, families.Count);
-        Assert.Equal(30, stems.Count);
+        Assert.Equal(38, families.Count);
+        Assert.Equal(38, stems.Count);
     }
 
     [Fact]

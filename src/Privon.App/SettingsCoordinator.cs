@@ -202,6 +202,11 @@ internal sealed class SettingsCoordinator : IDisposable
             surface.UkToggleRequested += (_, desired) => HandleUkToggle(surface, desired);
         }
 
+        if (_countryChoices is { BrOffered: true })
+        {
+            surface.BrToggleRequested += (_, desired) => HandleBrToggle(surface, desired);
+        }
+
         surface.ResetProtectionScopeRequested += (_, _) => HandleMutation(surface, () => _categoryService.Reset());
         surface.ResetExceptionsRequested += (_, _) => HandleMutation(surface, () => _exceptionService.Reset());
         surface.DeleteExceptionRequested += (_, value) =>
@@ -322,6 +327,41 @@ internal sealed class SettingsCoordinator : IDisposable
         try
         {
             _countryChoices.SetUk(desired);
+            stored = true;
+        }
+        catch
+        {
+            statusMessage = CountryChoiceFailureMessage;
+        }
+
+        // Same discipline as HandleJapanToggle: the failure is announced once, after the redraw, and the failure path never throws.
+        if (!stored)
+        {
+            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
+            RaiseCountryChoiceSaveFailed();
+            return;
+        }
+
+        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
+        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
+        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
+    }
+
+    private static readonly BrChoiceView UnreadableBrView = new(
+        Enabled: false, Basis: Privon.Storage.CountryChoiceState.Unauthenticated, Editable: false, Gate: Privon.BrProductIntegration.BrOptInGate.Unverifiable);
+
+    // PRIVON 0.4.3 -- the ONE path from a user's Brazil ON/OFF input to the store; the same discipline as HandleJapanToggle (synchronous, ordered, re-rendered
+    // from what the store reads back, with a message when the save failed). It never writes another country's entry, but a save over a missing, damaged or stale
+    // shared file replaces that file as a whole.
+    private void HandleBrToggle(ISettingsSurface surface, bool desired)
+    {
+        if (_disposed || _countryChoices is null) return;
+
+        string? statusMessage = null;
+        bool stored = false;
+        try
+        {
+            _countryChoices.SetBr(desired);
             stored = true;
         }
         catch
@@ -501,7 +541,8 @@ internal sealed class SettingsCoordinator : IDisposable
             // countryChoiceUnreadable is used only by RenderAfterCountrySave: no country store read is made then.
             UnitedStatesChoice: countryChoiceUnreadable ? UnreadableUnitedStatesView : _countryChoices?.ViewUnitedStates(unavailable),
             JapanChoice: countryChoiceUnreadable ? (_countryChoices?.JapanOffered == true ? UnreadableJapanView : null) : _countryChoices?.ViewJapan(unavailable),
-            UkChoice: countryChoiceUnreadable ? (_countryChoices?.UkOffered == true ? UnreadableUkView : null) : _countryChoices?.ViewUk(unavailable)));
+            UkChoice: countryChoiceUnreadable ? (_countryChoices?.UkOffered == true ? UnreadableUkView : null) : _countryChoices?.ViewUk(unavailable),
+            BrChoice: countryChoiceUnreadable ? (_countryChoices?.BrOffered == true ? UnreadableBrView : null) : _countryChoices?.ViewBr(unavailable)));
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- CHROME_PROVISIONING: the verified Chrome identity is resolved

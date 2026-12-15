@@ -61,6 +61,9 @@ jobs:
       # The UK project's tests build every owner from fake choice/activation sources: no PrivonLocalStore, DPAPI, clipboard, registry or window is touched.
       - name: United Kingdom detector and owner tests
         run: dotnet test tests/Privon.UkProductIntegration.Tests/Privon.UkProductIntegration.Tests.csproj -c Release --nologo
+      # Same discipline for Brazil: fake choice/activation sources only.
+      - name: Brazil detector and owner tests
+        run: dotnet test tests/Privon.BrProductIntegration.Tests/Privon.BrProductIntegration.Tests.csproj -c Release --nologo
 
   extension-tests:
     name: Browser extension tests (node:test)

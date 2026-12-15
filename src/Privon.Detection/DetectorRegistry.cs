@@ -75,6 +75,19 @@ public sealed class DetectorRegistry
         ["uk.phone"]           = 316,
         ["uk.address"]         = 336,
         ["uk.name"]            = 356,
+        // ---- PRIVON 0.4.3 Brazil pack (append-only; none of the 44 entries above is changed) ----
+        ["br.cpf"]             =  31,
+        ["br.cnpj"]            =  32,
+        ["br.cns"]             =  33,
+        ["br.pis"]             =  34,
+        ["br.cnh"]             = 167,
+        ["br.rg"]              = 168,
+        ["br.passport"]        = 169,
+        ["br.pix"]             = 196,
+        ["br.bank_account"]    = 197,
+        ["br.phone"]           = 317,
+        ["br.address"]         = 337,
+        ["br.name"]            = 357,
     };
 
     private readonly Dictionary<string, DetectorRegistration> _byId;
