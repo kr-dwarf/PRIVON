@@ -187,26 +187,9 @@ internal static class BrHits
         {
             var v = m.Groups["v"];
             if (!known.TryGetValue(BrPatterns.Digits(v.Value), out var source)) continue;
-            // Inside an e-mail address the copy stays at most Level 2, so that the longer e-mail candidate covers the whole address; the digits are still covered
-            // if nothing reads the address.
-            var level = InEmailAddress(text, v.Index, v.Length) && source.Level == RiskLevel.Level3 ? RiskLevel.Level2 : source.Level;
-            hits.Add(source with { Start = v.Index, Length = v.Length, Level = level });
+            // The copy keeps the level of the value it repeats (also inside an e-mail address: the Level 3 candidate then covers the whole address, see BrCandidateDetectorBase).
+            hits.Add(source with { Start = v.Index, Length = v.Length });
         }
-    }
-
-    private const int EmailReach = 80;
-
-    private static bool InEmailAddress(string text, int start, int length)
-    {
-        static bool Part(char ch) => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '%' or '+' or '-';
-
-        int after = start + length;
-        while (after < text.Length && after - start < EmailReach && Part(text[after])) after++;
-        if (after < text.Length && text[after] == '@') return true;      // in the local part
-
-        int before = start - 1;
-        while (before >= 0 && start - before < EmailReach && Part(text[before])) before--;
-        return before >= 0 && text[before] == '@';                      // in the domain
     }
 
     /// <summary>Adds one hit for every match of <paramref name="pattern"/> whose "v" group <paramref name="canonical"/> accepts (returns non-null).</summary>

@@ -1,4 +1,6 @@
+using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.BrProductIntegration;
 
@@ -42,9 +44,12 @@ public abstract class BrCandidateDetectorBase : IDetector
         var candidates = new List<DetectionCandidate>(hits.Count);
         foreach (var hit in hits)
         {
+            // A LEVEL 3 value that overlaps an address the REAL Global e-mail detector reports covers the whole address (the value together with the address): a category setting,
+            // a trusted target or a user exception for e-mail cannot then weaken it, and no part of the address stays in clear next to it. Lower values are not changed.
+            var (start, length) = hit.Level == RiskLevel.Level3 ? GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length) : (hit.Start, hit.Length);
             candidates.Add(new DetectionCandidate(
                 _type,
-                new RawSpan(hit.Start, hit.Length),
+                new RawSpan(start, length),
                 hit.Level,
                 hit.Confidence,
                 new CanonicalValue(_type, BrPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver

@@ -31,7 +31,7 @@ public sealed class InAadhaarPolicyTests
         new(IsResolved: true, ProcessId: 4242, ProcessName: "ChatGPT",
             PackageIdentity: PackageIdentityResolution.Resolved, PackageFamilyName: "OpenAI.Codex_2p2nqsd0c76g0");
 
-    private static ClipboardPrivacyProcessingOutcome Process(string text)
+    private static DetectionPipeline IndiaPipeline()
     {
         var off = new On { Activation = CountryChoiceState.Missing };
         var on = new On();
@@ -39,8 +39,18 @@ public sealed class InAadhaarPolicyTests
         var jp = JpGatedOptInOwner.Create(us, on, on, off);
         var uk = UkGatedOptInOwner.Create(us, jp, on, on, on, off);
         var br = BrGatedOptInOwner.Create(us, jp, uk, on, on, on, on, off);
-        var india = InGatedOptInOwner.Create(us, jp, uk, br, on, on, on, on, on, on);
-        return new ClipboardPrivacyProcessor(() => india.CurrentPipeline(), new FakeTrustExceptionProvider())
+        return InGatedOptInOwner.Create(us, jp, uk, br, on, on, on, on, on, on).CurrentPipeline();
+    }
+
+    private static ClipboardPrivacyProcessingOutcome Process(
+        string text, ProtectionCategorySettings? categories = null, TrustExceptionSnapshot? trust = null, IReadOnlyList<UserExceptionValue>? exceptions = null)
+    {
+        var pipeline = IndiaPipeline();
+        return new ClipboardPrivacyProcessor(
+                () => pipeline,
+                trust is null ? new FakeTrustExceptionProvider() : new FakeTrustExceptionProvider(trust),
+                new FakeProtectionCategorySettingsProvider(categories ?? ProtectionCategorySettings.AllOn),
+                new FakeUserExceptionProvider(exceptions ?? []))
             .ProcessWithAutoProtect(ChatGpt, new ClipboardTextSnapshot(SequenceNumber: 7, HasReliableSequence: true, Text: text));
     }
 
@@ -119,16 +129,61 @@ public sealed class InAadhaarPolicyTests
         Assert.Null(outcome.DecisionPlan);
     }
 
-    // ------------------------------------------------------------------------------------------------------------------ India value inside an address (review of in1)
-    // The Level 3 policy, as it stands: a value that lies inside an address the Global detector reports is covered as part of that address (Level 2); a value the Global
-    // detector does not cover keeps Level 3, which protects the whole copy at once.
+    // ------------------------------------------------------------------------------------------------------------------ India value inside an address
+    // The approved policy (Controller, after in2): a LEVEL 3 India value that overlaps an address the Global detector reports keeps Level 3 and covers the whole address. The
+    // address is replaced with the India placeholder of the value; the e-mail category, a trusted target and a user exception do not weaken it; and the copy still counts as
+    // holding a Level 3 value, so a Level 1 value elsewhere in it is protected at once (O-3). A form the Global detector rejects keeps its value and level.
+
+    private static readonly ProtectionCategorySettings AllCategoriesOff = new(false, false, false, false, false);
 
     [Fact]
-    public void AnAddressHoldingAnIndiaValue_IsReplacedWhole()
+    public void AnAddressHoldingALevel3IndiaValue_IsReplacedWholeWithTheIndiaPlaceholder()
     {
-        Assert.Equal("[이메일1]", Process("ravi.ABCPD1234E@gmail.com").WritePlan!.ReplacementText);
-        Assert.Equal("[이메일1]", Process("ABCPD1234E (at) gmail.com").WritePlan!.ReplacementText);
-        Assert.Equal("[이메일1]", Process("ABCPD1234E@gmail(dot)com").WritePlan!.ReplacementText);
+        Assert.Equal("[PAN1]", Process("ravi.ABCPD1234E@gmail.com").WritePlan!.ReplacementText);
+        Assert.Equal("[PAN1]", Process("ABCPD1234E (at) gmail.com").WritePlan!.ReplacementText);
+        Assert.Equal("[PAN1]", Process("ABCPD1234E@gmail(dot)com").WritePlan!.ReplacementText);
+        Assert.Equal("mail [PAN1] and Aadhaar: [AADHAAR1]", Process("mail ravi.ABCPD1234E@gmail.com and Aadhaar: 234123412346").WritePlan!.ReplacementText);
+    }
+
+    [Fact]
+    public void AnAddressHoldingALevel3IndiaValue_IsStillProtected_WhenTheEmailCategoryIsOff_OrEveryCategoryIsOff()
+    {
+        foreach (var categories in new[] { ProtectionCategorySettings.AllOn with { EmailEnabled = false }, AllCategoriesOff })
+        {
+            Assert.Equal("[PAN1]", Process("ravi.ABCPD1234E@gmail.com", categories).WritePlan!.ReplacementText);
+            Assert.Equal("Aadhaar: [AADHAAR1]", Process("Aadhaar: 2341 2341 2346@gmail.com", categories).WritePlan!.ReplacementText);
+        }
+
+        // a plain address (no India value inside) is the e-mail category's: switched off, it stays as it is
+        Assert.Null(Process("write sita@gmail.com", ProtectionCategorySettings.AllOn with { EmailEnabled = false }).WritePlan);
+    }
+
+    [Fact]
+    public void AnAddressHoldingALevel3IndiaValue_IsStillProtected_WhenTheAddressIsTrustedOrAnException()
+    {
+        // The canonical value of the address the Global detector reports, as a trusted public value and as a user exception.
+        var email = DetectionPipeline.CreateDefault().Detect("ravi.ABCPD1234E@gmail.com").Candidates.Single(c => c.PiiType == PiiType.Email).Canonical!.Value;
+        var trust = new TrustExceptionSnapshot(trustedPublic: [new TrustedPublicValue(email.PiiType, email)], exceptions: [new AmbiguousExceptionValue(email.PiiType, email)]);
+
+        Assert.Equal("[PAN1]", Process("ravi.ABCPD1234E@gmail.com", trust: trust).WritePlan!.ReplacementText);
+        Assert.Equal("[PAN1]", Process("ravi.ABCPD1234E@gmail.com", exceptions: [new UserExceptionValue(email.PiiType, email)]).WritePlan!.ReplacementText);
+    }
+
+    [Fact]
+    public void AnAddressHoldingALevel3IndiaValue_NextToALevel1Value_ProtectsTheWholeCopyAtOnce()
+    {
+        var outcome = Process("ravi.ABCPD1234E@gmail.com and Pincode: 560001");
+
+        Assert.Equal("[PAN1] and Pincode: [주소1]", outcome.WritePlan!.ReplacementText);
+        Assert.DoesNotContain("ABCPD1234E", outcome.WritePlan.ReplacementText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APartlyOverlappingAddress_LeavesNoPartOfTheValueOrTheAddressInClear()
+    {
+        var outcome = Process("Aadhaar: 2341 2341 2346@gmail.com");
+
+        Assert.Equal("Aadhaar: [AADHAAR1]", outcome.WritePlan!.ReplacementText);
     }
 
     [Fact]
@@ -136,20 +191,14 @@ public sealed class InAadhaarPolicyTests
     {
         var outcome = Process("ref ABCPD1234E@gmail.com- and Pincode: 560001");
 
-        string replaced = outcome.WritePlan!.ReplacementText;
-        Assert.DoesNotContain("ABCPD1234E", replaced, StringComparison.Ordinal);
-        Assert.DoesNotContain("560001", replaced, StringComparison.Ordinal);
+        Assert.Equal("ref [PAN1]@gmail.com- and Pincode: [주소1]", outcome.WritePlan!.ReplacementText);
     }
 
-    // A decision for the Controller (reported, not changed here): the value inside an address no longer counts as a Level 3 value, so a Level 1 value elsewhere in the same copy
-    // keeps the whole copy waiting for the decision, the address included (the existing Level 1 rule). With India off the address alone is replaced at once.
     [Fact]
-    public void AnAddressHoldingAnIndiaValue_NextToALevel1Value_WaitsForTheDecision()
+    public void ALevel2ValueInsideAnAddress_IsLeftToTheAddress_AndKeepsTheEmailCategory()
     {
-        var outcome = Process("ravi.ABCPD1234E@gmail.com and Pincode: 560001");
-
-        Assert.Null(outcome.WritePlan);
-        Assert.Equal(RiskLevel.Level1, Assert.Single(outcome.DecisionPlan!.Items).RiskLevel);
+        Assert.Equal("mail [이메일1]", Process("mail ravi.9876543210@gmail.com").WritePlan!.ReplacementText);
+        Assert.Null(Process("mail ravi.9876543210@gmail.com", ProtectionCategorySettings.AllOn with { EmailEnabled = false }).WritePlan);
     }
 
     [Fact]

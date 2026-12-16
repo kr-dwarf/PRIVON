@@ -1,0 +1,62 @@
+using System.Diagnostics;
+using Privon.Detection;
+using Privon.Detection.Detectors;
+
+namespace Privon.Detection.Tests;
+
+// SYNTHETIC DATA ONLY. The spans of the addresses the real Global e-mail detector reports, as a country pack asks for them.
+public sealed class GlobalEmailAddressSpansTests
+{
+    private static DetectionContext Context(string text) => new(NormalizedView.Build(text));
+
+    [Fact]
+    public void Overlapping_ReturnsExactlyTheAddressesTheDetectorReports_InPositionOrder()
+    {
+        const string text = "a one@x.com mid two@y.co.in end";
+        var reported = new EmailDetector().Detect(Context(text)).Select(c => (c.Span.Start, c.Span.End)).OrderBy(x => x.Start).ToList();
+
+        Assert.Equal(2, reported.Count);
+        Assert.Equal(reported, GlobalEmailAddressSpans.Overlapping(Context(text), 0, text.Length));
+        Assert.Equal([reported[1]], GlobalEmailAddressSpans.Overlapping(Context(text), reported[1].Start + 1, reported[1].Start + 3));
+        Assert.Empty(GlobalEmailAddressSpans.Overlapping(Context(text), reported[0].End, reported[1].Start));       // the text between them
+    }
+
+    [Theory]
+    [InlineData("see ABCPD1234E@gmail.com now", "ABCPD1234E", "ABCPD1234E@gmail.com")]                     // the value is the front of the address
+    [InlineData("see ravi.ABCPD1234E@gmail.com now", "ABCPD1234E", "ravi.ABCPD1234E@gmail.com")]           // the value is inside the address
+    [InlineData("see ABCPD1234E (at) gmail.com now", "ABCPD1234E", "ABCPD1234E (at) gmail.com")]           // the Global detector's own "(at)" spelling
+    [InlineData("see ABCPD1234E@gmail.com- now", "ABCPD1234E", "ABCPD1234E")]                              // a form the Global detector rejects: the value is unchanged
+    [InlineData("see ABCPD1234E now", "ABCPD1234E", "ABCPD1234E")]                                         // no address at all
+    public void Widen_ReturnsTheValueTogetherWithEveryAddressThatOverlapsIt(string text, string value, string expected)
+    {
+        int start = text.IndexOf(value, StringComparison.Ordinal);
+        var (from, length) = GlobalEmailAddressSpans.Widen(Context(text), start, value.Length);
+
+        Assert.Equal(expected, text.Substring(from, length));
+    }
+
+    [Fact]
+    public void Widen_ForAValueThatEndsInsideTheAddress_AlsoCoversTheAddress()
+    {
+        const string text = "Aadhaar: 2341 2341 2346@gmail.com";
+        int start = text.IndexOf("2341 2341 2346", StringComparison.Ordinal);
+        var (from, length) = GlobalEmailAddressSpans.Widen(Context(text), start, "2341 2341 2346".Length);
+
+        Assert.Equal("2341 2341 2346@gmail.com", text.Substring(from, length));
+    }
+
+    // Scanned once per context and searched, not rescanned per lookup: many lookups over a text with many addresses stay linear in practice.
+    [Fact]
+    public void ManyLookups_OverManyAddresses_AreFast()
+    {
+        string text = string.Concat(Enumerable.Repeat("x a@b.in ", 20_000));
+        var context = Context(text);
+        var watch = Stopwatch.StartNew();
+        int found = 0;
+        for (int at = 0; at + 9 <= text.Length; at += 9) found += GlobalEmailAddressSpans.Overlapping(context, at, at + 9).Count;
+        watch.Stop();
+
+        Assert.Equal(20_000, found);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+    }
+}

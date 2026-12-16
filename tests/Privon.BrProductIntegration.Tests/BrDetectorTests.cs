@@ -342,14 +342,16 @@ public sealed class BrDetectorTests
     [InlineData("conta do favorecido: 12345-6")]
     public void The_holder_of_an_account_may_be_named_after_conta(string text) => One(text, "br.bank_account", "12345-6");
 
+    // A repeat of an identified CPF keeps its level (Level 3) also inside an e-mail address; the candidate then covers the whole address (see BrOwnerTests).
     [Theory]
-    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test")]
-    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test")]
-    public void A_repeat_inside_an_email_address_does_not_outrank_the_address(string text)
+    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test", "joao.52998224725@mail.test")]
+    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test", "52998224725@mail.test")]
+    public void A_repeat_inside_an_email_address_keeps_level_3_and_covers_the_whole_address(string text, string address)
     {
         var inside = Run(text).Where(c => c.DetectorId!.Value == "br.cpf" && c.Span.Start > 18).ToList();
-        Assert.All(inside, c => Assert.Equal(RiskLevel.Level2, c.RiskLevel));
-        Assert.Single(inside);
+        var one = Assert.Single(inside);
+        Assert.Equal(RiskLevel.Level3, one.RiskLevel);
+        Assert.Equal(address, text.Substring(one.Span.Start, one.Span.Length));
     }
 
     // How often the bare reading fires on numbers that are not CPFs. Uniform eleven-digit numbers pass the two check digits about one time in a hundred; the same holds

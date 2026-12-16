@@ -182,4 +182,49 @@ public sealed class LongInputCoordinatorTests
 
         Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
     }
+
+    // Candidate-DENSE input (not one long run): 100,000 characters holding about 14,000 separate addresses. The shared resolver and the replacement step grow faster than the number
+    // of candidates (known and recorded, not changed here); at this size the whole scan takes about a second. The same contract holds as for a long run: a copy made while it is
+    // scanned is protected promptly, a result for an older copy is refused and never shown as verified, and exit completes inside the worker stop timeout. (At 400,000 characters and
+    // 57,000 candidates the scan takes 17 seconds and exit fails: submitted to the Controller as a separate item.)
+    private static readonly string DenseAddresses = string.Concat(Enumerable.Repeat("a@b.in ", 100_000 / 7));
+
+    [Fact]
+    public async Task ACopyMadeWhileADenseInputIsBeingScanned_IsProtectedPromptly_AndTheOlderResultIsRefused()
+    {
+        using var hold = new ManualResetEventSlim();
+        using var rig = new Rig(hold);
+
+        rig.Copy(DenseAddresses);
+        await rig.Processor.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        rig.Copy(Phone);
+        Assert.Equal(ProtectionState.Scanning, rig.Status.Current.State);
+
+        var watch = Stopwatch.StartNew();
+        hold.Set();
+        await Until(() => rig.Status.Current.State == ProtectionState.Verified, seconds: 30);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), watch.Elapsed.ToString());
+        Assert.Equal([false, true], rig.Clipboard.Writes.Select(w => w.Applied).ToArray());      // the older result was refused, the newer one applied
+        Assert.DoesNotContain("010-1234-5678", rig.Clipboard.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExitAskedForDuringADenseInputScan_StillCompletesWithinTheWorkerStopTimeout()
+    {
+        using var hold = new ManualResetEventSlim();
+        using var rig = new Rig(hold);
+
+        rig.Copy(DenseAddresses);
+        await rig.Processor.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var watch = Stopwatch.StartNew();
+        var exit = Task.Run(rig.Coordinator.Stop);
+        await Task.Delay(200);
+        Assert.False(exit.IsCompleted);
+        hold.Set();
+        await exit.WaitAsync(TimeSpan.FromSeconds(15));
+
+        Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
+    }
 }

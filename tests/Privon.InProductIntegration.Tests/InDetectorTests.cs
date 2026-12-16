@@ -323,10 +323,17 @@ public sealed class InDetectorTests
     [InlineData("contact me at rahul@ybl")]
     [InlineData("UPI: john@example.com")]               // a dotted domain is an e-mail address
     [InlineData("UPI: john@example(dot)com")]           // so is one written with "(dot)"
-    [InlineData("UPI: john@okaxis--pay.com")]           // a handle that runs on through hyphens
     [InlineData("UPI: @ybl")]
     [InlineData("UPI: a@ybl")]                          // one-character local part
     public void An_unlabelled_upi_id_or_an_email_address_is_not_a_upi_candidate(string text) => None(text, "in.upi");
+
+    // A handle that runs on through hyphens into a dotted domain is an address for the Global detector; the Level 3 UPI value then covers the whole address.
+    [Fact]
+    public void A_upi_handle_that_runs_on_into_an_address_covers_the_whole_address()
+    {
+        const string text = "UPI: john@okaxis--pay.com";
+        Assert.Equal(["john@okaxis--pay.com"], Found(text, "in.upi"));
+    }
 
     [Fact]
     public void An_email_address_after_a_upi_label_is_still_an_email_for_the_email_detector()

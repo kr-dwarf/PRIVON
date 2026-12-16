@@ -36,9 +36,10 @@ public abstract class InCandidateDetectorBase : IDetector
 
     private protected abstract IReadOnlyList<InHit> Scan(string rawText);
 
-    // An India value that overlaps an address the Global e-mail detector reports keeps only the part outside that address (see InEmailCover): the shared resolver prefers a higher
-    // level and then more evidence over a longer span, so an overlapping value would otherwise leave part of the address, or part of its own characters, in clear. A UPI address
-    // (no dotted domain) is not reported by the Global detector, so it is returned whole.
+    // An address the REAL Global e-mail detector reports is a candidate of its own (Level 2) and the shared resolver never lets two candidates overlap. So that an India value
+    // that overlaps one neither loses the rest of the address nor weakens its own level, see InEmailCover: a LEVEL 3 value keeps its level and covers the whole address (the
+    // value together with every address that overlaps it); a lower value keeps only the part outside the address. Where the Global detector reports no address, the value is
+    // returned as it is.
 
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
@@ -50,8 +51,7 @@ public abstract class InCandidateDetectorBase : IDetector
         var candidates = new List<DetectionCandidate>(hits.Count);
         foreach (var hit in hits)
         {
-            // Where an address the Global e-mail detector reports overlaps the value, only the part of the value OUTSIDE the address is this pack's (see InEmailCover).
-            foreach (var (start, length) in InEmailCover.Outside(context, hit.Start, hit.Length))
+            foreach (var (start, length) in InEmailCover.Cover(context, hit.Start, hit.Length, hit.Level))
             {
                 candidates.Add(new DetectionCandidate(
                     _type,
@@ -173,53 +173,39 @@ public static class InIntegrationCandidates
 }
 
 /// <summary>
-/// What of an India value an address the REAL Global e-mail detector reports leaves to this pack. The answer is the Global detector's own (its "(at)" and "(dot)" spellings, its
-/// boundary rules, no length limit), never a second grammar kept here: where it reports no address, the value is returned whole with its level. The shared resolver prefers a
+/// What range an India value covers where an address the REAL Global e-mail detector reports overlaps it (the detector's own answer, see
+/// <see cref="GlobalEmailAddressSpans"/>, never a second grammar kept here). Where it reports no address the value is returned whole with its level. The shared resolver prefers a
 /// higher level and then more evidence over a longer span and never lets two candidates overlap, so a value that overlaps an address would otherwise cost either the rest of the
-/// address or part of the value's own characters. Therefore: a value wholly inside an address is left to it (the address covers it); a value that contains a whole address stays
-/// whole (it covers the address); a value that only overlaps an address (the address starts inside it, or ends inside it) keeps the part OUTSIDE the address, so that the address
-/// and the rest of the value are both covered. The detector runs at most once per scan (the context is shared by all India detectors); the lookup is a binary search over the
-/// sorted spans and visits only the spans that overlap the value.
+/// address or part of the value's own characters.
+/// LEVEL 3 values keep their level, and no category setting, trusted target or user exception may weaken it: the value covers the whole address (the value together with every
+/// address that overlaps it), so that no part of it stays in clear and the copy still counts as holding a Level 3 value. Lower values: one wholly inside an address is left to it
+/// (the address covers it); one that contains a whole address stays whole; one that only overlaps an address keeps the part OUTSIDE the address, so that the address and the rest of
+/// the value are both covered.
 /// </summary>
 internal static class InEmailCover
 {
-    private static readonly EmailDetector Email = new();
-
-    private sealed class Spans(int[] starts, int[] ends, int[] maxEndUpTo)
+    public static IReadOnlyList<(int Start, int Length)> Cover(DetectionContext context, int start, int length, RiskLevel level)
     {
-        public int[] Starts { get; } = starts;
-
-        public int[] Ends { get; } = ends;
-
-        /// <summary>The largest end among the spans up to this position in the sorted order (non-decreasing).</summary>
-        public int[] MaxEndUpTo { get; } = maxEndUpTo;
+        if (level == RiskLevel.Level3) return [GlobalEmailAddressSpans.Widen(context, start, length)];
+        return Outside(context, start, length);
     }
 
-    private static readonly ConditionalWeakTable<DetectionContext, Spans> Cache = new();
-
-    public static IReadOnlyList<(int Start, int Length)> Outside(DetectionContext context, int start, int length)
+    private static IReadOnlyList<(int Start, int Length)> Outside(DetectionContext context, int start, int length)
     {
-        var spans = Cache.GetValue(context, Build);
-        string text = context.View.RawText;
         int end = start + length;
         var whole = new[] { (start, length) };
-        if (spans.Starts.Length == 0) return whole;
+        var overlapping = GlobalEmailAddressSpans.Overlapping(context, start, end);
+        if (overlapping.Count == 0) return whole;
 
-        int first = FirstIndex(spans.MaxEndUpTo, v => v > start);                 // the first span that can reach the value
-        int stop = FirstIndex(spans.Starts, v => v >= end);                       // spans from here on start after the value
-        List<(int S, int E)>? overlapping = null;
-        for (int i = first; i < stop; i++)
+        foreach (var (s, e) in overlapping)
         {
-            if (spans.Ends[i] <= start) continue;                                 // it ends before the value (an earlier, longer span made the prefix maximum large)
-            if (start <= spans.Starts[i] && spans.Ends[i] <= end && !(spans.Starts[i] == start && spans.Ends[i] == end)) return whole;     // the value covers a whole address: it stays whole
-            (overlapping ??= []).Add((spans.Starts[i], spans.Ends[i]));
+            if (start <= s && e <= end && !(s == start && e == end)) return whole;     // the value covers a whole address: it stays whole
         }
 
-        if (overlapping is null) return whole;
-
+        string text = context.View.RawText;
         var result = new List<(int, int)>(2);
         int at = start;
-        foreach (var (s, e) in overlapping.OrderBy(x => x.S))
+        foreach (var (s, e) in overlapping)
         {
             if (s > at) AddTrimmed(result, text, at, Math.Min(s, end));
             at = Math.Max(at, e);
@@ -244,37 +230,5 @@ internal static class InEmailCover
         }
 
         if (significant >= 3) result.Add((from, to - from));
-    }
-
-    /// <summary>The first index whose value satisfies a predicate that is false and then true along a non-decreasing array, or the length.</summary>
-    private static int FirstIndex(int[] values, Func<int, bool> predicate)
-    {
-        int lo = 0, hi = values.Length;
-        while (lo < hi)
-        {
-            int mid = (lo + hi) >>> 1;
-            if (predicate(values[mid])) hi = mid;
-            else lo = mid + 1;
-        }
-
-        return lo;
-    }
-
-    private static Spans Build(DetectionContext context)
-    {
-        var found = Email.Detect(context).Select(c => (c.Span.Start, c.Span.End)).OrderBy(x => x.Start).ToArray();
-        var starts = new int[found.Length];
-        var ends = new int[found.Length];
-        var maxEnd = new int[found.Length];
-        int running = 0;
-        for (int i = 0; i < found.Length; i++)
-        {
-            starts[i] = found[i].Start;
-            ends[i] = found[i].End;
-            running = Math.Max(running, found[i].End);
-            maxEnd[i] = running;
-        }
-
-        return new Spans(starts, ends, maxEnd);
     }
 }

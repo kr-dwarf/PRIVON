@@ -261,8 +261,8 @@ public sealed class InOwnerTests
         }
     }
 
-    // Review round 1 (Opus): an India value inside an e-mail address must not leave the rest of the address in clear. The value is lowered to Level 2 and the longer address
-    // candidate covers the whole address. Every character of the address is inside a candidate, with India on and with India off.
+    // Review round 1 (Opus): an India value inside an e-mail address must not leave the rest of the address in clear. A Level 3 value covers the whole address (see below), a lower
+    // value is left to the address candidate. Every character of the address is inside a candidate, with India on and with India off.
     [Theory]
     [InlineData("mail rahul.ABCPD1234E@gmail.com")]
     [InlineData("Aadhaar: 2341 2341 2346; mail ravi234123412346kumar@gmail.com")]
@@ -334,6 +334,9 @@ public sealed class InOwnerTests
         return (all, DetectionPipeline.CreateDefault().Detect(text).Candidates.Any(c => c.PiiType == PiiType.Email));
     }
 
+    private static IReadOnlyList<(int Start, int End)> GlobalAddresses(string text) =>
+        DetectionPipeline.CreateDefault().Detect(text).Candidates.Where(c => c.PiiType == PiiType.Email).Select(c => (c.Span.Start, c.Span.End)).ToList();
+
     [Theory]
     [MemberData(nameof(AddressesTheGlobalDetectorAccepts))]
     public void An_address_the_global_detector_accepts_is_covered_whole_with_india_on(string text)
@@ -342,11 +345,10 @@ public sealed class InOwnerTests
         foreach (bool indiaOn in new[] { false, true })
         {
             var (all, _) = Candidates(text, indiaOn);
-            Assert.Contains(all, c => c.DetectorId!.Value == "global.email");
-            foreach (var email in all.Where(c => c.DetectorId!.Value == "global.email"))
+            foreach (var (start, end) in GlobalAddresses(text))
             {
                 // every position of every address the Global detector found is inside a candidate (the address itself, or a higher one that covers it)
-                for (int at = email.Span.Start; at < email.Span.End; at++)
+                for (int at = start; at < end; at++)
                 {
                     Assert.True(all.Any(c => c.Span.Start <= at && at < c.Span.End), $"india {(indiaOn ? "on" : "off")}: position {at} of the address is left in clear");
                 }
@@ -354,15 +356,67 @@ public sealed class InOwnerTests
         }
     }
 
+    // The approved policy (Controller, after in2): a LEVEL 3 India value that overlaps an address the Global detector reports keeps Level 3 and covers the WHOLE address, so that
+    // no part of the address stays in clear and the copy still counts as holding a Level 3 value (category settings, trusted targets and exceptions cannot weaken it).
     [Theory]
     [MemberData(nameof(AddressesTheGlobalDetectorAccepts))]
-    public void With_india_on_the_whole_address_is_one_email_candidate_and_no_india_value_outranks_it(string text)
+    public void With_india_on_a_level_3_value_that_overlaps_an_address_covers_the_whole_address_at_level_3(string text)
     {
         var (all, _) = Candidates(text, indiaOn: true);
-        var emails = all.Where(c => c.DetectorId!.Value == "global.email").ToList();
-        Assert.NotEmpty(emails);
-        // no India candidate survives next to the address it sits in
-        Assert.DoesNotContain(all, c => IsIndia(c) && emails.Any(e => c.Span.Start >= e.Span.Start && c.Span.End <= e.Span.End));
+        foreach (var level3 in all.Where(c => IsIndia(c) && c.RiskLevel == RiskLevel.Level3))
+        {
+            foreach (var (start, end) in GlobalAddresses(text).Where(a => a.Start < level3.Span.End && level3.Span.Start < a.End))
+            {
+                Assert.True(level3.Span.Start <= start && end <= level3.Span.End, $"the Level 3 value does not cover the whole address: {text}");
+            }
+        }
+
+        // the address is not ALSO a separate, weaker candidate next to the value
+        foreach (var email in all.Where(c => c.DetectorId!.Value == "global.email"))
+        {
+            Assert.DoesNotContain(all, c => IsIndia(c) && c.RiskLevel == RiskLevel.Level3 && c.Span.Start < email.Span.End && email.Span.Start < c.Span.End);
+        }
+    }
+
+    [Theory]
+    [InlineData("mail rahul.ABCPD1234E@gmail.com", "in.pan", "rahul.ABCPD1234E@gmail.com")]
+    [InlineData("ABCPD1234E (at) gmail.com", "in.pan", "ABCPD1234E (at) gmail.com")]
+    [InlineData("ABCPD1234E@gmail(dot)com", "in.pan", "ABCPD1234E@gmail(dot)com")]
+    [InlineData("mail ravi.27ABCPD1234E1Z5@gmail.co.in", "in.gstin", "ravi.27ABCPD1234E1Z5@gmail.co.in")]
+    [InlineData("mail Aadhaar: 234123412346@gmail.com", "in.aadhaar", "234123412346@gmail.com")]
+    [InlineData("Aadhaar: 2341 2341 2346@gmail.com", "in.aadhaar", "2341 2341 2346@gmail.com")]      // the address starts inside the value: the whole is one candidate
+    [InlineData("VID: 9123 4567 8901 2345@gmail.com", "in.vid", "9123 4567 8901 2345@gmail.com")]
+    [InlineData("UPI ID: ravi.ABCPD1234E@okaxis", "in.upi", "ravi.ABCPD1234E@okaxis")]
+    public void A_level_3_value_in_or_at_an_address_is_one_level_3_candidate_over_the_whole_address(string text, string detector, string covered)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        var one = Assert.Single(all);
+        Assert.Equal(detector, one.DetectorId!.Value);
+        Assert.Equal(RiskLevel.Level3, one.RiskLevel);
+        Assert.Equal(covered, text.Substring(one.Span.Start, one.Span.Length));
+    }
+
+    [Fact]
+    public void Two_addresses_each_holding_a_level_3_value_are_each_covered_whole()
+    {
+        const string text = "ravi.ABCPD1234E@gmail.com and sita.27ABCPD1234E1Z5@mail.co.in";
+        var (all, _) = Candidates(text, indiaOn: true);
+        Assert.Equal(2, all.Count);
+        Assert.All(all, c => Assert.Equal(RiskLevel.Level3, c.RiskLevel));
+        Assert.Equal(new[] { "ravi.ABCPD1234E@gmail.com", "sita.27ABCPD1234E1Z5@mail.co.in" }, all.OrderBy(c => c.Span.Start).Select(c => text.Substring(c.Span.Start, c.Span.Length)).ToArray());
+    }
+
+    // A Level 3 value next to a plain address, and a Level 2 value inside an address: the plain address stays the Global candidate, the Level 2 value is left to its address.
+    [Fact]
+    public void A_plain_address_and_a_value_below_level_3_keep_their_existing_handling()
+    {
+        var (a, _) = Candidates("write to sita@gmail.com about ABCPD1234E", indiaOn: true);
+        Assert.Contains(a, c => c.DetectorId!.Value == "global.email");
+        Assert.Contains(a, c => c.DetectorId!.Value == "in.pan" && c.RiskLevel == RiskLevel.Level3);
+
+        var (b, _) = Candidates("mail ravi.9876543210@gmail.com", indiaOn: true);        // a bare ten-digit mobile number (Level 2) inside an address
+        Assert.Single(b);
+        Assert.Equal("global.email", b[0].DetectorId!.Value);
     }
 
     [Theory]
@@ -395,7 +449,7 @@ public sealed class InOwnerTests
     [InlineData(5_000, false)]
     public void Many_india_values_and_many_addresses_are_scanned_in_bounded_time(int repeats, bool withAddresses)
     {
-        string unit = withAddresses ? "Aadhaar: 2341 2341 2346 mail ravi.ABCPD1234E@gmail.com; " : "Aadhaar: 2341 2341 2346 PAN: ABCPD1234E; ";
+        string unit = withAddresses ? "Aadhaar: 2341 2341 2346 mail ravi.ABCPD1234E@gmail.com plain.user@gmail.com; " : "Aadhaar: 2341 2341 2346 PAN: ABCPD1234E; ";
         string text = string.Concat(Enumerable.Repeat(unit, repeats));
         var pipeline = AllOn();
 
@@ -405,13 +459,14 @@ public sealed class InOwnerTests
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{repeats} {withAddresses}: {watch.Elapsed}");
         Assert.Equal(repeats, candidates.Count(c => c.DetectorId!.Value == "in.aadhaar"));
-        Assert.Equal(withAddresses ? repeats : 0, candidates.Count(c => c.DetectorId!.Value == "global.email"));
+        Assert.Equal(withAddresses ? repeats : 0, candidates.Count(c => c.DetectorId!.Value == "global.email"));      // the plain address
+        Assert.Equal(repeats, candidates.Count(c => c.DetectorId!.Value == "in.pan"));                                // the PAN (the whole address that holds it, with addresses)
     }
 
     // Differential against the Global detector on random token soup (fixed seed): with India on, (1) every position of every address the Global detector reports is still inside a
-    // candidate, (2) no Level 3 India candidate lies inside such an address, (3) every address the Global detector reports is still reported.
+    // candidate, (2) a Level 3 India candidate that overlaps such an address covers all of it, (3) every address the Global detector reports is still reported or covered.
     [Fact]
-    public void On_random_soup_india_never_leaves_part_of_an_address_in_clear_and_never_lowers_a_value_outside_one()
+    public void On_random_soup_india_never_leaves_part_of_an_address_in_clear_and_a_level_3_value_covers_all_of_an_address_it_overlaps()
     {
         string[] tokens =
         [
@@ -443,9 +498,12 @@ public sealed class InOwnerTests
                 }
             }
 
-            foreach (var india in all.Where(c => IsIndia(c) && c.DetectorId!.Value != "in.upi" && c.RiskLevel == RiskLevel.Level3))
+            foreach (var india in all.Where(c => IsIndia(c) && c.RiskLevel == RiskLevel.Level3))
             {
-                Assert.DoesNotContain(allEmailSpans, e => e.Span.Start <= india.Span.Start && india.Span.End <= e.Span.End);
+                foreach (var e in allEmailSpans.Where(e => e.Span.Start < india.Span.End && india.Span.Start < e.Span.End))
+                {
+                    Assert.True(india.Span.Start <= e.Span.Start && e.Span.End <= india.Span.End, $"a Level 3 value does not cover the whole address: {text.Replace("\n", "\\n")}");
+                }
             }
 
             Assert.True(emailsBelow.Count <= emails.Count + all.Count(IsIndia), $"an address was lost: {text.Replace("\n", "\\n")}");

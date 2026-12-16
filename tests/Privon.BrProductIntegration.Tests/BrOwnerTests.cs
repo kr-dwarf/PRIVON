@@ -203,15 +203,50 @@ public sealed class BrOwnerTests
         Assert.Equal(value, text.Substring(one.Span.Start, one.Span.Length));
     }
 
+    // The approved policy (Controller, after in2): a Level 3 value that overlaps an address the Global detector reports keeps Level 3 and covers the WHOLE address. Before, an
+    // identified CPF repeated inside an address was lowered to Level 2 by a local 80-character look at the text (which also disagreed with the Global detector), so that an
+    // e-mail category setting, a trusted target or an exception could leave the digits in clear; and a labelled or punctuated CPF at the edge of an address left the rest of the
+    // address in clear.
     [Theory]
-    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test", "joao.52998224725@mail.test")]
-    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test", "52998224725@mail.test")]
-    public void An_email_address_holding_an_identified_cpf_is_replaced_whole(string text, string address)
+    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test", "br.cpf", "joao.52998224725@mail.test")]
+    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test", "br.cpf", "52998224725@mail.test")]
+    [InlineData("CPF: 529.982.247-25@mail.test", "br.cpf", "529.982.247-25@mail.test")]
+    [InlineData("joao.529.982.247-25@mail.test", "br.cpf", "joao.529.982.247-25@mail.test")]
+    [InlineData("Pix: 52998224725@mail.test", "br.cpf", "52998224725@mail.test")]
+    [InlineData("CPF 529.982.247-25 joao.52998224725@mail(dot)test", "br.cpf", "joao.52998224725@mail(dot)test")]
+    [InlineData("CPF 529.982.247-25 joao.52998224725 (at) mail.test", "br.cpf", "joao.52998224725 (at) mail.test")]
+    public void A_level_3_value_in_or_at_an_address_covers_the_whole_address_at_level_3(string text, string detector, string covered)
     {
         var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();
-        Assert.Equal(2, candidates.Count);
-        Assert.Equal("global.email", candidates[1].DetectorId!.Value);
-        Assert.Equal(address, text.Substring(candidates[1].Span.Start, candidates[1].Span.Length));
+        var last = candidates[^1];
+        Assert.Equal(detector, last.DetectorId!.Value);
+        Assert.Equal(RiskLevel.Level3, last.RiskLevel);
+        Assert.Equal(covered, text.Substring(last.Span.Start, last.Span.Length));
+        Assert.DoesNotContain(candidates, c => c.DetectorId!.Value == "global.email");
+        for (int i = 1; i < candidates.Count; i++) Assert.True(candidates[i - 1].Span.End <= candidates[i].Span.Start);
+    }
+
+    // The Global detector decides what an address is. Where it reports none, the repeat keeps Level 3 as a value of its own (Before: a local 80-character look lowered it).
+    [Theory]
+    [InlineData("CPF 529.982.247-25 joao.52998224725@mail.test-")]
+    [InlineData("CPF 529.982.247-25 joao.52998224725@mail.test1")]
+    [InlineData("CPF 529.982.247-25 joao.52998224725@mail")]
+    public void Where_the_global_detector_reports_no_address_a_repeat_keeps_level_3(string text)
+    {
+        var candidates = AllOn().Detect(text).Candidates;
+        Assert.DoesNotContain(candidates, c => c.DetectorId!.Value == "global.email");
+        Assert.All(candidates.Where(c => c.DetectorId!.Value == "br.cpf"), c => Assert.Equal(RiskLevel.Level3, c.RiskLevel));
+        Assert.Equal(2, candidates.Count(c => c.DetectorId!.Value == "br.cpf"));
+    }
+
+    // An address without a Brazilian value stays the Global candidate; a bare CPF is not read inside an address at all.
+    [Theory]
+    [InlineData("email joao.silva@mail.test")]
+    [InlineData("email joao.52998224725@mail.test")]
+    public void An_address_without_an_identified_cpf_is_the_global_candidate(string text)
+    {
+        var one = Assert.Single(AllOn().Detect(text).Candidates);
+        Assert.Equal("global.email", one.DetectorId!.Value);
     }
 
     [Fact]
