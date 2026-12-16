@@ -396,9 +396,9 @@ Controller 결정에 따라 위 항목들을 단계적으로 개선하고, 1.0 �
 - `UkCores.cs`의 NHS XML 주석을 2차 확인 상태에 맞게 정리.
 - 1차 미확인 UK 규칙의 1차 출처 확인.
 
-## 0.4.3 (브라질 팩) 후보 상태 — 판정 전 (2026-12-15)
+## 0.4.3 (브라질 팩) 후보 상태와 공개 (2026-12-15~16)
 
-**출시 판정을 하지 않았다.** 위의 0.4.2 판정과 기록은 그대로 보존한다. 범위와 근거는 [br-pack.md](br-pack.md).
+**v0.4.3-beta는 Controller 승인으로 2026-12-16(KST) pre-release로 공개되었다(아래 '0.4.3-beta 공개 provenance'). 전체 release gate 통과로 표시하지 않는다.** 아래 후보 기록은 공개 전 상태이며 그대로 보존한다. 위의 0.4.2 판정과 기록도 보존한다. 범위와 근거는 [br-pack.md](br-pack.md).
 
 | 항목 | 상태 |
 |---|---|
@@ -450,3 +450,15 @@ Controller 결정(2026-12-15): 레이블·구분자 없는 CPF는 검증 숫자�
 **G2 관측(비차단):** 국가 설정을 바꾼 직후·재시작 직후 첫 보호가 466~1,268 ms 걸렸다(켠 직후 1,051 ms, 4국 ON 직후 466 ms, 손상 복구 뒤 1,049 ms, 0.4.2에서 돌아온 직후 1,268 ms). 이후 같은 문장은 16~25 ms다. 목표 초과이며 원인은 조사하지 않았다.
 
 **유지하는 한계:** 전용 테스트 계정은 Controller의 답변과 화면 관찰에 근거할 뿐 직접 증명하지 못했다(C3 별도 미실행, C1로 갈음). 브라질 OFF 첫 시도는 PRIVON 설정 창이 전경이라 무효이며 기록을 남겼다. O-3(브라질 Level 3까지 확대), W1b, T69-A, G3 미검증, 라벨 없는 CPF의 실사용 오탐률, 기존 기술 부채는 종결하지 않았다. 병합과 출시는 Controller 승인 전에는 하지 않는다.
+
+### 0.4.3-beta 공개 provenance
+- 공개: 2026-12-16T07:47:19Z(KST 12월 16일 16:47), GitHub pre-release <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.3-beta> (Controller 승인, Microsoft 구성요소 최종 사용자 약관·면책 의무 확인을 전제로 함. 법적 충분성은 이 프로젝트가 판단하지 않는다).
+- tag `v0.4.3-beta` → `main` commit `0feff91cd8747cc85ecd16870e5d1201d46d46ee`(PR #20 squash 병합). 그 commit의 CI와 CodeQL 성공(GPT·Controller 직접 확인).
+- `PRIVON-0.4.3-beta-win-x64.zip` 69,722,724 bytes, SHA-256 `a64d0ff51751539392a1106fcbe70a25347347fca1939aedd4b16e3d8ff1102b`. 공개 주소에서 내려받아 `.sha256` 에셋 값과 일치, 압축 해제본의 ProductVersion `0.4.3-beta+0feff91cd8747cc85ecd16870e5d1201d46d46ee` 일치.
+- 릴리스 노트는 공개 직전에 한 군데를 정정했다: Global 탐지 규칙은 그대로지만 Global 이메일 탐지가 쓰는 **공통 이메일 매칭 엔진은 바뀌었다**(`RegexOptions.NonBacktracking`, 6,000,000·400,010건 비교에서 결과 동일). "Korean, Global, … unchanged"라는 표현을 쓰지 않는다.
+
+| G1-6 배포 무결성 | **충족** |
+|---|---|
+| 근거 | `main` `0feff91`에서 `publish-release.ps1`로 패키징. `main` 트리는 QA 후보 `1375814`와 `src`·`extension`·`tests`·`third-party`·`publish-release.ps1`·`PRIVON.slnx`·`LICENSE`가 같고, 다른 파일은 README 한영과 문서 두 개뿐. 파일 12개(QA 후보 ZIP과 같은 구성), 네이티브 DLL 5개가 `native-dlls.sha256`과 일치(QA 후보 DLL과도 동일), `LICENSE`와 `licenses\` 고지 5개 포함(`MICROSOFT-COMPONENTS.txt`는 저장소와 동일, `LICENSE`는 줄바꿈만 다름). PDB·테스트·로그·키 없음. **공개 ZIP 자체는 실기기에서 실행하지 않았다** |
+
+G1-4(긴 연속 문자열 결함)는 Controller가 자동 코디네이터 시험과 대체 실기기 관측에 근거해 종결을 수용했다. L1–L3 BLOCKED와 실기기 미측정 항목(장문 상황의 stale write·`Verified` 표시·종료 소요 시간)은 그대로 보존한다. 열린 위험(O-3, W1b, T69-A, G3 미검증, 라벨 없는 CPF의 실사용 오탐률, 후보가 많은 입력의 제곱 증가, G2 첫 보호 지연)은 종결하지 않았다. 정책 결정(확정): Level 3과 라벨 없는 CPF 혼합 시 기존 자동 보호 유지, CNPJ Level 2, 단독 CEP Level 1.

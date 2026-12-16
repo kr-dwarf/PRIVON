@@ -1,7 +1,7 @@
 # Brazil country pack (PRIVON 0.4.3, work package BR-WP01)
 
 This document records what the Brazil pack detects, on what official basis, what it deliberately does **not** detect, what could not be verified against a primary text, and how it is wired into the product.
-It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is **not released**; [release-gate.md](release-gate.md) records what is and is not verified.
+It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is **released in v0.4.3-beta** (a pre-release published 2026-12-16, tag on `main` `0feff91`); [release-gate.md](release-gate.md) records what is and is not verified.
 
 ## Policy
 
@@ -113,7 +113,8 @@ None is embedded: no CEP or address database, no area-code list, no bank code li
 
 ## Verification status (2026-12-15)
 
-- **Final candidate `1375814` (2026-12-16): accepted by the Controller after isolated QA; not released, not merged.**
+- **Final candidate `1375814` (2026-12-16): accepted by the Controller after isolated QA; merged and published as v0.4.3-beta (pre-release) on 2026-12-16.**
+  - Policy confirmed by the Controller: a bare CPF stays Level 1; with a Level 3 value in the copy the existing automatic protection applies; CNPJ Level 2; a lone CEP Level 1.
   - Automated: 7,280 tests, 0 failures, in the isolated QA account (Br 369; App 3,025 including the composition and store-backed classes, `BrCompositionTests` 3/3 on its first run; Storage 141; US 1,145; JP 478; UK 387; Core 36; Detection 1,107; UsSsn 350; UsMbiSevis 242). GitHub CI, CodeQL and the managed suites pass (9/9).
   - Real machine (synthetic values, ChatGPT desktop path, diagnostics on): Brazil cases B1–B30 30/30 as expected, the decision prompt only where the contract says (a bare CPF, a lone CEP, a bare CPF beside a phone). Brazil off by default and after turning it off, four packs on together, restart and the tray line in three states, a damaged activation file, the store shared with the published v0.4.2-beta, and diagnostic logs with 0 raw values.
   - **Not verified:** a long paste on a real device (the ChatGPT box turns it into an attachment: blocked); the Chrome web path; non-packaged Claude Desktop; CPU and memory; the false-positive rate of the bare CPF in real use; the account being a dedicated test account was taken from the Controller's answer and screen, not proven. The first protection after changing a country setting or restarting took 0.47–1.27 s (G2 observation).
