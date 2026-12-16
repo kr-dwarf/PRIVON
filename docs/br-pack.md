@@ -77,7 +77,7 @@ Level 3 values are protected at once with the other values of the same copy (the
 
 The rate is per number: a copy holding many unrelated eleven-digit identifiers is likely to raise at least one question (about 10 % for ten of them, about 63 % for a hundred), and each such number is one item in the prompt. These are synthetic families, not a sample of real Brazilian text; the false-positive rate in actual use is not known. In contexts that the boundaries above cover (amounts, dates, URLs, file names, joined serials) the tests show no question.
 
-**Labels** may say whose identifier it is when a separator follows (`CPF do cliente:`, `RG (titular):`); the bare word `conta` accepts only a holder (`Conta do titular:`), so that a bill (`Conta de luz: 1500`) is not an account. An identified value repeated inside an e-mail address does not outrank the address, which is replaced whole. Two date-adjacent cases: in `12/11 91234-5678` the `11` is the month, so only the subscriber number is replaced.
+**Labels** may say whose identifier it is when a separator follows (`CPF do cliente:`, `RG (titular):`); the bare word `conta` accepts only a holder (`Conta do titular:`), so that a bill (`Conta de luz: 1500`) is not an account. A Level 3 value (an identified CPF, also repeated inside an e-mail address, a labelled RG and so on) that overlaps an address the real Global e-mail detector reports keeps Level 3 and covers the whole address: the address is replaced with the Brazil placeholder of the value (`[CPF1]`), and the e-mail category, a trusted target or a user exception cannot leave the digits in clear. *(0.4.4 change, approved by the Controller together with the same rule for India; v0.4.3-beta replaced such an address whole as an e-mail, lowering the repeated CPF to Level 2 by a local 80-character look.)* Two date-adjacent cases: in `12/11 91234-5678` the `11` is the month, so only the subscriber number is replaced.
 
 ## Not detected, on purpose or as a known limit
 
@@ -112,6 +112,8 @@ With all five scopes on, each Brazilian test value is covered exactly once with 
 None is embedded: no CEP or address database, no area-code list, no bank code list.
 
 ## Verification status (2026-12-15)
+
+- **0.4.4 follow-up (2026-12-16, development tree, not part of v0.4.3-beta):** a narrow check found that a repeat of an identified CPF inside an address was lowered to Level 2 (so the e-mail category could decide the digits, and where the Global detector reports no address the digits were lowered for nothing) and that a labelled or punctuated CPF at the edge of an address left the rest of the address in clear. Fixed as above with the shared `GlobalEmailAddressSpans` helper; the Brazil tests fail without the fix. Level 2 and Level 1 Brazil values that only partly overlap an address (a CNPJ or address line directly followed by `@host`, a phone whose area code sits before the address) were observed to leave the part outside the address, such as `@mail.test`, in the text; this is unchanged and not decided here.
 
 - **Final candidate `1375814` (2026-12-16): accepted by the Controller after isolated QA; merged and published as v0.4.3-beta (pre-release) on 2026-12-16.**
   - Policy confirmed by the Controller: a bare CPF stays Level 1; with a Level 3 value in the copy the existing automatic protection applies; CNPJ Level 2; a lone CEP Level 1.
