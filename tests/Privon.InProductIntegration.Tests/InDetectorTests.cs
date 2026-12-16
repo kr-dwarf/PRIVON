@@ -584,6 +584,12 @@ public sealed class InDetectorTests
     [InlineData("Shop 4 - total 125000")]
     [InlineData("Shop 4 - 125000")]
     [InlineData("Plot 9 150000")]
+    [InlineData("Room 101, Rate 150000")]
+    [InlineData("Unit 2, Price 250000")]
+    [InlineData("Shop 4, Qty 12, Total 125000")]
+    [InlineData("Room 101,\nTotal due,\nRs 150000")]
+    [InlineData("Flat 3, the meeting is at Noon 110001")]
+    [InlineData("Flat 12, Shanti Apts, MG Road. Total, Rs 411001")]
     public void An_amount_after_a_house_token_is_not_a_pin(string text) => None(text, "in.address");
 
     [Theory]
@@ -606,6 +612,27 @@ public sealed class InDetectorTests
     [InlineData("Aadhaar: 2341  2341  2346", "2341  2341  2346")]
     [InlineData("Aadhaar (UID): 1111 2222 3333", "1111 2222 3333")]
     public void A_label_may_carry_a_qualifier_and_the_groups_may_be_separated_by_two_blanks(string text, string value) => One(text, "in.aadhaar", value, RiskLevel.Level3);
+
+    // ------------------------------------------------------------------------------------------------------------------ review round 2 (Opus)
+
+    [Theory]
+    [InlineData("Aadhaar: 2341 2341 2346@home", "in.aadhaar", "2341 2341 2346", RiskLevel.Level3)]      // no e-mail address (no dotted domain): the value keeps its level
+    [InlineData("PAN ABCPD1234E@ thanks", "in.pan", "ABCPD1234E", RiskLevel.Level3)]
+    [InlineData("follow @ABCPD1234E on X", "in.pan", "ABCPD1234E", RiskLevel.Level3)]
+    public void A_value_is_lowered_only_inside_a_real_email_address(string text, string detectorId, string value, RiskLevel level) => One(text, detectorId, value, level);
+
+    [Theory]
+    [InlineData("file_name: Report", "in.name")]
+    [InlineData("first_name: Rahul", "in.name")]
+    [InlineData("build_98765-43210", "in.phone")]
+    [InlineData("id_98765 43210", "in.phone")]
+    [InlineData("log_2341-2341-2346", "in.aadhaar")]
+    public void An_underscore_before_a_label_or_a_grouped_number_is_an_identifier_not_a_label(string text, string detectorId) => None(text, detectorId);
+
+    [Theory]
+    [InlineData("Name: Ramesh/Suresh Kumar", "Ramesh/Suresh Kumar")]
+    [InlineData("Name: Ramesh Kumar D/o Suresh Kumar", "Ramesh Kumar")]
+    public void A_name_may_hold_a_slash_and_a_relation_word_still_ends_it(string text, string firstName) => Assert.Equal(firstName, Found(text, "in.name")[0]);
 
     // ------------------------------------------------------------------------------------------------------------------ long hostile input (the G1-4 family)
 

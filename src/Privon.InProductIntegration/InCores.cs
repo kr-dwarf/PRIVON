@@ -155,17 +155,20 @@ internal static class InHits
 
     /// <summary>True when the span stands inside an e-mail address (in its local part or its domain): the shared resolver prefers a higher level over a longer span, so an India
     /// value of Level 3 inside an address would leave the rest of the address in clear. Such a value is lowered to Level 2 and the longer e-mail candidate covers the whole address.</summary>
+    private static readonly Regex DottedDomain = InPatterns.Make(@"\G[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}");
+
     public static bool InEmailAddress(string text, int start, int length)
     {
         static bool Part(char ch) => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '%' or '+' or '-';
 
         int after = start + length;
         while (after < text.Length && after - start < EmailReach && Part(text[after])) after++;
-        if (after < text.Length && text[after] == '@') return true;
+        if (after < text.Length && text[after] == '@') return DottedDomain.IsMatch(text, after + 1);     // in the local part: only when a dotted domain follows
 
         int before = start - 1;
         while (before >= 0 && start - before < EmailReach && Part(text[before])) before--;
-        return before >= 0 && text[before] == '@';
+        // In the domain: only when the domain after the "@" is a dotted one that reaches past the value.
+        return before >= 0 && text[before] == '@' && DottedDomain.Match(text, before + 1) is { Success: true } m && m.Index + m.Length >= start + length;
     }
 
     /// <summary>Adds one hit for every match of <paramref name="pattern"/> whose "v" group <paramref name="canonical"/> accepts (returns non-null).</summary>
@@ -215,11 +218,11 @@ public static class InAadhaar
     private const string Label = @"(?:aadhaar|aadhar|adhaar|uidai|uid)(?:[ ]card)?(?:[ ]?\([^()\r\n]{1,16}\))?";
 
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])" + Label + InPatterns.GapOpt + InPatterns.Start + "(?<v>" + Grouped + "|[0-9]{12})" + InPatterns.End, ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])" + Label + InPatterns.GapOpt + InPatterns.Start + "(?<v>" + Grouped + "|[0-9]{12})" + InPatterns.End, ignoreCase: true);
 
     // Twelve digits in groups of four with one separator style, first digit 2-9. Not part of a longer grouped run (a 16-digit card number), a path, an address, a currency amount.
     private static readonly Regex Unlabelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}@+#/\\\p{Sc}])(?<!\p{N}[.\-])(?<![0-9]{4}" + InPatterns.Sep + ")" +
+        @"(?<![\p{L}\p{N}_@+#/\\\p{Sc}])(?<!\p{N}[.\-])(?<![0-9]{4}" + InPatterns.Sep + ")" +
         @"(?<v>[2-9][0-9]{3}(?<s>" + InPatterns.Sep + ")[0-9]{4}\\k<s>[0-9]{4})" +
         @"(?![\p{L}\p{N}])(?![.\-]\p{N})(?!" + InPatterns.Sep + "[0-9]{4}(?![0-9]))");
 
@@ -264,7 +267,7 @@ public static class InVid
     private const string Grouped = "[0-9]{4}" + InPatterns.SepLoose + "[0-9]{4}" + InPatterns.SepLoose + "[0-9]{4}" + InPatterns.SepLoose + "[0-9]{4}";
 
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:vid|virtual[ ](?:id|identity|identifier))" + InPatterns.GapOpt + InPatterns.Start + "(?<v>" + Grouped + "|[0-9]{16})" + InPatterns.End, ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])(?:vid|virtual[ ](?:id|identity|identifier))" + InPatterns.GapOpt + InPatterns.Start + "(?<v>" + Grouped + "|[0-9]{16})" + InPatterns.End, ignoreCase: true);
 
     private static readonly Regex AnySixteen = InPatterns.Make(
         @"(?<![0-9])(?<![0-9]" + InPatterns.Sep + @")(?=(?<v>[0-9]{4}" + InPatterns.Sep + "?[0-9]{4}" + InPatterns.Sep + "?[0-9]{4}" + InPatterns.Sep + "?[0-9]{4})(?![0-9]))");
@@ -290,7 +293,7 @@ public static class InPan
     private static readonly Regex Bare = InPatterns.Make(InPatterns.Start + "(?<v>" + Shape + ")" + InPatterns.End);
 
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:PAN(?:[ ]card)?|permanent[ ]account[ ]number)" + InPatterns.GapOpt + InPatterns.Start + "(?<v>" + Shape + ")" + InPatterns.End, ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])(?:PAN(?:[ ]card)?|permanent[ ]account[ ]number)" + InPatterns.GapOpt + InPatterns.Start + "(?<v>" + Shape + ")" + InPatterns.End, ignoreCase: true);
 
     private static readonly Regex AnyPan = InPatterns.Make(@"(?<![\p{L}\p{N}])(?<v>[A-Za-z]{5}[0-9]{4}[A-Za-z])(?![\p{L}\p{N}])");
 
@@ -322,7 +325,7 @@ public static class InPan
 public static class InTan
 {
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:TAN|T\.A\.N\.?|tax[ ]deduction(?:[ ]and[ ]collection)?[ ]account[ ]number)" + InPatterns.GapOpt +
+        @"(?<![\p{L}\p{N}_])(?:TAN|T\.A\.N\.?|tax[ ]deduction(?:[ ]and[ ]collection)?[ ]account[ ]number)" + InPatterns.GapOpt +
         InPatterns.Start + "(?<v>[A-Z]{4}[0-9]{5}[A-Z])" + InPatterns.End, ignoreCase: true);
 
     internal static IReadOnlyList<InHit> Scan(string text)
@@ -347,7 +350,7 @@ public static class InGstin
     private static readonly Regex Bare = InPatterns.Make(InPatterns.Start + "(?<v>" + Value + ")" + InPatterns.End);
 
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:GSTIN|GST[ ]?(?:no|number|identification[ ]number)|goods[ ]and[ ]services[ ]tax[ ]identification[ ]number)" + InPatterns.GapOpt +
+        @"(?<![\p{L}\p{N}_])(?:GSTIN|GST[ ]?(?:no|number|identification[ ]number)|goods[ ]and[ ]services[ ]tax[ ]identification[ ]number)" + InPatterns.GapOpt +
         InPatterns.Start + "(?<v>" + Value + ")" + InPatterns.End, ignoreCase: true);
 
     // A PAN core has a letter at index 6 (its fifth letter) and its holder-type letter at index 5; a TAN core has four letters and then digits.
@@ -377,7 +380,7 @@ public static class InGstin
 public static class InEpic
 {
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:EPIC|e-?EPIC|voter[ ](?:id|card|id[ ]card)|elector(?:'s|’s)?[ ]photo[ ]identity[ ]card)" + InPatterns.GapOpt +
+        @"(?<![\p{L}\p{N}_])(?:EPIC|e-?EPIC|voter[ ](?:id|card|id[ ]card)|elector(?:'s|’s)?[ ]photo[ ]identity[ ]card)" + InPatterns.GapOpt +
         InPatterns.Start + "(?<v>[A-Z]{3}[0-9]{7})" + InPatterns.End, ignoreCase: true);
 
     internal static IReadOnlyList<InHit> Scan(string text)
@@ -392,7 +395,7 @@ public static class InEpic
 public static class InPassport
 {
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])passport" + InPatterns.GapOpt + InPatterns.Start + "(?<v>[A-Z][0-9]{7})" + InPatterns.End, ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])passport" + InPatterns.GapOpt + InPatterns.Start + "(?<v>[A-Z][0-9]{7})" + InPatterns.End, ignoreCase: true);
 
     internal static IReadOnlyList<InHit> Scan(string text)
     {
@@ -408,7 +411,7 @@ public static class InDrivingLicence
     private const string Value = "[A-Z]{2}" + InPatterns.Sep + "?[0-9]{2}" + InPatterns.Sep + "?(?:19|20)[0-9]{2}" + InPatterns.Sep + "?[0-9]{7}";
 
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:(?:driving|driver(?:'s|’s|s)?)[ ]licen[cs]e(?:[ ](?:card|no|number))?" + InPatterns.GapOpt + "|DL" + InPatterns.GapReq + ")" +
+        @"(?<![\p{L}\p{N}_])(?:(?:driving|driver(?:'s|’s|s)?)[ ]licen[cs]e(?:[ ](?:card|no|number))?" + InPatterns.GapOpt + "|DL" + InPatterns.GapReq + ")" +
         InPatterns.Start + "(?<v>" + Value + ")" + InPatterns.End, ignoreCase: true);
 
     internal static IReadOnlyList<InHit> Scan(string text)
@@ -423,7 +426,7 @@ public static class InDrivingLicence
 public static class InUpi
 {
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:upi(?:[ ](?:id|address))?|vpa|virtual[ ]payment[ ]address|bhim)" + InPatterns.GapOpt +
+        @"(?<![\p{L}\p{N}_])(?:upi(?:[ ](?:id|address))?|vpa|virtual[ ]payment[ ]address|bhim)" + InPatterns.GapOpt +
         InPatterns.Start + @"(?<v>[A-Za-z0-9][A-Za-z0-9._\-]{1,63}@[A-Za-z][A-Za-z0-9]{2,31})" + @"(?![\p{L}\p{N}@])(?![.\-][\p{L}\p{N}])", ignoreCase: true);
 
     internal static IReadOnlyList<InHit> Scan(string text)
@@ -443,11 +446,11 @@ public static class InBankAccount
     private const string Value = "(?:[0-9]{9,18}|[0-9]{4}(?:" + InPatterns.Sep + "[0-9]{4}){2,3})";
 
     private static readonly Regex Strong = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:a/c|acct|(?:savings|current|salary|bank)[ ]account|account[ ](?:no|number|num)\b\.?)" + InPatterns.GapOpt +
+        @"(?<![\p{L}\p{N}_])(?:a/c|acct|(?:savings|current|salary|bank)[ ]account|account[ ](?:no|number|num)\b\.?)" + InPatterns.GapOpt +
         InPatterns.Start + "(?<v>" + Value + ")" + InPatterns.End + @"(?!,\p{N})", ignoreCase: true);
 
     private static readonly Regex Bare = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])account" + InPatterns.GapReq + InPatterns.Start + "(?<v>" + Value + ")" + InPatterns.End + @"(?!,\p{N})", ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])account" + InPatterns.GapReq + InPatterns.Start + "(?<v>" + Value + ")" + InPatterns.End + @"(?!,\p{N})", ignoreCase: true);
 
     internal static IReadOnlyList<InHit> Scan(string text)
     {
@@ -497,12 +500,12 @@ public static class InPhone
         @"(?:mobile|mob|phone|ph|tel|telephone|cell|contact|whatsapp|call|fax)(?:[ ](?:no|number|num))?\.?";
 
     private static readonly Regex Labelled = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])" + Label + InPatterns.GapOpt + @"(?<![\p{N}])(?<v>(?:" + International + "|91" + Sep + "?|0)?" + MobileOnly + ")" + InPatterns.End,
+        @"(?<![\p{L}\p{N}_])" + Label + InPatterns.GapOpt + @"(?<![\p{N}])(?<v>(?:" + International + "|91" + Sep + "?|0)?" + MobileOnly + ")" + InPatterns.End,
         ignoreCase: true);
 
     // Five and five with a mobile first digit. Not currency, not part of a longer grouped run or a longer number.
     private static readonly Regex Grouped = InPatterns.Make(
-        @"(?<![\p{L}\p{N}+\p{Sc}])(?<!\p{N}[.\-])(?<![0-9]" + Sep + @")(?<v>[6-9][0-9]{4}" + Sep + "[0-9]{5})" + InPatterns.End);
+        @"(?<![\p{L}\p{N}_+\p{Sc}])(?<!\p{N}[.\-])(?<![0-9]" + Sep + @")(?<v>[6-9][0-9]{4}" + Sep + "[0-9]{5})" + InPatterns.End);
 
     internal static string Canonical(string written)
     {
@@ -536,21 +539,26 @@ public static class InAddress
     private const string HouseValue = "(?:[A-Za-z]{0,2}-?[0-9]{1,5}(?:[/\\-][0-9A-Za-z]{1,5}){0,3}[A-Za-z]?)";
 
     private static readonly Regex House = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:(?i:flat|door|house|plot|villa|shop|room|unit)(?:[ ]{0,2}(?i:no\.?|number|#))?|(?i:h\.?[ ]?no\.?))[ ]{0,2}" + HouseValue + @"(?![\p{L}\p{N}])");
+        @"(?<![\p{L}\p{N}_])(?:(?i:flat|door|house|plot|villa|shop|room|unit)(?:[ ]{0,2}(?i:no\.?|number|#))?|(?i:h\.?[ ]?no\.?))[ ]{0,2}" + HouseValue + @"(?![\p{L}\p{N}])");
 
     private const string PinValue = "[1-9][0-9]{2}[ ]?[0-9]{3}";
 
     private static readonly Regex PinTail = InPatterns.Make(
         @"\G[ ]{0,2}[,\-–]?[ ]{0,2}(?:(?<l>(?i:pin[ ]?code|pincode|pin|postal[ ]code))[ ]{0,2}[:\-]?[ ]{0,2})?(?<p>" + PinValue + @")(?![\p{L}\p{N}])(?![.\-]\p{N})");
 
-    // A part follows a comma or a hyphen (the next line too: addresses are often written one part per line). A full stop inside it is accepted before a letter or a
-    // blank and a letter ("Opp. City Mall", "St. Mary's"). Without a comma, a PIN may follow a part only when the part ends in a capitalised word (a place name).
+    // A part follows a comma or a hyphen (the next line too: addresses are often written one part per line). A full stop inside a part is accepted after an abbreviation of
+    // one to three letters ("Opp. City Mall", "St. Mary's") and before a letter. A PIN follows a part WITHOUT a comma only when the part is a place name: one to three
+    // capitalised words that are not a money or quantity word ("Pune 411001", "Uttar Pradesh 500034"; not "Total 125000" or "the meeting is at Noon 110001").
+    private const string Money = "(?:rs|inr|total|price|rate|qty|amount|due|amt|cost|fee|fees|salary|balance|tax)";
+
     private static readonly Regex Part = InPatterns.Make(
-        @"\G[ ]{0,2}[,\-–/][ ]{0,2}(?:\r?\n[ \t]{0,6})?(?<w>[\p{L}\p{N}](?:[\p{L}\p{N}'’&()/ ]|\.(?=[ ]?\p{L})){0,50}?)" +
-        @"(?=[ ]{0,2}(?:[,\-–;]|\r|\n|$)|(?<=\p{Lu}[\p{L}\p{M}'’]{0,30})[ ]{1,2}" + PinValue + @"(?![\p{L}\p{N}]))");
+        @"\G[ ]{0,2}[,\-–/][ ]{0,2}(?:\r?\n[ \t]{0,6})?(?:" +
+        // first the place name that a PIN follows (so that a lazy generic part does not run on over the PIN), then any other part
+        @"(?!(?i:" + Money + @")\b)(?<w2>\p{Lu}[\p{L}\p{M}'’]{0,30}(?:[ ]\p{Lu}[\p{L}\p{M}'’]{0,30}){0,2})(?=[ ]{1,2}" + PinValue + @"(?![\p{L}\p{N}]))" +
+        @"|(?<w>[\p{L}\p{N}](?:[\p{L}\p{N}'’&()/ ]|(?<=(?<!\p{L})\p{L}{1,3})\.(?=[ ]?\p{L})){0,50}?)(?=[ ]{0,2}(?:[,\-–;]|\r|\n|$)))");
 
     private static readonly Regex LabelledPin = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?:(?:pin[ ]?code|pincode|postal[ ]code)" + InPatterns.GapOpt + "|pin" + InPatterns.GapReq + ")" +
+        @"(?<![\p{L}\p{N}_])(?:(?:pin[ ]?code|pincode|postal[ ]code)" + InPatterns.GapOpt + "|pin" + InPatterns.GapReq + ")" +
         InPatterns.Start + "(?<v>" + PinValue + ")" + InPatterns.End, ignoreCase: true);
 
     private const int MaxParts = 7;
@@ -594,22 +602,22 @@ public static class InAddress
 /// </summary>
 public static class InName
 {
-    // A token is not followed by a slash: "S" of "S/o" is a relation word, not a name.
-    private const string Token = @"\p{Lu}[\p{L}\p{M}.'’\-]{0,24}(?!/)";
+    // A name may be written with a no-break space or a slash between its words ("Ramesh/Suresh Kumar"); "S/o", "D/o", "W/o" and "C/o" end it (see Add).
+    private const string Token = @"\p{Lu}[\p{L}\p{M}.'’\-]{0,24}";
 
-    private const string Tokens = Token + "(?:[ \u00A0]" + Token + "){0,4}";
+    private const string Tokens = Token + "(?:[ \u00A0/]" + Token + "){0,4}";
 
     private static readonly Regex Specific = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?i:full[ ]name|first[ ]name|last[ ]name|middle[ ]name|surname|(?:father|mother|spouse|husband|wife|guardian|parent|applicant|customer|candidate|patient|employee|beneficiary|nominee)(?:'s|’s|s)?[ ]name|name[ ]of[ ](?:the[ ])?(?:applicant|customer|account[ ]holder|patient|beneficiary|candidate|employee|father|mother|spouse|guardian|holder|nominee)|account[ ]holder(?:(?:'s|’s)?[ ]name)?)" +
+        @"(?<![\p{L}\p{N}_])(?i:full[ ]name|first[ ]name|last[ ]name|middle[ ]name|surname|(?:father|mother|spouse|husband|wife|guardian|parent|applicant|customer|candidate|patient|employee|beneficiary|nominee)(?:'s|’s|s)?[ ]name|name[ ]of[ ](?:the[ ])?(?:applicant|customer|account[ ]holder|patient|beneficiary|candidate|employee|father|mother|spouse|guardian|holder|nominee)|account[ ]holder(?:(?:'s|’s)?[ ]name)?)" +
         InPatterns.GapReq + "(?<v>" + Tokens + ")");
 
     private static readonly Regex Relation = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?i:s/o|d/o|w/o|c/o|son[ ]of|daughter[ ]of|wife[ ]of|care[ ]of)[ ]{1,2}(?<v>" + Tokens + ")");
+        @"(?<![\p{L}\p{N}_])(?i:s/o|d/o|w/o|c/o|son[ ]of|daughter[ ]of|wife[ ]of|care[ ]of)[ ]{1,2}(?<v>" + Tokens + ")");
 
     private static readonly Regex Role = InPatterns.Make(
-        @"(?<![\p{L}\p{N}])(?i:applicant|customer|patient|beneficiary|nominee|cardholder)" + InPatterns.GapReq + "(?<v>" + Tokens + ")");
+        @"(?<![\p{L}\p{N}_])(?i:applicant|customer|patient|beneficiary|nominee|cardholder)" + InPatterns.GapReq + "(?<v>" + Tokens + ")");
 
-    private static readonly Regex Generic = InPatterns.Make(@"(?<![\p{L}\p{N}])(?i:name)" + InPatterns.GapReq + "(?<v>" + Tokens + ")");
+    private static readonly Regex Generic = InPatterns.Make(@"(?<![\p{L}\p{N}_])(?i:name)" + InPatterns.GapReq + "(?<v>" + Tokens + ")");
 
     private static readonly Regex Honorific = InPatterns.Make(@"(?<![\p{L}\p{N}.])(?:Mr|Mrs|Ms|Miss|Dr|Prof|Shri|Shree|Sri(?![ ]Lanka)|Smt|Shrimati|Kumari)\.?[ ](?<v>" + Tokens + ")");
 
@@ -619,6 +627,10 @@ public static class InName
         "Address", "DOB", "Date", "Account", "IFSC", "UPI", "VPA", "Bank", "Name", "Father", "Mother", "Pincode", "PIN", "Flat", "House", "Plot", "Road", "Street", "Voter",
         "Licence", "License", "Driving", "Branch", "Customer", "Applicant",
     };
+
+    // "S" of "S/o": one capital letter followed by "/o" starts a relation word, it is not part of the name before it.
+    private static bool IsRelationWord(string token, string text, int after) =>
+        token.Length == 1 && token[0] is 'S' or 'D' or 'W' or 'C' && after + 1 < text.Length && text[after] == '/' && text[after + 1] is 'o' or 'O';
 
     private static void Add(List<InHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level)
     {
@@ -633,7 +645,7 @@ public static class InName
                 int next = value.IndexOf(' ', pos);
                 string token = next < 0 ? value[pos..] : value[pos..next];
                 int after = v.Index + (next < 0 ? value.Length : next);
-                if (Stop.Contains(token) || (after < text.Length && text[after] is ':' or '=')) break;
+                if (Stop.Contains(token) || (after < text.Length && text[after] is ':' or '=') || IsRelationWord(token, text, after)) break;
                 end = next < 0 ? value.Length : next;
                 words++;
                 if (next < 0) break;
