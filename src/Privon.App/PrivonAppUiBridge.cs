@@ -112,6 +112,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
     private bool _japanReadinessSubscribed;
     private bool _ukReadinessSubscribed;
     private bool _brReadinessSubscribed;
+    private bool _inReadinessSubscribed;
     private readonly WindowsAutoStartCoordinator _autoStartCoordinator;
     private readonly NativeMessagingHostRegistrationCoordinator _registrationCoordinator;
     private readonly object _gate = new();
@@ -179,6 +180,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForJapan;
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForUk;
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForBr;
+        _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForIn;
         _settingsCoordinator.CountryChoiceSaveFailed += OnCountryChoiceSaveFailed;
     }
 
@@ -265,6 +267,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
             StartJapanReadinessDisplay();
             StartUkReadinessDisplay();
             StartBrReadinessDisplay();
+            StartInReadinessDisplay();
         }
         catch
         {
@@ -334,6 +337,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(StopJapanReadinessDisplay);
         Safe(StopUkReadinessDisplay);
         Safe(StopBrReadinessDisplay);
+        Safe(StopInReadinessDisplay);
         Safe(UnsubscribeCountryChoiceHandlers);
         Safe(() => _promptCoordinator.Dispose());
         Safe(() => _settingsCoordinator.Dispose());
@@ -543,6 +547,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForJapan;
         _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForUk;
         _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForBr;
+        _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForIn;
         _settingsCoordinator.CountryChoiceSaveFailed -= OnCountryChoiceSaveFailed;
     }
 
@@ -555,12 +560,15 @@ internal sealed class PrivonAppUiBridge : IDisposable
 
     private void OnCountryChoiceChangedForBr(object? sender, EventArgs e) => NotifyBrReadinessChanged();
 
+    private void OnCountryChoiceChangedForIn(object? sender, EventArgs e) => NotifyInReadinessChanged();
+
     private void OnCountryChoiceSaveFailed(object? sender, EventArgs e)
     {
         InvalidateUsReadinessAfterFailedSave();
         NotifyJapanReadinessChanged();
         NotifyUkReadinessChanged();
         NotifyBrReadinessChanged();
+        NotifyInReadinessChanged();
     }
 
     /// <summary>Something the Japan line states may have changed -- show the current state. Safe from any thread; a no-op without Japan or after Dispose.</summary>
@@ -726,6 +734,61 @@ internal sealed class PrivonAppUiBridge : IDisposable
         }
     }
 
+    // INDIA SAVED-STATE DISPLAY (0.4.4; exists only when the composition offers the India pack and the tray surface implements IInReadinessSurface). Same discipline as
+    // the Japan line above: it shows what the two India records say right now (CountryChoiceService.ReadInReadiness -> InReadinessPresenter), never that detectors are
+    // running; it is re-read on start, when the menu is about to open, after a stored Settings choice and after a failed Settings save; a read that throws is shown as
+    // "cannot be determined", never as an earlier state. It builds no pipeline, resolves no key, writes nothing and raises no balloon.
+    private void StartInReadinessDisplay()
+    {
+        if (_countryChoices is not { InOffered: true } || _traySurface is not IInReadinessSurface surface) return;
+
+        surface.InReadinessRefreshRequested += OnInReadinessRefreshRequested;
+        _inReadinessSubscribed = true;
+        _scheduler.Post(RenderInReadiness);
+    }
+
+    private void StopInReadinessDisplay()
+    {
+        if (!_inReadinessSubscribed) return;
+        if (_traySurface is IInReadinessSurface surface) surface.InReadinessRefreshRequested -= OnInReadinessRefreshRequested;
+        _inReadinessSubscribed = false;
+    }
+
+    private void OnInReadinessRefreshRequested(object? sender, EventArgs e) => RenderInReadiness();
+
+    /// <summary>Something the India line states may have changed -- show the current state. Safe from any thread; a no-op without the India pack or after Dispose.</summary>
+    internal void NotifyInReadinessChanged()
+    {
+        if (_disposed || _countryChoices is null) return;
+        _scheduler.Post(RenderInReadiness);
+    }
+
+    private void RenderInReadiness()
+    {
+        if (_disposed || _countryChoices is null || _traySurface is not IInReadinessSurface surface) return;
+
+        InReadinessPresentation presentation;
+        try
+        {
+            var snapshot = _countryChoices.ReadInReadiness(_isMasterKeyUnavailable());
+            if (snapshot is not { } read) return;   // the India pack is not offered: no line
+            presentation = InReadinessPresenter.Present(read);
+        }
+        catch
+        {
+            presentation = InReadinessPresenter.Unknown();
+        }
+
+        try
+        {
+            surface.SetInReadiness(presentation);
+        }
+        catch
+        {
+            // A tray that cannot display the line must not affect clipboard protection or the rest of this bridge.
+        }
+    }
+
     // EXIT (Phase 3C STEP40 instruction, frozen): the tray's own Exit request is routed through
     // the SAME dispatcher scheduler used for decision-prompt hand-off (uniformly non-blocking,
     // even though a real WinForms tray click already runs on the shared UI thread) and calls
@@ -784,6 +847,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(StopJapanReadinessDisplay);
         Safe(StopUkReadinessDisplay);
         Safe(StopBrReadinessDisplay);
+        Safe(StopInReadinessDisplay);
         Safe(UnsubscribeCountryChoiceHandlers);
         _promptCoordinator.Dispose();
         _settingsCoordinator.Dispose();

@@ -5,6 +5,7 @@
     <Project Path="src/Privon.BrProductIntegration/Privon.BrProductIntegration.csproj" />
     <Project Path="src/Privon.Core/Privon.Core.csproj" />
     <Project Path="src/Privon.Detection/Privon.Detection.csproj" />
+    <Project Path="src/Privon.InProductIntegration/Privon.InProductIntegration.csproj" />
     <Project Path="src/Privon.JpProductIntegration/Privon.JpProductIntegration.csproj" />
     <Project Path="src/Privon.Storage/Privon.Storage.csproj" />
     <Project Path="src/Privon.UkProductIntegration/Privon.UkProductIntegration.csproj" />
@@ -18,6 +19,7 @@
     <Project Path="tests/Privon.BrProductIntegration.Tests/Privon.BrProductIntegration.Tests.csproj" />
     <Project Path="tests/Privon.Core.Tests/Privon.Core.Tests.csproj" />
     <Project Path="tests/Privon.Detection.Tests/Privon.Detection.Tests.csproj" />
+    <Project Path="tests/Privon.InProductIntegration.Tests/Privon.InProductIntegration.Tests.csproj" />
     <Project Path="tests/Privon.JpProductIntegration.Tests/Privon.JpProductIntegration.Tests.csproj" />
     <Project Path="tests/Privon.Storage.Tests/Privon.Storage.Tests.csproj" />
     <Project Path="tests/Privon.UkProductIntegration.Tests/Privon.UkProductIntegration.Tests.csproj" />

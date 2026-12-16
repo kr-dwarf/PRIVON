@@ -100,6 +100,12 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly System.Windows.Controls.CheckBox _brToggle;
     private readonly TextBlock _brNote;
 
+    // PRIVON 0.4.4 -- the India ON/OFF control: same rules as the United States and Japan ones, independent of them.
+    internal const string InNotRetroactiveNote = "Text copied before India detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+
+    private readonly System.Windows.Controls.CheckBox _inToggle;
+    private readonly TextBlock _inNote;
+
     // PRIVON 0.3.1 Gate E5G.1C -- the minimum functional Chrome Native Messaging setup surface.
     // _chromeStatusText always reflects the most recent SettingsViewState.ChromeNativeMessagingReadiness
     // (RENDER_ONLY, same discipline as every other control here); the two action buttons are
@@ -220,6 +226,16 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _brToggle.Checked += brChanged;
         _brToggle.Unchecked += brChanged;
         _brNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        _inToggle = new System.Windows.Controls.CheckBox
+        {
+            Content = "India personal information detection",
+            Margin = new Thickness(16, 2, 16, 2),
+            Visibility = Visibility.Collapsed,
+        };
+        RoutedEventHandler inChanged = (_, _) => { if (!_suppressToggleEvents) InToggleRequested?.Invoke(this, _inToggle.IsChecked == true); };
+        _inToggle.Checked += inChanged;
+        _inToggle.Unchecked += inChanged;
+        _inNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
 
         _resetProtectionScopeButton = new System.Windows.Controls.Button { Content = "Reset protection scope", Margin = new Thickness(16, 4, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         _resetProtectionScopeButton.Click += (_, _) => ConfirmThenRaise("Reset the protection scope to its defaults?", () => ResetProtectionScopeRequested?.Invoke(this, EventArgs.Empty));
@@ -281,6 +297,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_ukNote);
         panel.Children.Add(_brToggle);
         panel.Children.Add(_brNote);
+        panel.Children.Add(_inToggle);
+        panel.Children.Add(_inNote);
         panel.Children.Add(exceptionsHeader);
         panel.Children.Add(typePanel);
         panel.Children.Add(_valueBox);
@@ -310,6 +328,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     public event EventHandler<bool>? JapanToggleRequested;
     public event EventHandler<bool>? UkToggleRequested;
     public event EventHandler<bool>? BrToggleRequested;
+
+    public event EventHandler<bool>? InToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -352,7 +372,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             RenderJapan(state.JapanChoice, countryUnreadable);
             RenderUk(state.UkChoice, countryUnreadable);
             RenderBr(state.BrChoice, countryUnreadable);
-            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null || state.BrChoice is not null ? Visibility.Visible : Visibility.Collapsed;
+            RenderIn(state.InChoice, countryUnreadable);
+            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null || state.BrChoice is not null || state.InChoice is not null ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
@@ -572,6 +593,49 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         };
         _brNote.Text = note is null ? BrNotRetroactiveNote : note + " " + BrNotRetroactiveNote;
         _brNote.Visibility = Visibility.Visible;
+    }
+
+    // PRIVON 0.4.4 -- the India control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
+    private void RenderIn(InChoiceView? view, bool countryUnreadable = false)
+    {
+        if (view is null)
+        {
+            _inToggle.Visibility = Visibility.Collapsed;
+            _inNote.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _inToggle.Visibility = Visibility.Visible;
+        _inToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
+        _inToggle.IsEnabled = view.Editable;
+
+        if (countryUnreadable)
+        {
+            _inNote.Text = "The current India detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
+            _inNote.Visibility = Visibility.Visible;
+            return;
+        }
+
+        string? note = view.Gate switch
+        {
+            Privon.InProductIntegration.InOptInGate.NotSelected =>
+                "India detection has not been enabled, or no verified enablement record was found. India detectors remain inactive until you enable this feature.",
+            Privon.InProductIntegration.InOptInGate.Unverifiable when view.Editable =>
+                "The India detection enablement record could not be verified, so India detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
+            Privon.InProductIntegration.InOptInGate.Unverifiable =>
+                "The India detection enablement record could not be verified or was written by a newer version, so it cannot be changed. India detection is off.",
+            _ => null,
+        } ?? view.Basis switch
+        {
+            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
+            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
+                "India detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. India detection is Off by default until you enable it.",
+            Privon.Storage.CountryChoiceState.UnknownVersion =>
+                "A India on/off setting saved by a newer version exists and cannot be changed. Because India detection was enabled earlier, it stays on as a protective fallback.",
+            _ => null,
+        };
+        _inNote.Text = note is null ? InNotRetroactiveNote : note + " " + InNotRetroactiveNote;
+        _inNote.Visibility = Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics

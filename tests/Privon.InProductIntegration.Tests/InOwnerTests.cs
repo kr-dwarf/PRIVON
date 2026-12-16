@@ -1,0 +1,295 @@
+using System.Diagnostics;
+using Privon.BrProductIntegration;
+using Privon.Core;
+using Privon.Detection;
+using Privon.Detection.Scope;
+using Privon.InProductIntegration;
+using Privon.JpProductIntegration;
+using Privon.Storage;
+using Privon.UkProductIntegration;
+using Privon.UsProductIntegration;
+
+namespace Privon.InProductIntegration.Tests;
+
+// PRIVON 0.4.4 (IN-WP01): the India opt-in gate/owner, the pipelines composed with the other four packs, and where packs read the same text. SYNTHETIC text only. The owner
+// is built from fake choice/activation sources (no PrivonLocalStore, no DPAPI): the store-backed behaviour is covered by the App tests.
+public sealed class InOwnerTests
+{
+    private sealed class Choice : ICountrySettingSource
+    {
+        public CountrySettingObservation Value = CountrySettingObservation.Missing;
+        public CountrySettingObservation Read() => Value;
+    }
+
+    private sealed class Activation : IUsActivationSource, IJpActivationSource, IUkActivationSource, IBrActivationSource, IInActivationSource
+    {
+        public CountryChoiceState Value = CountryChoiceState.Missing;
+        public bool Throw;
+        public CountryChoiceState Read() => Throw ? throw new InvalidOperationException("cannot tell") : Value;
+    }
+
+    private sealed class Pack
+    {
+        public Choice Choice { get; } = new();
+        public Activation Activation { get; } = new();
+
+        public void TurnOn()
+        {
+            Activation.Value = CountryChoiceState.On;
+            Choice.Value = CountrySettingObservation.AuthenticatedOn;
+        }
+    }
+
+    private sealed record Rig(Pack Us, Pack Jp, Pack Uk, Pack Br, Pack In, BrGatedOptInOwner BrOwner, InGatedOptInOwner InOwner);
+
+    private static Rig MakeRig()
+    {
+        var us = new Pack();
+        var jp = new Pack();
+        var uk = new Pack();
+        var br = new Pack();
+        var india = new Pack();
+        var usOwner = UsGatedOptInOwner.Create(us.Choice, us.Activation, UsAuthoritySet.Production);
+        var jpOwner = JpGatedOptInOwner.Create(usOwner, us.Choice, jp.Choice, jp.Activation);
+        var ukOwner = UkGatedOptInOwner.Create(usOwner, jpOwner, us.Choice, jp.Choice, uk.Choice, uk.Activation);
+        var brOwner = BrGatedOptInOwner.Create(usOwner, jpOwner, ukOwner, us.Choice, jp.Choice, uk.Choice, br.Choice, br.Activation);
+        var inOwner = InGatedOptInOwner.Create(usOwner, jpOwner, ukOwner, brOwner, us.Choice, jp.Choice, uk.Choice, br.Choice, india.Choice, india.Activation);
+        return new Rig(us, jp, uk, br, india, brOwner, inOwner);
+    }
+
+    private const string InText =
+        "Rahul Sharma S/o Ramesh Kumar\nAadhaar: 2341 2341 2346\nPAN: ABCPD1234E\nMobile: +91 98765 43210\nUPI ID: rahul@okaxis";
+
+    private const string KrText = "연락처 010-1234-5678 주민번호 900101-1234567\n이메일 someone@example.com";
+
+    private const string JpText = "氏名：山田 太郎\nマイナンバー：123456789018\n電話 03-1234-5678";
+
+    private const string UkText = "National Insurance number: AB 12 34 56 C\nTel: 020 7946 0123";
+
+    private const string BrText = "Nome completo: Maria da Silva\nCPF: 111.444.777-35\nCelular: (11) 91234-5678";
+
+    private const string UsText = "SSN: 123-45-6789";
+
+    private const string Others = KrText + "\n" + JpText + "\n" + UkText + "\n" + UsText + "\n" + BrText;
+
+    private static bool IsIndia(DetectionCandidate c) => c.DetectorId.HasValue && c.DetectorId.Value.StartsWith("in.", StringComparison.Ordinal);
+
+    private static List<string> Shape(IEnumerable<DetectionCandidate> candidates) =>
+        candidates.OrderBy(c => c.Span.Start).Select(c => $"{c.PiiType}@{c.Span.Start}+{c.Span.Length}/{c.RiskLevel}").ToList();
+
+    [Theory]
+    [InlineData(CountryChoiceState.On, InOptInGate.OptedIn)]
+    [InlineData(CountryChoiceState.Missing, InOptInGate.NotSelected)]
+    [InlineData(CountryChoiceState.Corrupt, InOptInGate.Unverifiable)]
+    [InlineData(CountryChoiceState.Unauthenticated, InOptInGate.Unverifiable)]
+    [InlineData(CountryChoiceState.UnknownVersion, InOptInGate.Unverifiable)]
+    [InlineData(CountryChoiceState.Off, InOptInGate.Unverifiable)]
+    public void Only_an_intact_activation_opens_the_gate(CountryChoiceState record, InOptInGate expected) =>
+        Assert.Equal(expected, InOptInGateRules.Resolve(record));
+
+    [Fact]
+    public void The_store_country_id_is_the_enum_name()
+    {
+        Assert.Equal("India", StoreBackedInActivationSource.CountryId);
+        Assert.Equal(StoreBackedInActivationSource.CountryId, CountryPack.India.ToString());
+    }
+
+    [Theory]
+    [InlineData(CountryChoiceState.Missing)]
+    [InlineData(CountryChoiceState.Corrupt)]
+    [InlineData(CountryChoiceState.Unauthenticated)]
+    [InlineData(CountryChoiceState.UnknownVersion)]
+    [InlineData(CountryChoiceState.Off)]
+    public void Without_an_intact_activation_the_pipeline_is_exactly_the_layer_below_and_no_india_detector_runs(CountryChoiceState record)
+    {
+        var rig = MakeRig();
+        rig.In.Activation.Value = record;
+        rig.In.Choice.Value = CountrySettingObservation.AuthenticatedOn;     // a stray ON choice record does not open the gate
+
+        Assert.Same(rig.BrOwner.CurrentPipeline(), rig.InOwner.CurrentPipeline());
+        Assert.DoesNotContain(rig.InOwner.CurrentPipeline().Detect(InText).Candidates, IsIndia);
+        Assert.Equal(0, rig.InOwner.BuildCount);
+    }
+
+    [Fact]
+    public void An_unreadable_activation_is_unverifiable_not_an_exception()
+    {
+        var rig = MakeRig();
+        rig.In.Activation.Throw = true;
+        Assert.Equal(InOptInGate.Unverifiable, rig.InOwner.CurrentGate());
+        Assert.Same(rig.BrOwner.CurrentPipeline(), rig.InOwner.CurrentPipeline());
+    }
+
+    [Theory]
+    [InlineData(CountrySettingObservation.Missing)]
+    [InlineData(CountrySettingObservation.Corrupt)]
+    [InlineData(CountrySettingObservation.Unauthenticated)]
+    [InlineData(CountrySettingObservation.UnknownVersion)]
+    [InlineData(CountrySettingObservation.AuthenticatedOn)]
+    public void After_activation_only_an_authenticated_off_stops_the_pack(CountrySettingObservation observation)
+    {
+        var rig = MakeRig();
+        rig.In.Activation.Value = CountryChoiceState.On;
+        rig.In.Choice.Value = observation;
+
+        Assert.Contains(rig.InOwner.CurrentPipeline().Detect(InText).Candidates, IsIndia);
+        rig.In.Choice.Value = CountrySettingObservation.AuthenticatedOff;
+        Assert.DoesNotContain(rig.InOwner.CurrentPipeline().Detect(InText).Candidates, IsIndia);
+    }
+
+    // Every combination of the four lower packs: India adds its own candidates and changes nothing about text that holds no Indian value.
+    [Theory]
+    [MemberData(nameof(Combinations))]
+    public void India_on_top_of_every_combination_changes_nothing_in_text_without_indian_values(bool us, bool jp, bool uk, bool br)
+    {
+        var rig = MakeRig();
+        if (us) rig.Us.TurnOn();
+        if (jp) rig.Jp.TurnOn();
+        if (uk) rig.Uk.TurnOn();
+        if (br) rig.Br.TurnOn();
+        var below = Shape(rig.InOwner.CurrentPipeline().Detect(Others).Candidates);
+
+        rig.In.TurnOn();
+        var pipeline = rig.InOwner.CurrentPipeline();
+
+        Assert.Equal(below, Shape(pipeline.Detect(Others).Candidates));
+        Assert.Equal(5, pipeline.Detect(InText).Candidates.Count(IsIndia));
+        Assert.Same(pipeline, rig.InOwner.CurrentPipeline());      // cached until a gate or an observation changes
+    }
+
+    public static TheoryData<bool, bool, bool, bool> Combinations()
+    {
+        var data = new TheoryData<bool, bool, bool, bool>();
+        for (int mask = 0; mask < 16; mask++) data.Add((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0, (mask & 8) != 0);
+        return data;
+    }
+
+    [Fact]
+    public void Turning_india_off_returns_the_lower_packs_results()
+    {
+        var rig = MakeRig();
+        rig.Br.TurnOn();
+        rig.Uk.TurnOn();
+        rig.In.TurnOn();
+        rig.In.Choice.Value = CountrySettingObservation.AuthenticatedOff;
+
+        Assert.DoesNotContain(rig.InOwner.CurrentPipeline().Detect(InText + "\n" + BrText).Candidates, IsIndia);
+        Assert.Equal(
+            Shape(rig.BrOwner.CurrentPipeline().Detect(Others).Candidates), Shape(rig.InOwner.CurrentPipeline().Detect(Others).Candidates));
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ the same text read by two packs
+
+    private static DetectionPipeline AllOn()
+    {
+        var rig = MakeRig();
+        rig.Us.TurnOn();
+        rig.Jp.TurnOn();
+        rig.Uk.TurnOn();
+        rig.Br.TurnOn();
+        rig.In.TurnOn();
+        return rig.InOwner.CurrentPipeline();
+    }
+
+    // Texts that another family also reads. One candidate covers each, and the detector with the evidence for what the value is wins.
+    [Theory]
+    [InlineData("연락처 010-1234-5678", "010-1234-5678", "kr.phone")]
+    [InlineData("Tel: 07700 900123", "07700 900123", "uk.phone")]
+    [InlineData("Aadhaar: 2341 2341 2346", "2341 2341 2346", "in.aadhaar")]
+    [InlineData("UPI ID: rahul@okaxis", "rahul@okaxis", "in.upi")]
+    [InlineData("contact rahul@example.com", "rahul@example.com", "global.email")]
+    [InlineData("order 4111 1111 1111 1111 paid", "4111 1111 1111 1111", "global.card")]
+    [InlineData("GSTIN: 27ABCCD1234E1Z5", "27ABCCD1234E1Z5", "in.gstin")]
+    [InlineData("PAN: ABCPD1234E", "ABCPD1234E", "in.pan")]
+    [InlineData("CPF: 111.444.777-35", "111.444.777-35", "br.cpf")]
+    public void A_value_of_two_families_gets_exactly_one_candidate(string text, string value, string detectorId)
+    {
+        var one = Assert.Single(AllOn().Detect(text).Candidates);
+        Assert.Equal(detectorId, one.DetectorId!.Value);
+        Assert.Equal(value, text.Substring(one.Span.Start, one.Span.Length));
+    }
+
+    [Fact]
+    public void A_labelled_vid_that_also_passes_the_card_check_is_covered_once()
+    {
+        const string text = "VID: 4111 1111 1111 1111";
+        var all = AllOn().Detect(text).Candidates;
+        var one = Assert.Single(all);
+        Assert.Equal("4111 1111 1111 1111", text.Substring(one.Span.Start, one.Span.Length));
+    }
+
+    [Fact]
+    public void With_india_off_an_aadhaar_number_with_a_label_is_not_read_by_this_pack()
+    {
+        var rig = MakeRig();
+        rig.Us.TurnOn();
+        rig.Jp.TurnOn();
+        rig.Uk.TurnOn();
+        rig.Br.TurnOn();
+        Assert.DoesNotContain(rig.InOwner.CurrentPipeline().Detect("Aadhaar: 2341 2341 2346").Candidates, IsIndia);
+    }
+
+    [Theory]
+    [InlineData("Aadhaar: 2341 2341 2346")]
+    [InlineData("send 2341 2341 2346 now")]
+    [InlineData("VID: 9123 4567 8901 2345")]
+    [InlineData("PAN: ABCPD1234E")]
+    [InlineData("GSTIN: 27ABCPD1234E1Z5")]
+    [InlineData("Voter ID: ABC1234567")]
+    [InlineData("Passport No: A1234567")]
+    [InlineData("Driving Licence: MH12 20110012345")]
+    [InlineData("A/c No: 50100123456789")]
+    [InlineData("+91 98765 43210")]
+    [InlineData("Mobile: 011-23456789")]
+    [InlineData("Flat 402, Sunrise Apartments, MG Road, Bengaluru - 560001")]
+    [InlineData("Pincode: 560001")]
+    [InlineData("Full Name: Rahul Sharma")]
+    [InlineData("Mr. Rahul Sharma")]
+    [InlineData("UPI ID: rahul@okaxis")]
+    public void With_every_pack_on_each_indian_value_is_protected_exactly_once(string text)
+    {
+        var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();
+
+        Assert.NotEmpty(candidates);
+        for (int i = 1; i < candidates.Count; i++) Assert.True(candidates[i - 1].Span.End <= candidates[i].Span.Start);
+
+        // Every digit of the value is inside a candidate: nothing is left half replaced.
+        for (int at = 0; at < text.Length; at++)
+        {
+            if (char.IsAsciiDigit(text[at])) Assert.Contains(candidates, c => c.Span.Start <= at && at < c.Span.End);
+        }
+    }
+
+    // The G1-4 family, through the whole composed pipeline (the product's own composition, every pack on): a long run is scanned in bounded time and the value after it is
+    // still found. The bound is the product's worker stop timeout; it separates linear from quadratic.
+    [Theory]
+    [InlineData(20_000, "letters")]
+    [InlineData(50_000, "letters")]
+    [InlineData(100_000, "letters")]
+    [InlineData(20_000, "digits")]
+    [InlineData(50_000, "digits")]
+    [InlineData(100_000, "digits")]
+    [InlineData(100_000, "grouped")]
+    [InlineData(100_000, "commas")]
+    public void A_long_run_through_the_composed_pipeline_is_bounded_and_the_value_after_it_is_found(int size, string shape)
+    {
+        string run = shape switch
+        {
+            "letters" => new string('a', size),
+            "digits" => new string('1', size),
+            "grouped" => string.Concat(Enumerable.Repeat("2341 ", size / 5)),
+            _ => string.Concat(Enumerable.Repeat("Flat 1,", size / 7)),
+        };
+        string prefix = run + "\nAadhaar: ";
+        string text = prefix + "2341 2341 2346 and tel +91 98765 43210";
+        var pipeline = AllOn();
+
+        var watch = Stopwatch.StartNew();
+        var candidates = pipeline.Detect(text).Candidates;
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{shape} {size}: {watch.Elapsed}");
+        Assert.Contains(candidates, c => c.DetectorId!.Value == "in.aadhaar" && c.Span.Start == prefix.Length && c.Span.Length == 14);
+        Assert.Contains(candidates, c => c.DetectorId!.Value == "in.phone");
+    }
+}

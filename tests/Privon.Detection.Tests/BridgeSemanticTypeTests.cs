@@ -79,10 +79,13 @@ public sealed class BridgeSemanticTypeTests
         // 0.4.3: the Brazil types take the next eight ordinals.
         Assert.Equal(30, (int)PiiType.BrCpf);
         Assert.Equal(37, (int)PiiType.BrPixKey);
+        // 0.4.4: the India types take the next nine ordinals.
+        Assert.Equal(38, (int)PiiType.InAadhaar);
+        Assert.Equal(46, (int)PiiType.InUpiId);
     }
 
     [Fact]
-    public void SemanticTypeDomain_IsExactlyThirtyEight_AndCodecIsTotalBothDirections()
+    public void SemanticTypeDomain_IsExactlyFortySeven_AndCodecIsTotalBothDirections()
     {
         // 0.4.1 (041-JP-WP01) amendment: the closed domain was 21; the Japan pack appends exactly four (JpMyNumber, JpPassport, JpDriverLicense,
         // JpResidenceCard) at ordinals 21..24. Ordinals 0..20 are pinned unchanged by PreExistingOrdinals_AreUnchangedByTheAppend.
@@ -90,7 +93,8 @@ public sealed class BridgeSemanticTypeTests
         // 0.4.2 (042-UK-WP01) amendment: the domain was 25; the United Kingdom pack appends exactly five (UkNationalInsurance, UkHealthNumber, UkUtr,
         // UkPassport, UkDrivingLicence) at ordinals 25..29. Ordinals 0..24 are pinned unchanged above.
         // 0.4.3 (BR-WP01) amendment: the domain was 30; the Brazil pack appends exactly eight at ordinals 30..37.
-        Assert.Equal(38, all.Length);
+        // 0.4.4 (IN-WP01) amendment: the domain was 38; the India pack appends exactly nine at ordinals 38..46.
+        Assert.Equal(47, all.Length);
 
         foreach (var type in all)
         {
@@ -139,8 +143,8 @@ public sealed class BridgeSemanticTypeTests
             Assert.False(string.IsNullOrEmpty(stem));
             Assert.True(stems.Add(stem), "stem not injective: " + stem);
         }
-        Assert.Equal(38, families.Count);
-        Assert.Equal(38, stems.Count);
+        Assert.Equal(47, families.Count);
+        Assert.Equal(47, stems.Count);
     }
 
     [Fact]

@@ -57,6 +57,12 @@ internal interface ISettingsSurface
     /// </summary>
     event EventHandler<bool>? BrToggleRequested;
 
+    /// <summary>
+    /// PRIVON 0.4.4 -- raised ONLY by a real user input on the India ON/OFF control, and only while the surface shows it (<see cref="SettingsViewState.InChoice"/>).
+    /// Same contract as <see cref="UnitedStatesToggleRequested"/>; independent of the other packs.
+    /// </summary>
+    event EventHandler<bool>? InToggleRequested;
+
     /// <summary>Raised when the user confirms "Reset protection scope."</summary>
     event EventHandler? ResetProtectionScopeRequested;
 

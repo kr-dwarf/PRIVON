@@ -74,6 +74,16 @@ public static class PiiTypeIdCodec
         PiiType.BrIdentityCard => "BrIdentityCard",
         PiiType.BrPassport => "BrPassport",
         PiiType.BrPixKey => "BrPixKey",
+        // ---- appended by PRIVON 0.4.4 (India pack). ----
+        PiiType.InAadhaar => "InAadhaar",
+        PiiType.InVirtualId => "InVirtualId",
+        PiiType.InPan => "InPan",
+        PiiType.InTan => "InTan",
+        PiiType.InGstin => "InGstin",
+        PiiType.InVoterId => "InVoterId",
+        PiiType.InPassport => "InPassport",
+        PiiType.InDrivingLicence => "InDrivingLicence",
+        PiiType.InUpiId => "InUpiId",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No stable persisted ID is defined for this PiiType."),
     };
 
@@ -128,6 +138,16 @@ public static class PiiTypeIdCodec
             case "BrIdentityCard": type = PiiType.BrIdentityCard; return true;
             case "BrPassport": type = PiiType.BrPassport; return true;
             case "BrPixKey": type = PiiType.BrPixKey; return true;
+            // ---- appended by PRIVON 0.4.4 (India pack). ----
+            case "InAadhaar": type = PiiType.InAadhaar; return true;
+            case "InVirtualId": type = PiiType.InVirtualId; return true;
+            case "InPan": type = PiiType.InPan; return true;
+            case "InTan": type = PiiType.InTan; return true;
+            case "InGstin": type = PiiType.InGstin; return true;
+            case "InVoterId": type = PiiType.InVoterId; return true;
+            case "InPassport": type = PiiType.InPassport; return true;
+            case "InDrivingLicence": type = PiiType.InDrivingLicence; return true;
+            case "InUpiId": type = PiiType.InUpiId; return true;
             default: type = default; return false;
         }
     }

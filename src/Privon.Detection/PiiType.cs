@@ -74,4 +74,15 @@ public enum PiiType
     BrIdentityCard,
     BrPassport,
     BrPixKey,
+
+    // ---- appended by PRIVON 0.4.4 (India pack); ordinals 38..46. Ordinals 0..37 are untouched. ----
+    InAadhaar,
+    InVirtualId,
+    InPan,
+    InTan,
+    InGstin,
+    InVoterId,
+    InPassport,
+    InDrivingLicence,
+    InUpiId,
 }
