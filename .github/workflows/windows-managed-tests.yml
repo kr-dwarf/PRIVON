@@ -3,8 +3,9 @@
 # excluded by name (.github/windows-native-test-classes.txt, checked by tools/check-test-tiers.ps1). Nothing here uses real user data.
 #
 # Runs on a pull request that changes a product input, and on demand. It is NOT a required check yet: the Controller decides whether to promote it after it
-# has been observed to be stable. To stay promotable without blocking documentation-only pull requests, the job always runs and reports success; when no
-# product input changed it skips its steps instead of being filtered out by a path rule (a path-filtered required check would stay "pending" forever).
+# has been observed to be stable. To stay promotable without blocking documentation-only pull requests, the job always runs and reports success; when the changed files are
+# positively known to be non-product it skips its steps instead of being filtered out by a path rule (a path-filtered required check would stay
+# "pending" forever). On any failure or doubt it runs the tests.
 name: Windows managed tests
 
 on:
@@ -35,20 +36,36 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          # Manual runs and anything that cannot be compared run everything. On a pull request the checkout is the merge commit: HEAD^1 is the base.
+          # The tests are skipped only when the comparison positively shows that EVERY changed file is a known non-product file (documentation,
+          # the browser extension, workflow files other than this one). Anything else, and every failure or doubt (no base commit, git error,
+          # empty list, an exception, an unknown path, a manual run), runs the tests.
           $run = $true
-          if ($env:EVENT_NAME -eq 'pull_request') {
-            git rev-parse --verify --quiet 'HEAD^1' *> $null
-            if ($LASTEXITCODE -eq 0) {
-              $changed = @(git diff --name-only 'HEAD^1' 'HEAD')
-              $product = '^(src|tests|tools|third-party)/|^PRIVON\.slnx$|^Directory\.(Build|Packages)\.(props|targets)$|^global\.json$|^nuget\.config$|^\.github/(windows-native-test-classes\.txt|workflows/windows-managed-tests\.yml)$'
-              $hits = @($changed | Where-Object { $_ -match $product })
-              $run = $hits.Count -gt 0
-              Write-Host "Changed files: $($changed.Count); product inputs among them: $($hits.Count)"
+          $reason = 'not a pull request run'
+          try {
+            if ($env:EVENT_NAME -eq 'pull_request') {
+              $reason = 'the changed files could not be compared'
+              git rev-parse --verify --quiet 'HEAD^1' *> $null
+              if ($LASTEXITCODE -ne 0) { $reason = 'no base commit to compare with' }
+              else {
+                $changed = @(git diff --name-only 'HEAD^1' 'HEAD')
+                if ($LASTEXITCODE -ne 0) { $reason = 'git diff failed' }
+                elseif ($changed.Count -eq 0) { $reason = 'git diff listed no changed file' }
+                else {
+                  $productException = '^\.github/(windows-native-test-classes\.txt|workflows/windows-managed-tests\.yml)$'
+                  $nonProduct = '^(docs|extension)/|^\.github/|^[^/]+\.md$|^LICENSE$'
+                  $needed = @($changed | Where-Object { $_ -match $productException -or $_ -notmatch $nonProduct })
+                  $run = $needed.Count -gt 0
+                  $reason = "changed files: $($changed.Count); files that need the managed tests: $($needed.Count)"
+                }
+              }
             }
+          } catch {
+            $run = $true
+            $reason = "comparison error, running the tests: $($_.Exception.Message)"
           }
+          Write-Host $reason
           "run=$($run.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          if (-not $run) { Write-Host '::notice::No product input changed (documentation or workflow files only); the managed tests were not needed.' }
+          if (-not $run) { Write-Host '::notice::Only documentation, extension or non-test workflow files changed; the managed tests were not needed.' }
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: steps.scope.outputs.run == 'true'
         with:

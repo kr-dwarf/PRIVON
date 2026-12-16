@@ -16,12 +16,13 @@ PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영�
 | 계층 | 내용 | 실행 위치 | 필수 여부 |
 |---|---|---|---|
 | **T0 순수 관리 코드** | Core, Detection, UsSsn, UsMbiSevis, UkProductIntegration·BrProductIntegration(가짜 선택·활성화 소스만 사용) 테스트, 확장 프로그램 테스트. 긴 입력 회귀(`EmailLinearTimeTests`, `LongInputDetectionRegressionTests`)와 분류 검사(`tools/check-test-tiers.ps1`)가 여기에 든다. 저장소·네이티브·레지스트리·UI를 쓰지 않음 | 일반 CI + 개발 계정 | CI 필수 검사 |
-| **T1 임시 저장소 관리 코드** | 개인 임시 폴더의 `PrivonLocalStore`(DPAPI)나 보이지 않는 WPF 창을 쓰는 테스트(Storage, U.S. product, App 테스트 중 T2 제외분). 사용자 저장소·클립보드는 쓰지 않지만 DPAPI와 사용자 프로필 경로에 닿는다 | **일회용 CI runner(`Windows managed tests`: 제품 입력이 바뀐 PR에서 자동, 수동 실행도 가능) 또는 격리 QA 계정에서만.** 개발 계정에서는 실행하지 않는다 | 아직 필수 아님. 실제 실행에서 안정성을 확인한 뒤 Controller가 승격을 판단한다(문서 전용 PR에서는 단계를 건너뛰고 성공으로 보고하므로 승격해도 교착하지 않는다). 후속 보호·stale write·`Verified`·정상 종료 회귀(`LongInputCoordinatorTests`)가 여기에 든다 |
+| **T1 임시 저장소 관리 코드** | 개인 임시 폴더의 `PrivonLocalStore`(DPAPI)나 보이지 않는 WPF 창을 쓰는 테스트(Storage, U.S. product, App 테스트 중 T2 제외분). 사용자 저장소·클립보드는 쓰지 않지만 DPAPI와 사용자 프로필 경로에 닿는다 | **일회용 CI runner(`Windows managed tests`: 제품 입력이 바뀐 PR에서 자동, 수동 실행도 가능) 또는 격리 QA 계정에서만.** 개발 계정에서는 실행하지 않는다 | 아직 필수 아님. 실제 실행에서 안정성을 확인한 뒤 Controller가 승격을 판단한다(변경 파일이 모두 문서·`extension/`·테스트와 무관한 워크플로임이 확인될 때만 단계를 건너뛰고 성공으로 보고한다. 비교 실패·불확실·알 수 없는 경로·수동 실행이면 실행한다. 그래서 승격해도 문서 전용 PR이 교착하지 않는다). 후속 보호·stale write·`Verified`·정상 종료 회귀(`LongInputCoordinatorTests`)가 여기에 든다 |
 | **T2 네이티브·실제 composition** | 실제 `ClipboardChangeMonitor`·전경 훅·`SessionLockNotificationAdapter`로 composition을 `Start()`하는 클래스. 목록: `.github/windows-native-test-classes.txt` | **QA 계정만** | 출시 검증에 필수 |
 | **T3 실기기 QA** | 설치된 PRIVON.exe, 실제 지원 앱(ChatGPT 데스크톱, Claude Desktop, Chrome), 트레이, 잠금, 성능 | **QA 계정만** | 출시 검증에 필수 |
 
 - **개발 계정에서는 T0만 실행한다.** T1은 일회용 CI runner 또는 QA 계정에서만, T2·T3는 QA 계정에서만 실행한다. 일반 CI(필수 검사)는 T0만이다.
 - **분류 검사:** `tools/check-test-tiers.ps1`은 파일만 읽어(테스트를 실행하지 않음) 새 테스트 프로젝트가 어느 계층에도 없거나 둘에 걸친 경우, T0가 저장소·네이티브 API를 쓰는 경우, 실제 클립보드·전경·세션 잠금 어댑터(인자 없는 생성자)를 만드는 클래스가 `windows-native-test-classes.txt`에 없는 경우, 목록에 낡은 항목이 있거나 회귀 가드가 목록으로 제외된 경우를 CI(`Safe unit tests` 필수 검사 안)에서 실패시킨다. 새 프로젝트는 `ci.yml`(T0), `windows-managed-tests.yml`(T1) 또는 스크립트의 QA 전용 목록 중 한 곳에 넣는다.
+  **정적 판별의 한계:** 클래스가 네이티브인지는 인자 없는 실제 어댑터 생성자(`new ClipboardChangeMonitor()` 등)로만 판정한다. 다른 경로로 네이티브 API를 쓰는 새 T1 클래스는 이 검사로 잡지 못하며, 기존 소스 구조 가드와 QA 계정의 T2 실행에 기댄다. 가짜 소스를 주입해 만드는 클래스는 네이티브가 아니다.
 - **CI 결과 보존:** T0·T1 실행은 TRX 파일만 Actions 아티팩트(`trx-t0`, `trx-t1`)로 14일 보존한다(실패 포함). 로그·바이너리·사용자 파일·토큰·로컬 QA 증거는 올리지 않는다. 테스트는 합성 데이터만 쓴다.
 - 테스트가 실제 사용자 저장소(`%LOCALAPPDATA%\PRIVON`)를 만들거나 바꾸지 않는다. 생산용 생성자로 만든 composition은 만들기만 하고
   `Start()`하지 않는다(소스 구조 가드 테스트가 이를 강제). T2 실행 전후에 `PRIVON*` 폴더 목록이 같은지 확인한다.

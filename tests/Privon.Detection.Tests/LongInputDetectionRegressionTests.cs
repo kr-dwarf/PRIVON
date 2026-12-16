@@ -53,8 +53,14 @@ public sealed class LongInputDetectionRegressionTests
         watch.Stop();
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{shape} {size}: {watch.Elapsed}");
-        Assert.Contains(result.Candidates, c => c.PiiType == PiiType.Phone && c.Span.Start <= phoneStart && c.Span.End >= phoneStart + Phone.Length);
-        Assert.Contains(result.Candidates, c => c.PiiType == PiiType.Email && c.Span.Start == mailStart && c.Span.End == mailStart + Mail.Length);
+        // Exact spans, not "covers": what is replaced must be the number and the address, no more (the label "tel" and the long run stay in the text)
+        // and no less. A span that grew into the run or the label would replace text that is not personal data.
+        var phone = Assert.Single(result.Candidates, c => c.PiiType == PiiType.Phone);
+        Assert.Equal(phoneStart, phone.Span.Start);
+        Assert.Equal(phoneStart + Phone.Length, phone.Span.End);
+        var mail = Assert.Single(result.Candidates, c => c.PiiType == PiiType.Email);
+        Assert.Equal(mailStart, mail.Span.Start);
+        Assert.Equal(mailStart + Mail.Length, mail.Span.End);
     }
 
     [Theory]
