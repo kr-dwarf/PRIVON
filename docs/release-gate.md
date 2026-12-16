@@ -462,3 +462,16 @@ Controller 결정(2026-12-15): 레이블·구분자 없는 CPF는 검증 숫자�
 | 근거 | `main` `0feff91`에서 `publish-release.ps1`로 패키징. `main` 트리는 QA 후보 `1375814`와 `src`·`extension`·`tests`·`third-party`·`publish-release.ps1`·`PRIVON.slnx`·`LICENSE`가 같고, 다른 파일은 README 한영과 문서 두 개뿐. 파일 12개(QA 후보 ZIP과 같은 구성), 네이티브 DLL 5개가 `native-dlls.sha256`과 일치(QA 후보 DLL과도 동일), `LICENSE`와 `licenses\` 고지 5개 포함(`MICROSOFT-COMPONENTS.txt`는 저장소와 동일, `LICENSE`는 줄바꿈만 다름). PDB·테스트·로그·키 없음. **공개 ZIP 자체는 실기기에서 실행하지 않았다** |
 
 G1-4(긴 연속 문자열 결함)는 Controller가 자동 코디네이터 시험과 대체 실기기 관측에 근거해 종결을 수용했다. L1–L3 BLOCKED와 실기기 미측정 항목(장문 상황의 stale write·`Verified` 표시·종료 소요 시간)은 그대로 보존한다. 열린 위험(O-3, W1b, T69-A, G3 미검증, 라벨 없는 CPF의 실사용 오탐률, 후보가 많은 입력의 제곱 증가, G2 첫 보호 지연)은 종결하지 않았다. 정책 결정(확정): Level 3과 라벨 없는 CPF 혼합 시 기존 자동 보호 유지, CNPJ Level 2, 단독 CEP Level 1.
+
+## 0.4.4 (인도 팩) 후보 상태 — 판정 전 (2026-12-16)
+
+**출시 판정을 하지 않았다.** 위의 0.4.3-beta 판정과 기록은 그대로 보존한다. 범위와 근거는 [in-pack.md](in-pack.md).
+
+| 항목 | 상태 |
+|---|---|
+| 지원 계약 | 구현 전에 `in-pack.md`로 확정. 읽은 공식 문서(Aadhaar Act, UIDAI VID 공문, CGST Rules 규칙 10, TRAI 2025 권고, RBI NEFT FAQ)와 읽지 못한 것(Aadhaar 검증 숫자·첫 자리 규칙, 여권·운전면허 형식, PIN 구조, UPI 핸들 목록, 체크 문자 알고리즘)을 구분해 적었다. 공식 근거가 없는 규칙은 값을 숨기는 관문이 아니라 질문(Level 1)만 만든다 |
+| 개발 계정 T0 | 36 + 1,126 + 350 + 242 + 387 + 369 + 349 = 2,859 통과, 실패 0 |
+| GitHub | 후보 `b7c45bb`: 필수 검사·CodeQL·`Windows managed tests (T1)` 9/9 성공(Storage 143, Jp 478, US 1,145, App 2,558) |
+| 독립 검토 | Opus 2회. G1 1건(이메일 주소 안의 Level 3 값이 주소를 덮어 일부가 원문으로 남음)·HIGH 2건 외 모두 수정·회귀 시험 추가 |
+| 격리 QA | 후보 `in1` 전달 자료 준비 완료, **NOT_RUN** |
+| O-3, W1b, T69-A 및 기존 이월 항목 | 변경 없음. 종결하지 않는다. O-3은 인도 Level 3 값까지 노출 범위가 넓어진다 |

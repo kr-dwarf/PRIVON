@@ -128,6 +128,10 @@ Known accepted false positives: a house token followed by a place-like capitalis
 
 None is embedded: no PIN or address database, no STD-code list, no bank, IFSC or UPI-handle list, no state-code list.
 
-## Verification status
+## Verification status (2026-12-16)
 
-Pending: the implementation and its tests follow this contract.
+- Support contract fixed before the tests and the code (this file); tests take their expected values from it.
+- Development account, pure managed code only (T0): Core 36, Detection 1,126, UsSsn 350, UsMbiSevis 242, UkProductIntegration 387, BrProductIntegration 369, InProductIntegration 349; 0 failures; the solution builds with 0 errors and no new warning.
+- GitHub (candidate commit `b7c45bbc41152ef249cd7d377462153d7a3b8ea4`): the pull-request checks pass 9/9 (build, safe tests with the test-tier check, extension tests, CodeQL, **Windows managed tests (T1)**: Storage 143, Jp 478, US 1,145, App 2,558).
+- Independent review (Opus, two rounds): round 1 found one G1 (an Indian value of Level 3 inside an e-mail address outranked the longer address and left part of it in clear), two HIGH (an underscore blocked identifiers in file names; a `+91` landline with its trunk 0 was dropped), four MEDIUM and six LOW; all were fixed with tests that fail without the fix. Round 2 re-checked the fixes and found one MEDIUM left (amounts after a capitalised word read as a PIN) and four LOW (the e-mail lowering fired without an address; the underscore fix opened `file_name:`; a slash cut a name; a phone inside a malformed address); fixed likewise. Long inputs of 20,000 to 100,000 characters over about 45 hostile shapes: no detector above 100 ms, the full composed pipeline under 0.8 s.
+- **Not yet run:** the isolated QA on a real machine (QA hand-off `in1`), the composition tests that start the real monitors (`InCompositionTests`), any check with a real ChatGPT window, CPU and memory, the real-use rate of the grouped Aadhaar question.
