@@ -16,7 +16,7 @@
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
-- **Country packs:** U.S., Japan, United Kingdom and Brazil detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none.
+- **Country packs:** U.S., Japan, United Kingdom and Brazil detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. India detection (same rule) is in the unreleased 0.4.4 candidate only.
 - **Status:** beta. This document describes the v0.4.3-beta line, published as a **pre-release** on December 16, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
@@ -155,6 +155,8 @@ The U.S., Japan and United Kingdom categories are separate and optional; see
 [United Kingdom](#united-kingdom-personal-information-detection-optional-off-by-default) detection.
 v0.4.3-beta adds a fourth,
 [Brazil](#brazil-personal-information-detection-optional-off-by-default).
+The 0.4.4 candidate (not yet released) adds a fifth,
+[India](#india-personal-information-detection-optional-off-by-default).
 
 > Even for these categories, detection can miss or misjudge values depending on context.
 > PRIVON does not aim for "perfect detection" — please also read
@@ -353,6 +355,36 @@ the meaning of text.
   Turning one on again leaves the others off, so **check all four switches**.
 - The tray menu's "Brazil Detection" line reports saved settings only; it does not show that
   anything you copied was protected.
+
+### India personal information detection (optional, off by default)
+
+> **Not released.** This is in the 0.4.4 candidate (work package IN-WP01). The published
+> v0.4.3-beta does not contain it.
+
+India detection is **not enabled automatically** -- not on a new installation and not when you update. To enable it, open Settings, find **Country Scope**, and check **India
+personal information detection**. It has its own setting, separate from the other countries'. It does not re-check text you copied earlier. Latin-script labels and ASCII digits
+only: Hindi and other Indian-language labels, digits and names are **not supported** (text in those scripts is left unchanged).
+
+| Value | What PRIVON needs to recognize it |
+|---|---|
+| Aadhaar number | a label (Aadhaar, UID …) and twelve digits: protected at once. **Twelve digits in groups of four with no label** that pass the (second-hand) check are asked about first. A Masked Aadhaar is left as written |
+| Virtual ID (VID) | a label and sixteen digits |
+| PAN | the ten-character shape, with or without a label (an individual's PAN is highest sensitivity) |
+| GSTIN, TAN | GSTIN: the fifteen-character shape (one value, its PAN included); TAN: a label |
+| Voter ID (EPIC), passport, driving licence, UPI ID, bank account | a label and the usual shape (not confirmed by an official text for passport and driving licence); the public IFSC code is not replaced |
+| Phone number | `+91` and ten digits; ten mobile digits behind a phone label; `NNNNN NNNNN` with a first digit 6-9 |
+| Address | a house token (Flat, House, Plot …), the parts after it and a six-digit PIN; a PIN alone behind the word PIN/Pincode is asked about |
+| Name | a name label, a relation word (S/o, D/o, W/o, C/o) or, as a question, an honorific |
+
+**Things to know:**
+
+- About 8 % of random twelve-digit numbers written in groups of four pass the Aadhaar check, so such a number is **asked about**, not replaced on that evidence alone. The check rule is
+  second-hand: no UIDAI page that could be read states it. Twelve digits written together with no label are not read.
+- A landline written with an STD code and no `+91` is not read, so that another country's number is not read twice.
+- If the copy holds no highest-sensitivity value, **nothing in it is rewritten until you decide** when a question is pending (the existing behaviour, see
+  [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)).
+- The five countries' records share files. If a record is damaged, all country packs turn off; **check all five switches**. The tray menu's "India Detection" line reports saved
+  settings only. What is and is not covered, and the official basis, is in [docs/in-pack.md](docs/in-pack.md).
 
 ### Chrome connection and reconnection
 
@@ -763,7 +795,7 @@ mean "works perfectly in every environment."
 
 - [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — published versions, ZIP files and SHA-256 checksums
 - [Release gate](docs/release-gate.md) — what is and is not verified, open risks
-- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md)
+- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) · [India pack](docs/in-pack.md) (unreleased)
 - [GitHub release manual](docs/github-release-manual.md) — how a version is built, verified and published
 - [QA environment](docs/qa-environment.md) — how real-device QA is run safely
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
