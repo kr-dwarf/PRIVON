@@ -1,34 +1,97 @@
-# Manual, NOT a required check. The "middle tier": managed tests that use a real PrivonLocalStore in a private temp directory
-# (and therefore Windows DPAPI of the runner's own throwaway user) or a never-shown WPF window. They never start the real clipboard
-# monitor or hooks: the real-composition / native classes are excluded by name. Run it on demand to see whether this tier is stable on
-# GitHub-hosted runners before anyone proposes it as a required check. Nothing here uses real user data.
+# The "middle tier" (T1): managed tests that use a real PrivonLocalStore in a private temp directory (and therefore Windows DPAPI of the runner's own
+# throwaway user) or a never-shown WPF window. They never start the real clipboard monitor or hooks: the real-composition / native classes are
+# excluded by name (.github/windows-native-test-classes.txt, checked by tools/check-test-tiers.ps1). Nothing here uses real user data.
+#
+# Runs on a pull request that changes a product input, and on demand. It is NOT a required check yet: the Controller decides whether to promote it after it
+# has been observed to be stable. To stay promotable without blocking documentation-only pull requests, the job always runs and reports success; when the changed files are
+# positively known to be non-product it skips its steps instead of being filtered out by a path rule (a path-filtered required check would stay
+# "pending" forever). On any failure or doubt it runs the tests.
 name: Windows managed tests
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: managed-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   managed:
+    name: Windows managed tests (T1)
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Did a product input change?
+        id: scope
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          # The tests are skipped only when the comparison positively shows that EVERY changed file is a known non-product file (documentation,
+          # the browser extension, workflow files other than this one). Anything else, and every failure or doubt (no base commit, git error,
+          # empty list, an exception, an unknown path, a manual run), runs the tests.
+          $run = $true
+          $reason = 'not a pull request run'
+          try {
+            if ($env:EVENT_NAME -eq 'pull_request') {
+              $reason = 'the changed files could not be compared'
+              git rev-parse --verify --quiet 'HEAD^1' *> $null
+              if ($LASTEXITCODE -ne 0) { $reason = 'no base commit to compare with' }
+              else {
+                $changed = @(git diff --name-only 'HEAD^1' 'HEAD')
+                if ($LASTEXITCODE -ne 0) { $reason = 'git diff failed' }
+                elseif ($changed.Count -eq 0) { $reason = 'git diff listed no changed file' }
+                else {
+                  $productException = '^\.github/(windows-native-test-classes\.txt|workflows/windows-managed-tests\.yml)$'
+                  $nonProduct = '^(docs|extension)/|^\.github/|^[^/]+\.md$|^LICENSE$'
+                  $needed = @($changed | Where-Object { $_ -match $productException -or $_ -notmatch $nonProduct })
+                  $run = $needed.Count -gt 0
+                  $reason = "changed files: $($changed.Count); files that need the managed tests: $($needed.Count)"
+                }
+              }
+            }
+          } catch {
+            $run = $true
+            $reason = "comparison error, running the tests: $($_.Exception.Message)"
+          }
+          Write-Host $reason
+          "run=$($run.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          if (-not $run) { Write-Host '::notice::Only documentation, extension or non-test workflow files changed; the managed tests were not needed.' }
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.scope.outputs.run == 'true'
         with:
           dotnet-version: 10.0.x
       - name: Storage tests
-        run: dotnet test tests/Privon.Storage.Tests/Privon.Storage.Tests.csproj -c Release --nologo
+        if: steps.scope.outputs.run == 'true'
+        run: dotnet test tests/Privon.Storage.Tests/Privon.Storage.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.Storage.Tests.trx" --results-directory "${{ runner.temp }}/trx"
       - name: Japan product integration tests (guards the registry / ownership appends of the later packs)
-        run: dotnet test tests/Privon.JpProductIntegration.Tests/Privon.JpProductIntegration.Tests.csproj -c Release --nologo
+        if: steps.scope.outputs.run == 'true'
+        run: dotnet test tests/Privon.JpProductIntegration.Tests/Privon.JpProductIntegration.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.JpProductIntegration.Tests.trx" --results-directory "${{ runner.temp }}/trx"
       - name: U.S. product integration tests
-        run: dotnet test tests/Privon.UsProductIntegration.Tests/Privon.UsProductIntegration.Tests.csproj -c Release --nologo
+        if: steps.scope.outputs.run == 'true'
+        run: dotnet test tests/Privon.UsProductIntegration.Tests/Privon.UsProductIntegration.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.UsProductIntegration.Tests.trx" --results-directory "${{ runner.temp }}/trx"
       - name: App tests excluding every class that starts a real composition / native monitor
+        if: steps.scope.outputs.run == 'true'
         shell: pwsh
         run: |
           $excluded = (Get-Content .github/windows-native-test-classes.txt | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { "FullyQualifiedName!~$_" }) -join '&'
-          dotnet test tests/Privon.App.Tests/Privon.App.Tests.csproj -c Release --nologo --filter $excluded
+          dotnet test tests/Privon.App.Tests/Privon.App.Tests.csproj -c Release --nologo --filter $excluded --logger "trx;LogFileName=Privon.App.Tests.trx" --results-directory "$env:RUNNER_TEMP/trx"
+      # Test results (TRX) are kept for 14 days, failures included. Only the .trx files of these synthetic-data tests are uploaded: no logs,
+      # binaries, user files, tokens or local QA evidence.
+      - name: Keep test results (TRX)
+        if: always() && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trx-t1
+          path: ${{ runner.temp }}/trx/*.trx
+          retention-days: 14
+          if-no-files-found: warn

@@ -25,8 +25,8 @@ two points marked **APPROVAL**.
 2. The **CI** workflow must pass (it is the required check): Windows Release build of the whole solution, the safe unit tests
    (pure managed projects) and the browser-extension tests. CodeQL runs as configured.
 3. Tests that touch the real clipboard, DPAPI, the registry, native hooks, a real composition or any user storage are **not**
-   in CI. They run in the QA account (see the tiers in `qa-environment.md`). The manual "Windows managed tests" workflow
-   covers the middle tier on demand.
+   in CI. They run in the QA account (see the tiers in `qa-environment.md`). The "Windows managed tests" workflow (automatic on pull requests that change a product input, and on demand; not a required check yet)
+   covers the middle tier.
 4. A change that affects protection behavior needs the matching QA result before it is merged for a release.
 
 ## 3. Merge into `main`  — APPROVAL
@@ -147,6 +147,9 @@ Recovery: close PRIVON, rename `%LOCALAPPDATA%\PRIVON` (do not delete it) and st
    (`licenses\MICROSOFT-COMPONENTS.txt`, the two Microsoft license texts, and the indemnification obligation they carry).
 3. The Controller approves publication. Only then is the Draft published. Never publish on the strength of a successful
    build alone.
+4. Published version tags (`v*`) are protected by the repository ruleset "Protect release tags": a new tag can be created (publishing the Draft
+   creates it), but an existing `v*` tag cannot be moved, force-updated or deleted. Correcting a published tag is a Controller decision: the
+   ruleset is disabled for that one change, the reason is recorded in the release record, and the ruleset is enabled again.
 
 ## 9. After publication
 
