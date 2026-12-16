@@ -510,13 +510,14 @@ public sealed class InShippedOptInTests : IDisposable
 
         var plan = Assert.IsType<ClipboardWritePlan>(outcome.WritePlan);
         string replaced = plan.ReplacementText;
-        foreach (var raw in new[] { "111.444.777-35", "12.ABC.345/01DE-35", "91234-5678", "Rua das Flores", "Maria da Silva" })
+        foreach (var raw in new[] { "2341 2341 2346", "ABCPD1234E", "98765 43210", "rahul@okaxis", "Ramesh Kumar" })
         {
             Assert.DoesNotContain(raw, replaced, StringComparison.Ordinal);
         }
 
-        Assert.Contains("[CPF1]", replaced);
-        Assert.Contains("[CNPJ1]", replaced);
+        Assert.Contains("[AADHAAR1]", replaced);
+        Assert.Contains("[PAN1]", replaced);
+        Assert.Contains("[UPI-ID1]", replaced);
     }
 
     [Fact]
