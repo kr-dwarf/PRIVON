@@ -240,7 +240,8 @@ public sealed class InOwnerTests
     [InlineData("Driving Licence: MH12 20110012345")]
     [InlineData("A/c No: 50100123456789")]
     [InlineData("+91 98765 43210")]
-    [InlineData("Mobile: 011-23456789")]
+    [InlineData("Mobile: +91 11 2345 6789")]
+    [InlineData("+91 (020) 2345 6789")]
     [InlineData("Flat 402, Sunrise Apartments, MG Road, Bengaluru - 560001")]
     [InlineData("Pincode: 560001")]
     [InlineData("Full Name: Rahul Sharma")]
@@ -257,6 +258,36 @@ public sealed class InOwnerTests
         for (int at = 0; at < text.Length; at++)
         {
             if (char.IsAsciiDigit(text[at])) Assert.Contains(candidates, c => c.Span.Start <= at && at < c.Span.End);
+        }
+    }
+
+    // Review round 1 (Opus): an India value inside an e-mail address must not leave the rest of the address in clear. The value is lowered to Level 2 and the longer address
+    // candidate covers the whole address. Every character of the address is inside a candidate, with India on and with India off.
+    [Theory]
+    [InlineData("mail rahul.ABCPD1234E@gmail.com")]
+    [InlineData("Aadhaar: 2341 2341 2346; mail ravi234123412346kumar@gmail.com")]
+    [InlineData("VID: 9123 4567 8901 2345 mail ravi.9123456789012345@gmail.com")]
+    [InlineData("mail ravi.27ABCPD1234E1Z5@gmail.com")]
+    [InlineData("mail ABCPD1234E.ravi@gmail.com")]
+    [InlineData("mail ravi-ABCPD1234E-kumar@gmail.com")]
+    [InlineData("PAN: ABCPD1234E; mail rahul.abcpd1234e@gmail.com")]
+    [InlineData("mail ravi.ABCCD1234E@gmail.com")]
+    public void An_email_address_holding_an_india_value_is_covered_whole(string text)
+    {
+        var address = System.Text.RegularExpressions.Regex.Matches(text, @"[\w.\-]+@gmail\.com").Last();
+        foreach (bool indiaOn in new[] { false, true })
+        {
+            var rig = MakeRig();
+            rig.Us.TurnOn();
+            rig.Jp.TurnOn();
+            rig.Uk.TurnOn();
+            rig.Br.TurnOn();
+            if (indiaOn) rig.In.TurnOn();
+            var candidates = rig.InOwner.CurrentPipeline().Detect(text).Candidates;
+            for (int at = address.Index; at < address.Index + address.Length; at++)
+            {
+                Assert.True(candidates.Any(c => c.Span.Start <= at && at < c.Span.End), $"india {(indiaOn ? "on" : "off")}: position {at} of the address is left in clear");
+            }
         }
     }
 
@@ -290,6 +321,6 @@ public sealed class InOwnerTests
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{shape} {size}: {watch.Elapsed}");
         Assert.Contains(candidates, c => c.DetectorId!.Value == "in.aadhaar" && c.Span.Start == prefix.Length && c.Span.Length == 14);
-        Assert.Contains(candidates, c => c.DetectorId!.Value == "in.phone");
+        Assert.Contains(candidates, c => c.DetectorId!.Value == "in.phone" && text.Substring(c.Span.Start, c.Span.Length) == "+91 98765 43210");
     }
 }

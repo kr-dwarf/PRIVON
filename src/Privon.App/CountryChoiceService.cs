@@ -349,7 +349,7 @@ internal sealed class CountryChoiceService
     // ------------------------------------------------------------------------------------------------------------------ India (0.4.4)
     // The India control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("India"): turning it ON records the country choice On and
     // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
-    // A India request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
+    // An India request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
     // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
 
     public bool InOffered => _offerIn && _activation is not null;

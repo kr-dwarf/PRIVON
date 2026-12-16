@@ -1,3 +1,4 @@
+using Privon.Core;
 using Privon.Detection;
 
 namespace Privon.InProductIntegration;
@@ -33,19 +34,23 @@ public abstract class InCandidateDetectorBase : IDetector
 
     private protected abstract IReadOnlyList<InHit> Scan(string rawText);
 
+    // An India value inside an e-mail address never outranks the address itself (see InHits.InEmailAddress). A UPI address contains an "@" by definition and is exempt.
+    private protected virtual bool LowerInsideEmailAddress => true;
+
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
         // Raw UTF-16 coordinates throughout: this pack folds nothing, so a hit IS a raw span.
-        var hits = Scan(context.View.RawText);
+        string text = context.View.RawText;
+        var hits = Scan(text);
         var candidates = new List<DetectionCandidate>(hits.Count);
         foreach (var hit in hits)
         {
             candidates.Add(new DetectionCandidate(
                 _type,
                 new RawSpan(hit.Start, hit.Length),
-                hit.Level,
+                LowerInsideEmailAddress && hit.Level == RiskLevel.Level3 && InHits.InEmailAddress(text, hit.Start, hit.Length) ? RiskLevel.Level2 : hit.Level,
                 hit.Confidence,
                 new CanonicalValue(_type, InPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
                 Name,
@@ -101,6 +106,8 @@ public sealed class InDlCandidateDetector() : InCandidateDetectorBase("InDlCandi
 public sealed class InUpiCandidateDetector() : InCandidateDetectorBase("InUpiCandidateDetector", PiiType.InUpiId, "in.upi", 198)
 {
     private protected override IReadOnlyList<InHit> Scan(string rawText) => InUpi.Scan(rawText);
+
+    private protected override bool LowerInsideEmailAddress => false;
 }
 
 public sealed class InBankAccountCandidateDetector() : InCandidateDetectorBase("InBankAccountCandidateDetector", PiiType.BankAccount, "in.bank_account", 199)

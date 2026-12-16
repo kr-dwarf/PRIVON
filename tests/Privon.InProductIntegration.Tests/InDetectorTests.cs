@@ -209,7 +209,6 @@ public sealed class InDetectorTests
     [InlineData("ABCPD1234E1")]
     [InlineData("abcpd1234e")]               // no label: upper case only
     [InlineData("ABC-PD1234E")]
-    [InlineData("ref_ABCPD1234E")]
     public void A_shape_that_is_not_a_pan_is_left_alone(string text) => None(text, "in.pan");
 
     [Theory]
@@ -540,6 +539,74 @@ public sealed class InDetectorTests
         Assert.DoesNotContain(all, c => text.Substring(c.Span.Start, c.Span.Length).Contains("HDFC0001234", StringComparison.Ordinal));
     }
 
+    // ------------------------------------------------------------------------------------------------------------------ review round 1 (Opus): the cases it proved
+
+    [Theory]
+    [InlineData("PAN: ABCPD1234E_front.jpg", "in.pan", "ABCPD1234E")]
+    [InlineData("PAN_ABCPD1234E.pdf", "in.pan", "ABCPD1234E")]
+    [InlineData("ABCPD1234E_scan.pdf", "in.pan", "ABCPD1234E")]
+    [InlineData("27ABCPD1234E1Z5_inv.pdf", "in.gstin", "27ABCPD1234E1Z5")]
+    [InlineData("Account No: 123456789012_stmt.pdf", "in.bank_account", "123456789012")]
+    [InlineData("upload/ABCPD1234E_aadhaar_2341_2341_2346.pdf", "in.pan", "ABCPD1234E")]
+    public void An_identifier_in_a_file_name_is_read_an_underscore_is_not_a_boundary(string text, string detectorId, string value) => One(text, detectorId, value);
+
+    [Theory]
+    [InlineData("call +91 (020) 2345 6789 now", "+91 (020) 2345 6789")]
+    [InlineData("call +91 020 2345 6789 now", "+91 020 2345 6789")]
+    [InlineData("call 0091 020 2345 6789 now", "0091 020 2345 6789")]
+    [InlineData("call +91 080-2345-6789 now", "+91 080-2345-6789")]
+    [InlineData("call +91 20 2345 6789 now", "+91 20 2345 6789")]
+    public void A_91_landline_written_with_its_trunk_zero_is_one_phone_number(string text, string value) => One(text, "in.phone", value, RiskLevel.Level2);
+
+    [Fact]
+    public void A_pan_found_in_upper_case_is_protected_where_it_stands_again_in_lower_case()
+    {
+        const string text = "ABCPD1234E and abcpd1234e";
+        var hits = Run(text).Where(c => c.DetectorId!.Value == "in.pan").OrderBy(c => c.Span.Start).ToList();
+        Assert.Equal(["ABCPD1234E", "abcpd1234e"], hits.Select(c => text.Substring(c.Span.Start, c.Span.Length)));
+        Assert.Single(hits.Select(c => c.Canonical!.Value).Distinct());
+    }
+
+    [Theory]
+    [InlineData("Flat 12, Opp. City Mall, MG Road, Pune 411001")]
+    [InlineData("Plot 7, St. Mary's Road, Chennai 600001")]
+    [InlineData("Flat 12,\nShanti Apartments,\nMG Road, Pune 411001")]
+    [InlineData("Flat 12,\r\nShanti Apartments,\r\nMG Road, Pune - 411001")]
+    public void An_address_may_have_a_full_stop_in_a_part_and_run_over_several_lines(string address)
+    {
+        string text = "Ship to " + address + " today";
+        One(text, "in.address", address, RiskLevel.Level2);
+    }
+
+    [Theory]
+    [InlineData("Room 101, rate 150000")]
+    [InlineData("Unit 2, price 250000")]
+    [InlineData("Shop 4 - total 125000")]
+    [InlineData("Shop 4 - 125000")]
+    [InlineData("Plot 9 150000")]
+    public void An_amount_after_a_house_token_is_not_a_pin(string text) => None(text, "in.address");
+
+    [Theory]
+    [InlineData("We visited Sri Lanka last year")]
+    [InlineData("12 Km North of Pune")]
+    public void An_honorific_look_alike_in_ordinary_text_is_not_a_name(string text) => None(text, "in.name");
+
+    [Fact]
+    public void A_relation_word_is_not_part_of_the_name_before_it()
+    {
+        const string text = "Name: Rahul Sharma S/o Ramesh Kumar";
+        Assert.Equal(["Rahul Sharma", "Ramesh Kumar"], Found(text, "in.name"));
+    }
+
+    [Fact]
+    public void A_name_may_be_written_with_a_no_break_space_between_its_words() => One("Name: Ravi Kumar\u00A0Sharma", "in.name", "Ravi Kumar\u00A0Sharma", RiskLevel.Level1);
+
+    [Theory]
+    [InlineData("Aadhaar (UID): 2341 2341 2346", "2341 2341 2346")]
+    [InlineData("Aadhaar: 2341  2341  2346", "2341  2341  2346")]
+    [InlineData("Aadhaar (UID): 1111 2222 3333", "1111 2222 3333")]
+    public void A_label_may_carry_a_qualifier_and_the_groups_may_be_separated_by_two_blanks(string text, string value) => One(text, "in.aadhaar", value, RiskLevel.Level3);
+
     // ------------------------------------------------------------------------------------------------------------------ long hostile input (the G1-4 family)
 
     public static TheoryData<int, string> Runs()
@@ -580,6 +647,6 @@ public sealed class InDetectorTests
         var aadhaar = all.Single(c => c.DetectorId!.Value == "in.aadhaar" && c.RiskLevel == RiskLevel.Level3);
         Assert.Equal(prefix.Length, aadhaar.Span.Start);
         Assert.Equal(Aadhaar.Length, aadhaar.Span.Length);
-        Assert.Contains(all, c => c.DetectorId!.Value == "in.phone" && text.Substring(c.Span.Start, c.Span.Length) == "9876543210");
+        Assert.Contains(all, c => c.DetectorId!.Value == "in.phone" && text.Substring(c.Span.Start, c.Span.Length) == "9876543210" && c.Span.Start == text.Length - 10);
     }
 }

@@ -55,8 +55,8 @@ Not established from a primary text, and therefore implemented as **label-requir
 | `in.dl` | 171 | 3 | a label (driving licence / license, "DL" with a separator) + two letters, two digits, a year 19xx/20xx and seven digits, optionally separated by a space or a hyphen. Shape not confirmed by an official text |
 | `in.upi` | 198 | 3 | a label (UPI, UPI ID, VPA, Virtual Payment Address) + `name@handle`, the handle letters and digits **without a dot** (an address with a dotted domain is an e-mail address and is left to the e-mail detector) |
 | `in.bank_account` | 199 | 3 | a label (account number, A/c, savings/current/bank account) + 9 to 18 digits, written together or in groups of four (12 or 16 digits). The IFSC (a public branch code) is **not** replaced |
-| `in.phone` | 318 | 2 | `+91` or `0091` + ten digits (any usual grouping, a landline with its STD code included); ten **mobile-shaped** digits (together or `NNNNN NNNNN`, first digit 6-9) behind a phone label (mobile, phone, tel, contact, WhatsApp …), with an optional `0` or `91` before them; and ten digits written `NNNNN NNNNN` or `NNNNN-NNNNN` with a first digit 6-9 and no label |
-| `in.address` | 338 | 2 / 1 | **Level 2:** a house token (Flat, House, Plot, Door, Shop, Room, Unit, "H.No." + number) followed by up to seven comma- or hyphen-separated parts and a six-digit PIN (first digit 1-9, written `NNNNNN` or `NNN NNN`, optionally behind "PIN", "Pincode"). The span runs from the house token to the end of the PIN. **Level 1 (a question):** a PIN alone behind the words PIN, Pincode, PIN code, Postal code |
+| `in.phone` | 318 | 2 | `+91` or `0091` + ten digits (any usual grouping, a landline with its STD code included, also written with its trunk `0`: `+91 (020) 2345 6789`); ten **mobile-shaped** digits (together or `NNNNN NNNNN`, first digit 6-9) behind a phone label (mobile, phone, tel, contact, WhatsApp …), with an optional `0` or `91` before them; and ten digits written `NNNNN NNNNN` or `NNNNN-NNNNN` with a first digit 6-9 and no label |
+| `in.address` | 338 | 2 / 1 | **Level 2:** a house token (Flat, House, Plot, Door, Shop, Room, Unit, "H.No." + number) followed by up to seven comma- or hyphen-separated parts (also on following lines; a full stop is allowed inside a part) and a six-digit PIN. After a part without a comma the PIN needs the part to end in a capitalised word; a PIN straight after the house token needs its own PIN label (first digit 1-9, written `NNNNNN` or `NNN NNN`, optionally behind "PIN", "Pincode"). The span runs from the house token to the end of the PIN. **Level 1 (a question):** a PIN alone behind the words PIN, Pincode, PIN code, Postal code |
 | `in.name` | 358 | 2 / 1 | specific labels (full name, father's/mother's/spouse name, name of applicant/customer/account holder, S/o, D/o, W/o, C/o …) → Level 2; a bare "Name" label or an honorific (Shri, Smt, Mr, Mrs, Ms, Dr …) → Level 1 |
 
 Level 3 values are protected at once with the other values of the same copy (the existing O-3 behaviour is unchanged); the decision prompt remains the fallback. Level 1 values are asked about; Level 1 with no Level 3 value in the copy means nothing in that copy is rewritten until the user decides (the existing behaviour).
@@ -80,8 +80,12 @@ The IFSC (`HDFC0001234`) identifies a bank branch and is public; it is **not** r
 
 - A bare ten-digit run with no label and no `+91` is **not** a phone number. `NNNNN NNNNN` with a first digit 6-9 is read because that grouping is how Indian mobile numbers are written.
 - **A landline written with an STD code and no `+91` is not read**, also behind a label: an Indian `020 2345 6789` and a UK `020 7946 0123` are the same shape, and this pack must not change how another country's number behind the same label is read. The same holds for 4-6, 4-3-3 and 3-3-4 groupings behind a label. A labelled number is read only as ten mobile digits, together or `NNNNN NNNNN`.
-- Dates, times, amounts, quantities, order and invoice numbers, years, OTPs and a PIN written without the words above are left alone: every value above needs a label or a shape of its own, with alphanumeric boundaries on both sides, and a number that is the tail of a longer number joined by a hyphen or a dot is not read.
+- Dates, times, amounts, quantities, order and invoice numbers, years, OTPs and a PIN written without the words above are left alone: every value above needs a label or a shape of its own, with alphanumeric boundaries on both sides (**an underscore is not a boundary**, so an identifier inside a file name such as `ABCPD1234E_scan.pdf` is read), and a number that is the tail of a longer number joined by a hyphen or a dot is not read.
 - The digits of a phone number are not read as an account number or the reverse: each detector needs its own label.
+
+### E-mail addresses
+
+An Indian value inside an e-mail address (`rahul.ABCPD1234E@gmail.com`, `ravi234123412346kumar@gmail.com`) is lowered to Level 2 so that the longer address candidate covers the **whole** address; the shared resolver prefers a higher level over a longer span, and a Level 3 value inside an address would otherwise leave the rest of the address in clear. A UPI address (it holds an `@` by definition) is exempt.
 
 ### Languages
 
@@ -102,8 +106,11 @@ English (Latin script) labels and ASCII digits only. Hindi and other Indian-lang
 | Names without a label or an honorific, or in an Indic script | no name authority |
 | Dates of birth, caste, religion, health, and other special-category content | the product detects identifiers and contact data, not meaning |
 | Masked Aadhaar | left as the holder masked it |
+| A label-required value (account, EPIC, passport, driving licence, UPI ID, TAN) repeated elsewhere without its label | only Aadhaar, VID and PAN values are followed to their repeats |
+| Two or more blank lines, or a different word, between a label and its value; `Passport: J 1234567`, `Phone: 0 98765 43210` (a space inside the value) | one line break at most; the value is written without inner spaces |
+| Lower-case names (`Full Name: rahul sharma`) | a name token starts with a capital letter |
 
-Known accepted false positives: a labelled `Name: Novo` style field is read as a name; `PIN: <six digits>` meaning a security PIN is asked about as a postal code; a grouped `NNNN NNNN NNNN` that is not an Aadhaar number passes the second-hand check about once in ten.
+Known accepted false positives: a house token followed by a place-like capitalised word and six digits (`Shop 4 - Total 125000` is not read, `Room 101, Rate 150000` is); a name after `Dr`, `Prof`, `Mr` … that is an abbreviation in an address; a labelled `Name: Novo` style field is read as a name; `PIN: <six digits>` meaning a security PIN is asked about as a postal code; a grouped `NNNN NNNN NNNN` that is not an Aadhaar number passes the second-hand check about once in ten.
 
 ## Cross-pack findings (observed by tests)
 

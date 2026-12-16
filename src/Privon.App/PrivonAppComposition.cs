@@ -840,8 +840,8 @@ internal sealed class PrivonAppComposition : IDisposable
         Step(() => _targetCapture?.Dispose());
         Step(() => _operationGate?.Dispose());
         Step(() => _diagnostics?.Dispose());
+        Step(() => _inGatedOwner?.Dispose());      // the top layer first
         Step(() => _brGatedOwner?.Dispose());
-        Step(() => _inGatedOwner?.Dispose());
         Step(() => _ukGatedOwner?.Dispose());
         Step(() => _jpGatedOwner?.Dispose());
         Step(() => _usGatedOwner?.Dispose());

@@ -631,7 +631,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
                 "India detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. India detection is Off by default until you enable it.",
             Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "A India on/off setting saved by a newer version exists and cannot be changed. Because India detection was enabled earlier, it stays on as a protective fallback.",
+                "An India on/off setting saved by a newer version exists and cannot be changed. Because India detection was enabled earlier, it stays on as a protective fallback.",
             _ => null,
         };
         _inNote.Text = note is null ? InNotRetroactiveNote : note + " " + InNotRetroactiveNote;
