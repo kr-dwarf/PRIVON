@@ -470,10 +470,11 @@ G1-4(긴 연속 문자열 결함)는 Controller가 자동 코디네이터 시험
 | 항목 | 상태 |
 |---|---|
 | 지원 계약 | 구현 전에 `in-pack.md`로 확정. 읽은 공식 문서(Aadhaar Act, UIDAI VID 공문, CGST Rules 규칙 10, TRAI 2025 권고, RBI NEFT FAQ)와 읽지 못한 것(Aadhaar 검증 숫자·첫 자리 규칙, 여권·운전면허 형식, PIN 구조, UPI 핸들 목록, 체크 문자 알고리즘)을 구분해 적었다. 공식 근거가 없는 규칙은 값을 숨기는 관문이 아니라 질문(Level 1)만 만든다 |
-| 개발 계정 T0 | 36 + 1,134 + 350 + 242 + 387 + 379 + 401 = 2,929 통과, 실패 0 |
-| GitHub | 후보 제품 트리 `3365f90`: 필수 검사·CodeQL·`Windows managed tests (T1)` 9/9 성공(Storage 143, Jp 478, US 1,145, App 2,573) |
+| 개발 계정 T0 | 36 + 1,149 + 350 + 242 + 387 + 396 + 418 = 2,978 통과, 실패 0 |
+| GitHub | `6fed94f`: 필수 검사·CodeQL·`Windows managed tests (T1)` 9/9 성공(Storage 143, Jp 478, US 1,145, App 2,584, 시험 등급 검사 OK) |
 | 독립 검토 | Opus: 전체 2회 + 이메일 겹침 변경 좁은 검토 2회. G1 1건(주소 안 Level 3 값)·HIGH 3건 외 모두 수정·회귀 시험 추가. 무작위 조합 차등 시험(실제 Global 이메일 탐지기 대비) 약 17.9만 건 무결함 |
-| 격리 QA | 후보 `in3`(`in2` 대체, `in2` 실행 보류) 전달 자료 준비 완료, **NOT_RUN** |
+| 격리 QA | 후보 `in4`(`in3` 대체, `in2`·`in3` 실행 보류) 전달 자료 준비 완료, **NOT_RUN** |
 | Controller 결정 완료 | 이메일 주소와 겹치는 Level 3 값(인도·브라질)은 Level 3을 유지하며 주소 전체를 덮는다(in-pack.md "E-mail addresses", br-pack.md). Opus 좁은 검토 ACCEPT |
-| Controller 결정 대기 | (1) 후보 밀집 입력(40만 자·후보 약 5.7만 개)에서 `OverlapResolver`·`AliasReplacer.Apply`의 비선형 비용으로 종료가 5초 한계를 넘는 G1-4 영향의 최소 수정안 적용 여부, (2) 브라질 휴대전화 읽기가 인도 그룹 Aadhaar를 자르는 경우, 인도 이름이 뒤따르는 PAN과 겹치는 경우, 브라질 Level 2 이하 값의 주소 부분 겹침 |
-| 열린 항목 | 후보 수가 매우 많은 입력에서 공유 resolver와 치환 단계의 시간이 후보 수보다 빠르게 늘어난다(인도 팩 ON/OFF 무관). 실제 코디네이터 측정: 5만·10만 자는 후속 보호 0.7–2 s, stale write 거부, `Verified`는 새 복사에만, 정상 종료; 40만 자는 17 s(기본)–34 s(전체 팩), 종료가 5초 한계 초과(원문 노출·거짓 `Verified`는 없음). O-3(인도 Level 3까지 확대), W1b, T69-A 및 기존 이월 항목은 종결하지 않는다 |
+| G1-4 후보 밀집 입력 | **수정함(0.4.4)**: 40만 자·후보 약 5.7만 개의 실제 코디네이터 종료 실패(17 s/전체 팩 34 s) → 0.9 s/2.0 s. `OverlapResolver`·`AliasReplacer.Apply`·옵트인 해결기(`CandidateResolver` R1·R2·R5)를 결과 동일하게 near-linear로 바꿨고, 이전 구현 기준 코드와의 동등성(무작위·golden digest 4,600건·분리 컴파일 차등 약 94만 줄)과 5만·10만·40만 자 코디네이터 시험(후속 보호·stale write 거부·`Verified`·종료)으로 확인. Opus 좁은 검토 2회 ACCEPT |
+| Controller 결정 대기 | (1) 브라질 Level 2 이하 값이 주소 안에 완전히 들어 있고 이메일 범주가 꺼진 경우의 정책(현행: 주소를 따름), (2) 알려진 한계(in-pack.md): 숫자에 붙은 이름, 다른 숫자 묶음이 이어지는 그룹 Aadhaar 두 입력, 겹침 그룹 안 R4 제곱 |
+| 열린 항목 | O-3(인도 Level 3까지 확대), W1b, T69-A 및 기존 이월 항목은 종결하지 않는다 |
