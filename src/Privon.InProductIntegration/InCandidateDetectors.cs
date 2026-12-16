@@ -38,8 +38,7 @@ public abstract class InCandidateDetectorBase : IDetector
 
     // An India value that overlaps an address the Global e-mail detector reports keeps only the part outside that address (see InEmailCover): the shared resolver prefers a higher
     // level and then more evidence over a longer span, so an overlapping value would otherwise leave part of the address, or part of its own characters, in clear. A UPI address
-    // contains an "@" by definition and is exempt.
-    private protected virtual bool LowerInsideEmailAddress => true;
+    // (no dotted domain) is not reported by the Global detector, so it is returned whole.
 
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
@@ -52,7 +51,7 @@ public abstract class InCandidateDetectorBase : IDetector
         foreach (var hit in hits)
         {
             // Where an address the Global e-mail detector reports overlaps the value, only the part of the value OUTSIDE the address is this pack's (see InEmailCover).
-            foreach (var (start, length) in LowerInsideEmailAddress ? InEmailCover.Outside(context, hit.Start, hit.Length) : [(hit.Start, hit.Length)])
+            foreach (var (start, length) in InEmailCover.Outside(context, hit.Start, hit.Length))
             {
                 candidates.Add(new DetectionCandidate(
                     _type,
@@ -114,8 +113,6 @@ public sealed class InDlCandidateDetector() : InCandidateDetectorBase("InDlCandi
 public sealed class InUpiCandidateDetector() : InCandidateDetectorBase("InUpiCandidateDetector", PiiType.InUpiId, "in.upi", 198)
 {
     private protected override IReadOnlyList<InHit> Scan(string rawText) => InUpi.Scan(rawText);
-
-    private protected override bool LowerInsideEmailAddress => false;
 }
 
 public sealed class InBankAccountCandidateDetector() : InCandidateDetectorBase("InBankAccountCandidateDetector", PiiType.BankAccount, "in.bank_account", 199)
@@ -238,7 +235,15 @@ internal static class InEmailCover
     {
         while (from < to && char.IsWhiteSpace(text[from])) from++;
         while (to > from && char.IsWhiteSpace(text[to - 1])) to--;
-        if (to > from) result.Add((from, to - from));
+
+        // A remainder of fewer than three letters or digits (a country code "+91", a single initial) is not a value of its own: the address beside it covers the identifying part.
+        int significant = 0;
+        for (int i = from; i < to && significant < 3; i++)
+        {
+            if (char.IsLetterOrDigit(text[i])) significant++;
+        }
+
+        if (significant >= 3) result.Add((from, to - from));
     }
 
     /// <summary>The first index whose value satisfies a predicate that is false and then true along a non-decreasing array, or the length.</summary>

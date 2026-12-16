@@ -470,6 +470,17 @@ public sealed class InOwnerTests
         }
     }
 
+    // A remainder that is only a country code or a single initial is not a candidate of its own (the address beside it covers the identifying part).
+    [Theory]
+    [InlineData("Mobile: +91 98765-43210@x.in")]
+    [InlineData("Name: R Sharma@x.in")]
+    public void A_trivial_remainder_next_to_an_address_is_not_a_candidate(string text)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        Assert.DoesNotContain(all, c => IsIndia(c));
+        Assert.Contains(all, c => c.DetectorId!.Value == "global.email");
+    }
+
     // The G1-4 family, through the whole composed pipeline (the product's own composition, every pack on): a long run is scanned in bounded time and the value after it is
     // still found. The bound is the product's worker stop timeout; it separates linear from quadratic.
     [Theory]

@@ -335,6 +335,11 @@ public sealed class InDetectorTests
         Assert.Single(all, c => c.PiiType == PiiType.Email);
     }
 
+    [Theory]
+    [InlineData("UPI ID: rahul@okaxis--x", "rahul@okaxis")]        // the Global detector reports no address here, so the value is the pack's own
+    [InlineData("UPI ID: rahul@okaxis..com", "rahul@okaxis")]
+    public void A_labelled_upi_id_the_global_detector_does_not_report_is_still_covered(string text, string value) => One(text, "in.upi", value, RiskLevel.Level3);
+
     // ------------------------------------------------------------------------------------------------------------------ bank account and IFSC
 
     [Theory]

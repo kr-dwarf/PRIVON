@@ -407,7 +407,7 @@ public static class InUpi
 {
     private static readonly Regex Labelled = InPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?:upi(?:[ ](?:id|address))?|vpa|virtual[ ]payment[ ]address|bhim)" + InPatterns.GapOpt +
-        InPatterns.Start + @"(?<v>[A-Za-z0-9][A-Za-z0-9._\-]{1,63}@[A-Za-z][A-Za-z0-9]{2,31})" + @"(?![\p{L}\p{N}@])(?![.\-]+[\p{L}\p{N}])(?!\s*\(\s*dot\s*\))", ignoreCase: true);
+        InPatterns.Start + @"(?<v>[A-Za-z0-9][A-Za-z0-9._\-]{1,63}@[A-Za-z][A-Za-z0-9]{2,31})" + @"(?![\p{L}\p{N}@])(?![.\-][\p{L}\p{N}])(?!\s*\(\s*dot\s*\))", ignoreCase: true);
 
     internal static IReadOnlyList<InHit> Scan(string text)
     {
