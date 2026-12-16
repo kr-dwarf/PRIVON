@@ -592,6 +592,27 @@ public static class BrPhone
         return digits.Length >= 10 ? "+55" + digits : digits;
     }
 
+    private static bool IsStartOfGroupsOfFour(string text, int start, int length)
+    {
+        string written = text.Substring(start, length);
+        if (written.Contains('-') || written.Contains('+') || written.Contains('(') || written.Contains('.')) return false;
+        string digits = BrPatterns.Digits(written);
+        if (digits.Length != 8 || !written.Contains(' ') || written.IndexOf(' ') != 4) return false;       // "NNNN NNNN": the first group of four, a blank, the second
+        int next = start + length;
+        if (next + 5 > text.Length || text[next] != ' ') return false;
+        for (int i = 1; i <= 4; i++)
+        {
+            if (!char.IsAsciiDigit(text[next + i])) return false;
+        }
+
+
+        // The third group is the end of the run: no more digit, and no further group after a blank (a longer run is not a twelve-digit identifier and is left as it was read).
+        int after = next + 5;
+        if (after >= text.Length) return true;
+        if (char.IsAsciiDigit(text[after])) return false;
+        return !(text[after] == ' ' && after + 1 < text.Length && char.IsAsciiDigit(text[after + 1]));
+    }
+
     // "21 2024-2025" is a range of years far more often than a fixed line without brackets.
     private static bool IsYearRange(string written)
     {
@@ -605,7 +626,16 @@ public static class BrPhone
     {
         var hits = new List<BrHit>();
         BrHits.Add(hits, International, text, Canonical, RiskLevel.Level2, DetectionConfidence.High, ResolutionEvidence.S);
-        BrHits.Add(hits, Labelled, text, v => IsYearRange(v) ? null : Canonical(v), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC);
+        foreach (Match m in Labelled.Matches(text))
+        {
+            var v = m.Groups["v"];
+            // Eight or nine digits with no area code and no hyphen, followed by a blank and one more group of four digits, are the start of a longer number written in groups of
+            // four (a twelve-digit identifier), not a Brazilian phone number: the number is left to the reading that has the whole of it (0.4.4, after a review with Brazil and India both on).
+            if (IsStartOfGroupsOfFour(text, v.Index, v.Length)) continue;
+            if (IsYearRange(v.Value)) continue;
+            hits.Add(new BrHit(v.Index, v.Length, Canonical(v.Value), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC));
+        }
+
         BrHits.Add(hits, PixPhone, text, v => BrCpf.IsValid(BrPatterns.Digits(v)) ? null : Canonical(v), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC);
         BrHits.Add(hits, Bracketed, text, Canonical, RiskLevel.Level2, DetectionConfidence.High, ResolutionEvidence.S);
         foreach (Match m in Spaced.Matches(text))

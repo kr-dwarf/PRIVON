@@ -528,6 +528,43 @@ public sealed class InOwnerTests
         }
     }
 
+    // Review of the Level 3 change (Opus, found with every pack on): a Brazilian phone reading must not consume part of an India value that has its own reading.
+    [Theory]
+    [InlineData("Mobile: 2341 2341 2346")]
+    [InlineData("Tel: 2341 2341 2346")]
+    [InlineData("Celular: 2341 2341 2346 ok")]
+    public void A_grouped_aadhaar_after_a_phone_label_is_one_candidate_with_every_pack_on(string text)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        var one = Assert.Single(all, c => IsIndia(c));
+        Assert.Equal("2341 2341 2346", text.Substring(one.Span.Start, one.Span.Length));
+        Assert.DoesNotContain(all, c => !IsIndia(c) && c.Span.Start < one.Span.End && one.Span.Start < c.Span.End);
+    }
+
+    // The same label and a real Brazilian phone number (an area code, or the number with its hyphen) is still read as a phone.
+    [Theory]
+    [InlineData("Celular: 11 91234-5678", "11 91234-5678")]
+    [InlineData("Tel: 3456-7890", "3456-7890")]
+    [InlineData("Celular: (11) 91234-5678 2024", "(11) 91234-5678")]
+    public void A_brazilian_phone_after_a_phone_label_is_still_a_phone(string text, string value)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        Assert.Contains(all, c => c.DetectorId!.Value == "br.phone" && text.Substring(c.Span.Start, c.Span.Length) == value);
+    }
+
+    // Review of the Level 3 change (Opus): a name must not end in the middle of an identifier that has its own reading (a PAN that follows it).
+    [Theory]
+    [InlineData("Name: Rahul ABCPD1234E", "Rahul", "ABCPD1234E")]
+    [InlineData("Full Name: Rahul Sharma ABCPD1234E", "Rahul Sharma", "ABCPD1234E")]
+    [InlineData("Name: Rahul 27ABCPD1234E1Z5", "Rahul", "27ABCPD1234E1Z5")]
+    public void A_name_followed_by_an_identifier_leaves_the_identifier_whole_and_the_name_whole(string text, string name, string identifier)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        // the name is covered whole by a candidate (the India name reading, or another pack's reading of the same label), and the identifier by its own Level 3 candidate
+        Assert.Contains(all, c => c.PiiType == PiiType.Name && text.Substring(c.Span.Start, c.Span.Length) == name);
+        Assert.Contains(all, c => IsIndia(c) && c.RiskLevel == RiskLevel.Level3 && text.Substring(c.Span.Start, c.Span.Length) == identifier);
+    }
+
     // A remainder that is only a country code or a single initial is not a candidate of its own (the address beside it covers the identifying part).
     [Theory]
     [InlineData("Mobile: +91 98765-43210@x.in")]

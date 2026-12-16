@@ -59,6 +59,53 @@ public static class GlobalEmailAddressSpans
         return (from, to - from);
     }
 
+    /// <summary>
+    /// What of a value BELOW Level 3 an address overlapping it leaves to the value. The shared resolver never lets two candidates overlap and prefers the higher level, then more
+    /// evidence, then the longer span, so a value that overlaps an address would otherwise cost either the rest of the address or part of the value. A value wholly inside an address
+    /// is left to it (the address covers it); a value that contains a whole address stays whole (it covers the address); a value that only overlaps an address keeps the part OUTSIDE
+    /// it, without the blanks beside it, so that the address and the rest of the value are both covered; where no address overlaps, the value stays whole. A remainder of fewer than
+    /// three letters or digits (a country code, an area code, a single initial) is not a value of its own: the address beside it covers the identifying part.
+    /// </summary>
+    public static IReadOnlyList<(int Start, int Length)> OutsideParts(DetectionContext context, int start, int length)
+    {
+        int end = start + length;
+        var whole = new[] { (start, length) };
+        var overlapping = Overlapping(context, start, end);
+        if (overlapping.Count == 0) return whole;
+
+        foreach (var (s, e) in overlapping)
+        {
+            if (start <= s && e <= end && !(s == start && e == end)) return whole;     // the value covers a whole address: it stays whole
+        }
+
+        string text = context.View.RawText;
+        var result = new List<(int, int)>(2);
+        int at = start;
+        foreach (var (s, e) in overlapping)
+        {
+            if (s > at) AddTrimmed(result, text, at, Math.Min(s, end));
+            at = Math.Max(at, e);
+            if (at >= end) break;
+        }
+
+        if (at < end) AddTrimmed(result, text, at, end);
+        return result;
+    }
+
+    private static void AddTrimmed(List<(int, int)> result, string text, int from, int to)
+    {
+        while (from < to && char.IsWhiteSpace(text[from])) from++;
+        while (to > from && char.IsWhiteSpace(text[to - 1])) to--;
+
+        int significant = 0;
+        for (int i = from; i < to && significant < 3; i++)
+        {
+            if (char.IsLetterOrDigit(text[i])) significant++;
+        }
+
+        if (significant >= 3) result.Add((from, to - from));
+    }
+
     /// <summary>The first index whose value satisfies a predicate that is false and then true along a non-decreasing array, or the length.</summary>
     private static int FirstIndex(int[] values, Func<int, bool> predicate)
     {

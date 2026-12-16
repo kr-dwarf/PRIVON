@@ -354,6 +354,22 @@ public sealed class BrDetectorTests
         Assert.Equal(address, text.Substring(one.Span.Start, one.Span.Length));
     }
 
+    // 0.4.4 (found with Brazil and India both on): "NNNN NNNN" after a phone label and with a third group of four digits is the start of a twelve-digit number written in groups of
+    // four, not a Brazilian phone number. It is left to the reading that has the whole of it. A number with an area code, a hyphen or a different continuation is still a phone.
+    [Theory]
+    [InlineData("Mobile: 2341 2341 2346")]
+    [InlineData("Tel: 3456 7890 1234 ok")]
+    public void Eight_digits_that_start_a_twelve_digit_group_run_are_not_a_phone(string text) => None(text, "br.phone");
+
+    [Theory]
+    [InlineData("Tel: 3456 7890", "3456 7890")]
+    [InlineData("Tel: 3456 7890 ramal 12", "3456 7890")]
+    [InlineData("Tel: 3456 7890 12345", "3456 7890")]                  // a fifth digit: not a group of four
+    [InlineData("Tel: 3456 7890 1234 5678", "3456 7890")]              // a longer run than twelve digits is left as it was read
+    [InlineData("Celular: 11 91234-5678 2024", "11 91234-5678")]
+    [InlineData("Tel: (11) 3456 7890 2024", "(11) 3456 7890")]
+    public void A_phone_that_is_not_the_start_of_a_group_run_is_still_a_phone(string text, string value) => One(text, "br.phone", value);
+
     // How often the bare reading fires on numbers that are not CPFs. Uniform eleven-digit numbers pass the two check digits about one time in a hundred; the same holds
     // for any other eleven-digit family (mobile numbers written together, order numbers) that does not follow the CPF rule.
     [Theory]

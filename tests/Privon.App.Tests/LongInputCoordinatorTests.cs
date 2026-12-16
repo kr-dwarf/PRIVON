@@ -1,8 +1,15 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Privon.App;
+using Privon.BrProductIntegration;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Scope;
+using Privon.InProductIntegration;
+using Privon.JpProductIntegration;
+using Privon.Storage;
+using Privon.UkProductIntegration;
+using Privon.UsProductIntegration;
 using Privon.Windows;
 
 namespace Privon.App.Tests;
@@ -90,9 +97,9 @@ public sealed class LongInputCoordinatorTests
         public GatedProcessor Processor { get; }
         public ClipboardPrivacyCoordinator Coordinator { get; }
 
-        public Rig(ManualResetEventSlim? holdFirst = null)
+        public Rig(ManualResetEventSlim? holdFirst = null, DetectionPipeline? pipeline = null)
         {
-            Processor = new GatedProcessor(new ClipboardPrivacyProcessor(DetectionPipeline.CreateDefault(), new FakeTrustExceptionProvider())) { HoldFirst = holdFirst };
+            Processor = new GatedProcessor(new ClipboardPrivacyProcessor(pipeline ?? DetectionPipeline.CreateDefault(), new FakeTrustExceptionProvider())) { HoldFirst = holdFirst };
             Status.Changed += (_, _) => Seen.Enqueue(Status.Current);
             Coordinator = new ClipboardPrivacyCoordinator(
                 Read, new FakeForegroundTargetCapture(), Processor, Clipboard, new ClipboardDecisionScopeLifecycle(), new FakeClipboardDecisionSessionPublisher(),
@@ -183,39 +190,75 @@ public sealed class LongInputCoordinatorTests
         Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
     }
 
-    // Candidate-DENSE input (not one long run): 100,000 characters holding about 14,000 separate addresses. The shared resolver and the replacement step grow faster than the number
-    // of candidates (known and recorded, not changed here); at this size the whole scan takes about a second. The same contract holds as for a long run: a copy made while it is
-    // scanned is protected promptly, a result for an older copy is refused and never shown as verified, and exit completes inside the worker stop timeout. (At 400,000 characters and
-    // 57,000 candidates the scan takes 17 seconds and exit fails: submitted to the Controller as a separate item.)
-    private static readonly string DenseAddresses = string.Concat(Enumerable.Repeat("a@b.in ", 100_000 / 7));
+    // Candidate-DENSE input (not one long run): about 7,000 to 57,000 separate addresses in 50,000 to 400,000 characters. The shared resolvers and the replacement step used to grow
+    // faster than the number of candidates (0.4.4: made near-linear, results identical); at 400,000 characters the scan took 17 seconds (34 with the country packs on) and exit failed on
+    // the worker stop timeout. The same contract holds as for a long run: a copy made while it is scanned is protected promptly, a result for an older copy is refused and never shown as
+    // verified, and exit completes inside the worker stop timeout.
+    private sealed class On : ICountrySettingSource, IUsActivationSource, IJpActivationSource, IUkActivationSource, IBrActivationSource, IInActivationSource
+    {
+        CountrySettingObservation ICountrySettingSource.Read() => CountrySettingObservation.AuthenticatedOn;
+        CountryChoiceState IUsActivationSource.Read() => CountryChoiceState.On;
+        CountryChoiceState IJpActivationSource.Read() => CountryChoiceState.On;
+        CountryChoiceState IUkActivationSource.Read() => CountryChoiceState.On;
+        CountryChoiceState IBrActivationSource.Read() => CountryChoiceState.On;
+        CountryChoiceState IInActivationSource.Read() => CountryChoiceState.On;
+    }
 
-    [Fact]
-    public async Task ACopyMadeWhileADenseInputIsBeingScanned_IsProtectedPromptly_AndTheOlderResultIsRefused()
+    // The product's own composition with every country pack on (the opt-in family resolver path), as opposed to the default pipeline.
+    private static DetectionPipeline AllPacks()
+    {
+        var on = new On();
+        var us = UsGatedOptInOwner.Create(on, on, UsAuthoritySet.Production);
+        var jp = JpGatedOptInOwner.Create(us, on, on, on);
+        var uk = UkGatedOptInOwner.Create(us, jp, on, on, on, on);
+        var br = BrGatedOptInOwner.Create(us, jp, uk, on, on, on, on, on);
+        return InGatedOptInOwner.Create(us, jp, uk, br, on, on, on, on, on, on).CurrentPipeline();
+    }
+
+    private static DetectionPipeline PipelineFor(string kind) => kind == "default" ? DetectionPipeline.CreateDefault() : AllPacks();
+
+    private static string DenseAddresses(int characters) => string.Concat(Enumerable.Repeat("a@b.in ", characters / 7));
+
+    [Theory]
+    [InlineData(50_000, "default")]
+    [InlineData(100_000, "default")]
+    [InlineData(400_000, "default")]
+    [InlineData(50_000, "allpacks")]
+    [InlineData(100_000, "allpacks")]
+    [InlineData(400_000, "allpacks")]
+    public async Task ACopyMadeWhileADenseInputIsBeingScanned_IsProtectedPromptly_AndTheOlderResultIsRefused(int characters, string pipeline)
     {
         using var hold = new ManualResetEventSlim();
-        using var rig = new Rig(hold);
+        using var rig = new Rig(hold, PipelineFor(pipeline));
 
-        rig.Copy(DenseAddresses);
+        rig.Copy(DenseAddresses(characters));
         await rig.Processor.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         rig.Copy(Phone);
         Assert.Equal(ProtectionState.Scanning, rig.Status.Current.State);
 
         var watch = Stopwatch.StartNew();
         hold.Set();
-        await Until(() => rig.Status.Current.State == ProtectionState.Verified, seconds: 30);
+        await Until(() => rig.Status.Current.State == ProtectionState.Verified, seconds: 60);
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), watch.Elapsed.ToString());
+        Console.WriteLine($"DENSE follow-up {pipeline} {characters}: {watch.Elapsed.TotalSeconds:F1}s from the release of the held scan");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
         Assert.Equal([false, true], rig.Clipboard.Writes.Select(w => w.Applied).ToArray());      // the older result was refused, the newer one applied
         Assert.DoesNotContain("010-1234-5678", rig.Clipboard.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ExitAskedForDuringADenseInputScan_StillCompletesWithinTheWorkerStopTimeout()
+    [Theory]
+    [InlineData(50_000, "default")]
+    [InlineData(100_000, "default")]
+    [InlineData(400_000, "default")]
+    [InlineData(50_000, "allpacks")]
+    [InlineData(100_000, "allpacks")]
+    [InlineData(400_000, "allpacks")]
+    public async Task ExitAskedForDuringADenseInputScan_StillCompletesWithinTheWorkerStopTimeout(int characters, string pipeline)
     {
         using var hold = new ManualResetEventSlim();
-        using var rig = new Rig(hold);
+        using var rig = new Rig(hold, PipelineFor(pipeline));
 
-        rig.Copy(DenseAddresses);
+        rig.Copy(DenseAddresses(characters));
         await rig.Processor.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         var watch = Stopwatch.StartNew();
@@ -223,8 +266,20 @@ public sealed class LongInputCoordinatorTests
         await Task.Delay(200);
         Assert.False(exit.IsCompleted);
         hold.Set();
-        await exit.WaitAsync(TimeSpan.FromSeconds(15));
+        await exit.WaitAsync(TimeSpan.FromSeconds(60));
 
+        Console.WriteLine($"DENSE exit {pipeline} {characters}: {watch.Elapsed.TotalSeconds:F1}s");
         Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public async Task ADenseInputIsReplacedInFullAndNothingOfTheOriginalSurvives()
+    {
+        using var rig = new Rig(pipeline: AllPacks());
+        rig.Copy(DenseAddresses(100_000));
+        await Until(() => rig.Status.Current.State == ProtectionState.Verified, seconds: 60);
+
+        Assert.DoesNotContain("a@b.in", rig.Clipboard.Text, StringComparison.Ordinal);
+        Assert.Equal(100_000 / 7, rig.Clipboard.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
     }
 }

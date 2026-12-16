@@ -45,18 +45,24 @@ public abstract class BrCandidateDetectorBase : IDetector
         foreach (var hit in hits)
         {
             // A LEVEL 3 value that overlaps an address the REAL Global e-mail detector reports covers the whole address (the value together with the address): a category setting,
-            // a trusted target or a user exception for e-mail cannot then weaken it, and no part of the address stays in clear next to it. Lower values are not changed.
-            var (start, length) = hit.Level == RiskLevel.Level3 ? GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length) : (hit.Start, hit.Length);
-            candidates.Add(new DetectionCandidate(
-                _type,
-                new RawSpan(start, length),
-                hit.Level,
-                hit.Confidence,
-                new CanonicalValue(_type, BrPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
-                Name,
-                DetectorId: Id,
-                Evidence: hit.Evidence,
-                ResolutionRank: ResolutionRank));
+            // a trusted target or a user exception for e-mail cannot then weaken it, and no part of the address stays in clear next to it. A value below Level 3 keeps only the
+            // part outside an address that overlaps it (the address covers the rest), so that neither is left half in clear; where no address overlaps it, it is returned whole.
+            var parts = hit.Level == RiskLevel.Level3
+                ? new[] { GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length) }
+                : GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length);
+            foreach (var (start, length) in parts)
+            {
+                candidates.Add(new DetectionCandidate(
+                    _type,
+                    new RawSpan(start, length),
+                    hit.Level,
+                    hit.Confidence,
+                    new CanonicalValue(_type, BrPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
+                    Name,
+                    DetectorId: Id,
+                    Evidence: hit.Evidence,
+                    ResolutionRank: ResolutionRank));
+            }
         }
 
         return candidates;

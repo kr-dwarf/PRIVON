@@ -32,13 +32,22 @@ public static class CandidateResolver
         // ---------------- R1: EXACT_DUPLICATE de-duplication ----------------
         // Collapses duplicate sets to ONE retained candidate, emits no SuppressedCandidate, is
         // not a throw, and is observationally equivalent to 0.3.2.
+        // A candidate can only duplicate one with the same Start, Length and PiiType, so it is compared only with the retained ones in that bucket: the same retained set in the
+        // same order as comparing it with every retained candidate (0.4.4: near-linear; it was a scan of the whole list for each candidate).
         var retained = new List<DetectionCandidate>(candidates.Count);
+        var buckets = new Dictionary<(int Start, int Length, PiiType Type), List<DetectionCandidate>>();
         foreach (var c in candidates)
         {
+            var key = (c.Span.Start, c.Span.Length, c.PiiType);
+            if (!buckets.TryGetValue(key, out var bucket)) buckets[key] = bucket = [];
+
             bool duplicate = false;
-            foreach (var kept in retained)
+            foreach (var kept in bucket)
                 if (CandidateSemanticIdentity.AreExactDuplicates(kept, c)) { duplicate = true; break; }
-            if (!duplicate) retained.Add(c);
+            if (duplicate) continue;
+
+            bucket.Add(c);
+            retained.Add(c);
         }
 
         // ---------------- R2: overlap graph / connected components ----------------
@@ -78,13 +87,16 @@ public static class CandidateResolver
 
         // ---------------- R5: suppression provenance ----------------
         var suppressed = new List<SuppressedCandidate>();
+        var survivorsByStart = new List<DetectionCandidate>(survivors);
+        survivorsByStart.Sort(static (a, b) => a.Span.Start.CompareTo(b.Span.Start));
         foreach (var (s, members, domain) in suppressedByComponent)
         {
             var comparer = ComparerFor(domain);
 
             // Suppressors(s) = every survivor that ACTUALLY overlaps s -- non-empty by
             // R4_SURVIVOR_SET.
-            var suppressors = survivors.Where(w => OverlapComponentBuilder.Overlaps(s.Span, w.Span)).ToList();
+            // (The survivors do not overlap one another and are kept sorted by start, so the ones that overlap s are one contiguous run, found by binary search.)
+            var suppressors = Overlapping(survivorsByStart, s.Span);
 
             // SUPPRESSION_PROVENANCE_SELECTOR: (i) greatest under the component's comparator,
             // then (ii) among those, least by Span.Start ascending. Lemma L3 shows step (ii)
@@ -126,6 +138,26 @@ public static class CandidateResolver
         });
 
         return new ResolutionResult(survivors, suppressed);
+    }
+
+    // The candidates of a list sorted by start whose spans do not overlap one another (so the ends are sorted too) that overlap a span.
+    private static List<DetectionCandidate> Overlapping(List<DetectionCandidate> sortedDisjoint, RawSpan span)
+    {
+        int lo = 0, hi = sortedDisjoint.Count;
+        while (lo < hi)                                             // the first candidate that ends after the span starts
+        {
+            int mid = (lo + hi) >>> 1;
+            if (sortedDisjoint[mid].Span.End > span.Start) hi = mid;
+            else lo = mid + 1;
+        }
+
+        var found = new List<DetectionCandidate>(2);
+        for (int i = lo; i < sortedDisjoint.Count && sortedDisjoint[i].Span.Start < span.End; i++)
+        {
+            if (OverlapComponentBuilder.Overlaps(span, sortedDisjoint[i].Span)) found.Add(sortedDisjoint[i]);
+        }
+
+        return found;
     }
 
     // ================================================================================

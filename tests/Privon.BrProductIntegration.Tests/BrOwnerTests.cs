@@ -249,6 +249,32 @@ public sealed class BrOwnerTests
         Assert.Equal("global.email", one.DetectorId!.Value);
     }
 
+    // A value below Level 3 that only overlaps an address the real Global detector reports (the address starts inside it, or it contains an address) must leave neither the part
+    // of the value outside the address nor the rest of the address in clear: the shared resolver never lets two candidates overlap, so the value keeps only the part outside the address.
+    // (Before, the longer value won and "@mail.test" stayed in the text; or the address won and the front of the value stayed.)
+    [Theory]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test", "11.222.333/0001-81", "@mail.test")]
+    [InlineData("ana.CNPJ 11.222.333/0001-81@mail.test", "11.222.333/0001-81", "@mail.test")]
+    [InlineData("Rua das Flores, 123@mail.test", "Rua das Flores, 123", "@mail.test")]
+    [InlineData("Nome completo: Maria da Silva@mail.test", "Maria da Silva", "@mail.test")]
+    [InlineData("Celular: (11) 91234-5678@mail.test", "91234-5678", "@mail.test")]
+    public void A_value_below_level_3_that_overlaps_an_address_leaves_neither_part_in_clear(string text, string value, string rest)
+    {
+        var candidates = AllOn().Detect(text).Candidates;
+        foreach (string part in new[] { value, rest })
+        {
+            int start = text.IndexOf(part, StringComparison.Ordinal);
+            for (int at = start; at < start + part.Length; at++)
+            {
+                if (char.IsWhiteSpace(text[at])) continue;       // the blank between the part of the value and the address stays in the text
+                Assert.True(candidates.Any(c => c.Span.Start <= at && at < c.Span.End), $"position {at} ({text[at]}) of '{part}' is left in clear in: {text}");
+            }
+        }
+
+        var ordered = candidates.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
+    }
+
     [Fact]
     public void With_brazil_off_an_eleven_digit_cpf_is_not_read_at_all()
     {
