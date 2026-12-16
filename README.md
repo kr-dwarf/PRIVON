@@ -16,7 +16,7 @@
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
-- **Country packs:** U.S., Japan and United Kingdom detection are optional and off until you turn them on.
+- **Country packs:** U.S., Japan and United Kingdom detection are optional and off until you turn them on. Brazil detection (same rule) is in the unreleased 0.4.3 candidate only; the published v0.4.2-beta has no Brazil pack.
 - **Status:** beta. This document describes the v0.4.2-beta line, published as a **pre-release** on December 15, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
@@ -153,6 +153,8 @@ The U.S., Japan and United Kingdom categories are separate and optional; see
 [U.S.](#us-personal-information-detection-optional-off-by-default),
 [Japan](#japan-personal-information-detection-optional-off-by-default) and
 [United Kingdom](#united-kingdom-personal-information-detection-optional-off-by-default) detection.
+The 0.4.3 candidate (not yet released) adds a fourth,
+[Brazil](#brazil-personal-information-detection-optional-off-by-default).
 
 > Even for these categories, detection can miss or misjudge values depending on context.
 > PRIVON does not aim for "perfect detection" — please also read
@@ -209,7 +211,7 @@ live:
 - Reset protection scope back to the default (every category on)
 - Reset your exception list
 - Turn U.S., Japan or United Kingdom personal information detection on or off (each is off until
-  you turn it on; see below)
+  you turn it on; see below). The unreleased 0.4.3 candidate adds the same switch for Brazil.
 - Your choices are saved locally and persist across restarts
 - If PRIVON's encrypted local storage is currently unavailable, Settings honestly shows
   this degraded state rather than silently pretending your changes were saved
@@ -306,6 +308,51 @@ Care check digit and the mobile ranges rest on a second reading of the official 
   Turning one on again leaves the others off, so **check all three switches**.
 - The tray menu's "UK Detection" line reports saved settings only; it does not show that anything
   you copied was protected.
+
+### Brazil personal information detection (optional, off by default)
+
+> **Not released.** This is in the 0.4.3 candidate (work package BR-WP01). The published
+> v0.4.2-beta does not contain it.
+
+Brazil detection is **not enabled automatically** -- not on a new installation and not when you
+update. To enable it, open Settings, find **Country Scope**, and check **Brazil personal
+information detection**. It has its own setting, separate from the U.S., Japan and UK settings and
+from Korean and Global detection. It does not re-check text you copied earlier. No digit run is
+read as an identifier because of its length alone.
+
+| Value | What PRIVON needs to recognize it |
+|---|---|
+| CPF | valid check digits. Protected at once with a label (CPF, CIN, Pix, ...) or in the `NNN.NNN.NNN-NN` form; **eleven digits standing alone with no label: you are asked first** |
+| CNPJ (numeric or alphanumeric) | valid check digits, and either the capital-letter mask `XX.XXX.XXX/XXXX-NN` or a label |
+| CNS (health card), PIS/PASEP/NIS | a label and a valid check digit |
+| CNH (driving licence), RG, passport | a label |
+| Pix key | a UUID next to a Pix label, or a whole "copia e cola" payload |
+| Bank details | a labelled account or branch (agência), or the two written together |
+| Phone number | `+55`, `(DD)` or `DD NNNNN-NNNN`; without an area code only behind a phone label |
+| Address | a street type, name and number on one line; a CEP alone next to "CEP" asks first |
+| Name | a name label or role words (a bare "Nome" or an honorific asks first) |
+
+**Not detected:** CNPJ or phone numbers written as a bare run of digits with no label; labelled
+identifiers repeated elsewhere without their label (only eleven-digit values are followed); names
+without a label or honorific; lower-case addresses; the Brazilian IBAN, voter and work-card numbers;
+the meaning of text.
+
+**Things to know:**
+
+- **A bare CPF asks.** About 1 % of arbitrary eleven-digit numbers (order numbers, phone numbers
+  written together) happen to pass the CPF check digits and are asked about; a copy with ten
+  unrelated eleven-digit numbers asks about once in ten times. That rate comes from synthetic
+  numbers; the rate in real use is not known. If the copy holds no Level 3 value, **nothing in it is
+  rewritten until you decide**, a phone number included. If it does hold one, everything is
+  protected at once, the bare CPF included (this is the existing behaviour, see
+  [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)).
+- **Basis and its limits:** the CPF, PIS and CNS check digits come from a validation routine of the
+  health-plan regulator (ANS), not from the issuing agencies; the CNH check-digit rule is not
+  published and is not applied. See [docs/br-pack.md](docs/br-pack.md).
+- The four countries' records share files. If a record is damaged, all country packs turn off.
+  Turning one on again leaves the others off, so **check all four switches**.
+- The tray menu's "Brazil Detection" line reports saved settings only; it does not show that
+  anything you copied was protected.
 
 ### Chrome connection and reconnection
 
@@ -575,6 +622,22 @@ signing, and this release line has no automatic updater.)
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
 
+> **0.4.3 candidate (Brazil pack and an e-mail scan-time fix): not released, not release
+> approval.** For the candidate commit `137581462265776f60f30f94cdc7a27ca20d4b8c`, the build, safe
+> tests, CodeQL and the managed suites pass in GitHub Actions (disposable runner, 0 failures), and an
+> isolated QA account ran the whole automated suite (7,280 tests, 0 failures). On a real machine,
+> with synthetic values and the ChatGPT desktop path, 30 of 30 Brazil cases and 4 of 4 e-mail
+> cases behaved as expected, along with Brazil off by default, four packs on together, restart,
+> a damaged activation record, a store shared with v0.4.2-beta, and diagnostic logs without raw
+> values. **Not verified:** pasting very long text on a real device (the ChatGPT input box turns a
+> long paste into an attachment, so that case was blocked), the Chrome web path, non-packaged
+> Claude Desktop, CPU and memory use, and the false-positive rate of the bare CPF in real use. The
+> first protection after changing a country setting or restarting took 0.5 to 1.3 seconds in QA.
+> **Known defect fixed in this candidate:** the e-mail detector's time grew with the square of the
+> length of a long run of text without spaces (about 12 seconds for 20,000 characters), which
+> delayed protecting the next copy; **v0.4.2-beta has it too**. O-3 remains open and also applies
+> to Brazil's highest-sensitivity values. See [release-gate.md](docs/release-gate.md).
+
 > **v0.4.2-beta verification status: partial — published as a pre-release, the release gate is
 > not complete.** For the released product code, the build, the safe unit tests and the
 > extension tests pass in GitHub Actions, and the managed integration suites ran with zero
@@ -683,7 +746,7 @@ mean "works perfectly in every environment."
 
 - [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — published versions, ZIP files and SHA-256 checksums
 - [Release gate](docs/release-gate.md) — what is and is not verified, open risks
-- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md)
+- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) (unreleased)
 - [GitHub release manual](docs/github-release-manual.md) — how a version is built, verified and published
 - [QA environment](docs/qa-environment.md) — how real-device QA is run safely
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
