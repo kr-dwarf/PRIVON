@@ -249,6 +249,18 @@ public sealed class BrOwnerTests
         Assert.Equal("global.email", one.DetectorId!.Value);
     }
 
+    // Two Level 3 values of one detector in one address are widened to the same span: one candidate covers the address and the scan does not fail.
+    [Theory]
+    [InlineData("CPF: 111.444.777-35 CPF: 529.982.247-25 mail 11144477735.52998224725@x.in")]
+    [InlineData("CPF: 111.444.777-35 mail 11144477735.52998224725@x.in")]
+    public void Two_level_3_values_of_one_detector_in_one_address_do_not_fail_the_scan(string text)
+    {
+        var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();
+        int at = text.IndexOf("11144477735.", StringComparison.Ordinal);
+        for (int i = at; i < text.Length; i++) Assert.True(candidates.Any(c => c.Span.Start <= i && i < c.Span.End), $"position {i} is left in clear");
+        for (int i = 1; i < candidates.Count; i++) Assert.True(candidates[i - 1].Span.End <= candidates[i].Span.Start);
+    }
+
     // A value below Level 3 that only overlaps an address the real Global detector reports (the address starts inside it, or it contains an address) must leave neither the part
     // of the value outside the address nor the rest of the address in clear: the shared resolver never lets two candidates overlap, so the value keeps only the part outside the address.
     // (Before, the longer value won and "@mail.test" stayed in the text; or the address won and the front of the value stayed.)

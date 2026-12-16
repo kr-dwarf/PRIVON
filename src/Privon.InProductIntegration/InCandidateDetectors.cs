@@ -49,21 +49,50 @@ public abstract class InCandidateDetectorBase : IDetector
         string text = context.View.RawText;
         var hits = Scan(text);
         var candidates = new List<DetectionCandidate>(hits.Count);
+        DetectionCandidate Make(InHit hit, int start, int length) => new(
+            _type,
+            new RawSpan(start, length),
+            hit.Level,
+            hit.Confidence,
+            new CanonicalValue(_type, InPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
+            Name,
+            DetectorId: Id,
+            Evidence: hit.Evidence,
+            ResolutionRank: ResolutionRank);
+
+        // Level 3 values that overlap an address are widened to cover it; two values of this detector in one address (or in two addresses one value spans) would then be two
+        // candidates of the same detector with the same span or an overlapping one, tied on every key, which the shared resolver refuses (and the whole scan with it). They are
+        // merged into ONE candidate (the first value's identity) over the union of their spans: the whole address is covered either way.
+        List<(int Start, int End, InHit Hit)>? widened = null;
         foreach (var hit in hits)
         {
-            foreach (var (start, length) in InEmailCover.Cover(context, hit.Start, hit.Length, hit.Level))
+            if (hit.Level == RiskLevel.Level3)
             {
-                candidates.Add(new DetectionCandidate(
-                    _type,
-                    new RawSpan(start, length),
-                    hit.Level,
-                    hit.Confidence,
-                    new CanonicalValue(_type, InPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
-                    Name,
-                    DetectorId: Id,
-                    Evidence: hit.Evidence,
-                    ResolutionRank: ResolutionRank));
+                var (start, length) = GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length);
+                (widened ??= []).Add((start, start + length, hit));
+                continue;
             }
+
+            foreach (var (start, length) in GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length)) candidates.Add(Make(hit, start, length));
+        }
+
+        if (widened is not null)
+        {
+            widened.Sort(static (x, y) => x.Start != y.Start ? x.Start.CompareTo(y.Start) : x.End.CompareTo(y.End));
+            var (from, to, first) = widened[0];
+            for (int i = 1; i < widened.Count; i++)
+            {
+                if (widened[i].Start < to)
+                {
+                    to = Math.Max(to, widened[i].End);
+                    continue;
+                }
+
+                candidates.Add(Make(first, from, to - from));
+                (from, to, first) = widened[i];
+            }
+
+            candidates.Add(Make(first, from, to - from));
         }
 
         return candidates;
@@ -170,23 +199,4 @@ public static class InIntegrationCandidates
         new InAddressCandidateDetector(),
         new InNameCandidateDetector(),
     ]);
-}
-
-/// <summary>
-/// What range an India value covers where an address the REAL Global e-mail detector reports overlaps it (the detector's own answer, see
-/// <see cref="GlobalEmailAddressSpans"/>, never a second grammar kept here). Where it reports no address the value is returned whole with its level. The shared resolver prefers a
-/// higher level and then more evidence over a longer span and never lets two candidates overlap, so a value that overlaps an address would otherwise cost either the rest of the
-/// address or part of the value's own characters.
-/// LEVEL 3 values keep their level, and no category setting, trusted target or user exception may weaken it: the value covers the whole address (the value together with every
-/// address that overlaps it), so that no part of it stays in clear and the copy still counts as holding a Level 3 value. Lower values: one wholly inside an address is left to it
-/// (the address covers it); one that contains a whole address stays whole; one that only overlaps an address keeps the part OUTSIDE the address, so that the address and the rest of
-/// the value are both covered.
-/// </summary>
-internal static class InEmailCover
-{
-    public static IReadOnlyList<(int Start, int Length)> Cover(DetectionContext context, int start, int length, RiskLevel level)
-    {
-        if (level == RiskLevel.Level3) return [GlobalEmailAddressSpans.Widen(context, start, length)];
-        return GlobalEmailAddressSpans.OutsideParts(context, start, length);
-    }
 }

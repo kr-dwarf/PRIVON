@@ -565,6 +565,47 @@ public sealed class InOwnerTests
         Assert.Contains(all, c => IsIndia(c) && c.RiskLevel == RiskLevel.Level3 && text.Substring(c.Span.Start, c.Span.Length) == identifier);
     }
 
+    // Review of the Level 3 policy (Opus, in c4e0a9d): two Level 3 values of ONE detector in one address are widened to the same address span and tied on every key; the shared
+    // resolver refuses such a tie, so the whole scan failed and nothing in the copy was rewritten. One candidate covers the address.
+    [Theory]
+    [InlineData("mail ABCPD1234E.ABCPF1235G@x.in")]
+    [InlineData("mail ABCPD1234E.ABCPF1235G@x.in and ABCPD1234E.ABCPF1235G@y.in")]
+    [InlineData("CPF: 111.444.777-35 CPF: 529.982.247-25 mail 11144477735.52998224725@x.in")]
+    [InlineData("PAN: ABCPD1234E ABCPF1235G.ABCPD1234E@x.in tail")]
+    public void Two_level_3_values_of_one_detector_in_one_address_do_not_fail_the_scan(string text)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        foreach (var (start, end) in GlobalAddresses(text))
+        {
+            for (int at = start; at < end; at++) Assert.True(all.Any(c => c.Span.Start <= at && at < c.Span.End), $"position {at} of the address is left in clear: {text}");
+        }
+
+        Assert.Contains(all, c => c.RiskLevel == RiskLevel.Level3);
+        var ordered = all.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
+    }
+
+    [Fact]
+    public void A_dense_input_of_addresses_each_holding_two_level_3_values_of_one_detector_is_scanned_whole()
+    {
+        string text = string.Concat(Enumerable.Repeat("x.ABCPD1234E.ABCPF1235G@a.in ", 2_000));
+        var all = AllOn().Detect(text).Candidates;
+        Assert.Equal(2_000, all.Count(c => c.DetectorId!.Value == "in.pan"));
+    }
+
+    // Review (Opus): a name that ends in a hyphen or a dot and a number is still a name ("Sharma-2"); only an identifier that goes on with LETTERS and a digit blocks it.
+    [Theory]
+    [InlineData("Name: Rahul Sharma-2", "Rahul Sharma")]
+    [InlineData("Name: Rahul Sharma.2024", "Rahul Sharma")]
+    [InlineData("Shri Ramesh Kumar-3", "Ramesh Kumar")]
+    public void A_name_followed_by_a_hyphen_or_dot_and_a_number_is_still_one_name(string text, string name)
+    {
+        var found = InIntegrationCandidates.CreateDetectors().SelectMany(d => d.Detect(new DetectionContext(NormalizedView.Build(text))))
+            .Where(c => c.DetectorId!.Value == "in.name").Select(c => text.Substring(c.Span.Start, c.Span.Length)).ToList();
+        Assert.Single(found);
+        Assert.StartsWith(name, found[0], StringComparison.Ordinal);
+    }
+
     // A remainder that is only a country code or a single initial is not a candidate of its own (the address beside it covers the identifying part).
     [Theory]
     [InlineData("Mobile: +91 98765-43210@x.in")]

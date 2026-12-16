@@ -608,9 +608,36 @@ public static class BrPhone
 
         // The third group is the end of the run: no more digit, and no further group after a blank (a longer run is not a twelve-digit identifier and is left as it was read).
         int after = next + 5;
-        if (after >= text.Length) return true;
-        if (char.IsAsciiDigit(text[after])) return false;
-        return !(text[after] == ' ' && after + 1 < text.Length && char.IsAsciiDigit(text[after + 1]));
+        if (after < text.Length)
+        {
+            if (char.IsAsciiDigit(text[after])) return false;
+            if (text[after] == ' ' && after + 1 < text.Length && char.IsAsciiDigit(text[after + 1])) return false;
+        }
+
+        // Only a run that the India reading would itself read (the first digit 2-9 and a valid check digit) is left to it: a Brazilian landline followed by a year ("3456 7890 2024")
+        // is read as before, also when no India reading exists.
+        return IsGroupedAadhaarShape(digits + text.Substring(next + 1, 4));
+    }
+
+    // The Verhoeff check (the published algorithm), restated here because the Brazil pack cannot depend on the India pack; the same rule as InAadhaar.IsValid.
+    private static readonly int[,] VerhoeffD =
+    {
+        { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, { 1, 2, 3, 4, 0, 6, 7, 8, 9, 5 }, { 2, 3, 4, 0, 1, 7, 8, 9, 5, 6 }, { 3, 4, 0, 1, 2, 8, 9, 5, 6, 7 }, { 4, 0, 1, 2, 3, 9, 5, 6, 7, 8 },
+        { 5, 9, 8, 7, 6, 0, 4, 3, 2, 1 }, { 6, 5, 9, 8, 7, 1, 0, 4, 3, 2 }, { 7, 6, 5, 9, 8, 2, 1, 0, 4, 3 }, { 8, 7, 6, 5, 9, 3, 2, 1, 0, 4 }, { 9, 8, 7, 6, 5, 4, 3, 2, 1, 0 },
+    };
+
+    private static readonly int[,] VerhoeffP =
+    {
+        { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, { 1, 5, 7, 6, 2, 8, 3, 0, 9, 4 }, { 5, 8, 0, 3, 7, 9, 6, 1, 4, 2 }, { 8, 9, 1, 6, 0, 4, 3, 5, 2, 7 },
+        { 9, 4, 5, 3, 1, 2, 6, 8, 7, 0 }, { 4, 2, 8, 6, 5, 7, 3, 9, 0, 1 }, { 2, 7, 9, 3, 8, 0, 6, 4, 1, 5 }, { 7, 0, 4, 6, 9, 1, 3, 2, 5, 8 },
+    };
+
+    private static bool IsGroupedAadhaarShape(string twelveDigits)
+    {
+        if (!BrPatterns.AllDigits(twelveDigits, 12) || twelveDigits[0] < '2') return false;
+        int c = 0;
+        for (int i = 0; i < 12; i++) c = VerhoeffD[c, VerhoeffP[i % 8, twelveDigits[11 - i] - '0']];
+        return c == 0;
     }
 
     // "21 2024-2025" is a range of years far more often than a fixed line without brackets.

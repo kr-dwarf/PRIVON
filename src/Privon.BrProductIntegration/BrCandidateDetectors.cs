@@ -42,27 +42,52 @@ public abstract class BrCandidateDetectorBase : IDetector
         // Raw UTF-16 coordinates throughout: this pack folds nothing, so a hit IS a raw span.
         var hits = Scan(context.View.RawText);
         var candidates = new List<DetectionCandidate>(hits.Count);
+        DetectionCandidate Make(BrHit hit, int start, int length) => new(
+            _type,
+            new RawSpan(start, length),
+            hit.Level,
+            hit.Confidence,
+            new CanonicalValue(_type, BrPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
+            Name,
+            DetectorId: Id,
+            Evidence: hit.Evidence,
+            ResolutionRank: ResolutionRank);
+
+        // A LEVEL 3 value that overlaps an address the REAL Global e-mail detector reports covers the whole address (the value together with the address): a category setting,
+        // a trusted target or a user exception for e-mail cannot then weaken it, and no part of the address stays in clear next to it. Two such values of this detector in one
+        // address would be two candidates with the same span, tied on every key, which the shared resolver refuses (and the whole scan with it): they are merged into ONE candidate
+        // (the first value's identity) over the union of their spans. A value below Level 3 keeps only the part outside an address that overlaps it (the address covers the rest),
+        // so that neither is left half in clear; where no address overlaps it, it is returned whole.
+        List<(int Start, int End, BrHit Hit)>? widened = null;
         foreach (var hit in hits)
         {
-            // A LEVEL 3 value that overlaps an address the REAL Global e-mail detector reports covers the whole address (the value together with the address): a category setting,
-            // a trusted target or a user exception for e-mail cannot then weaken it, and no part of the address stays in clear next to it. A value below Level 3 keeps only the
-            // part outside an address that overlaps it (the address covers the rest), so that neither is left half in clear; where no address overlaps it, it is returned whole.
-            var parts = hit.Level == RiskLevel.Level3
-                ? new[] { GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length) }
-                : GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length);
-            foreach (var (start, length) in parts)
+            if (hit.Level == RiskLevel.Level3)
             {
-                candidates.Add(new DetectionCandidate(
-                    _type,
-                    new RawSpan(start, length),
-                    hit.Level,
-                    hit.Confidence,
-                    new CanonicalValue(_type, BrPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
-                    Name,
-                    DetectorId: Id,
-                    Evidence: hit.Evidence,
-                    ResolutionRank: ResolutionRank));
+                var (start, length) = GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length);
+                (widened ??= []).Add((start, start + length, hit));
+                continue;
             }
+
+            foreach (var (start, length) in GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length)) candidates.Add(Make(hit, start, length));
+        }
+
+        if (widened is not null)
+        {
+            widened.Sort(static (x, y) => x.Start != y.Start ? x.Start.CompareTo(y.Start) : x.End.CompareTo(y.End));
+            var (from, to, first) = widened[0];
+            for (int i = 1; i < widened.Count; i++)
+            {
+                if (widened[i].Start < to)
+                {
+                    to = Math.Max(to, widened[i].End);
+                    continue;
+                }
+
+                candidates.Add(Make(first, from, to - from));
+                (from, to, first) = widened[i];
+            }
+
+            candidates.Add(Make(first, from, to - from));
         }
 
         return candidates;

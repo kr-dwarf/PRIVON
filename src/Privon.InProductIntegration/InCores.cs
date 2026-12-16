@@ -583,9 +583,10 @@ public static class InAddress
 public static class InName
 {
     // A name may be written with a no-break space or a slash between its words ("Ramesh/Suresh Kumar"); "S/o", "D/o", "W/o" and "C/o" end it (see Add).
-    // A name token never ends inside an identifier that goes on with a digit ("ABCPD1234E": a PAN that follows a name has its own reading and must not lose its front to the name).
+    // A name token never ends inside an identifier that goes on with letters and a digit ("ABCPD1234E": a PAN that follows a name has its own reading and must not lose its front to the
+    // name). A hyphen or a dot before a number ("Sharma-2") does not make an identifier.
     // The look-ahead is bounded (30 characters) so that a long run of capitals stays linear.
-    private const string Token = @"\p{Lu}[\p{L}\p{M}.'’\-]{0,24}(?![\p{L}\p{M}.'’\-]{0,30}\p{N})";
+    private const string Token = @"\p{Lu}[\p{L}\p{M}.'’\-]{0,24}(?![\p{L}\p{M}]{0,30}\p{N})";
 
     private const string Tokens = Token + "(?:[ \u00A0/]" + Token + "){0,4}";
 
