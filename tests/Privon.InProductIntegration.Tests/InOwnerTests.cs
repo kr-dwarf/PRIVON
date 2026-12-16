@@ -452,6 +452,24 @@ public sealed class InOwnerTests
         }
     }
 
+    // Review of the e-mail change: an address that starts INSIDE an India value (Global reports only its tail) must not cost the value its front. The value keeps the part outside the address.
+    [Theory]
+    [InlineData("Aadhaar: 2341 2341 2346@gmail.com", "2341 2341 2346")]
+    [InlineData("Mobile: 98765 43210@ybl.in", "98765 43210")]
+    [InlineData("+91 98765 43210@x.in", "+91 98765 43210")]
+    [InlineData("A/c No. 1234 5678 9012@bank.in", "1234 5678 9012")]
+    [InlineData("Name: Rahul Sharma.rs@gmail.com", "Rahul Sharma")]
+    public void An_address_that_starts_inside_an_india_value_does_not_cost_the_value_its_front(string text, string value)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        int start = text.IndexOf(value, StringComparison.Ordinal);
+        for (int at = start; at < start + value.Length; at++)
+        {
+            if (char.IsWhiteSpace(text[at])) continue;       // the blank between the front of the value and the address stays in the text
+            Assert.True(all.Any(c => c.Span.Start <= at && at < c.Span.End), $"position {at} of the value is left in clear");
+        }
+    }
+
     // The G1-4 family, through the whole composed pipeline (the product's own composition, every pack on): a long run is scanned in bounded time and the value after it is
     // still found. The bound is the product's worker stop timeout; it separates linear from quadratic.
     [Theory]

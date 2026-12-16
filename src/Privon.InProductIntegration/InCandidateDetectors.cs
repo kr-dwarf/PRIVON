@@ -36,8 +36,9 @@ public abstract class InCandidateDetectorBase : IDetector
 
     private protected abstract IReadOnlyList<InHit> Scan(string rawText);
 
-    // An India value that starts inside, or runs out of, an address the Global e-mail detector reports is left to that address (see InEmailCover): the shared resolver prefers a
-    // higher level and then more evidence over a longer span, so such a value would otherwise leave part of the address in clear. A UPI address contains an "@" by definition and is exempt.
+    // An India value that overlaps an address the Global e-mail detector reports keeps only the part outside that address (see InEmailCover): the shared resolver prefers a higher
+    // level and then more evidence over a longer span, so an overlapping value would otherwise leave part of the address, or part of its own characters, in clear. A UPI address
+    // contains an "@" by definition and is exempt.
     private protected virtual bool LowerInsideEmailAddress => true;
 
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
@@ -50,18 +51,20 @@ public abstract class InCandidateDetectorBase : IDetector
         var candidates = new List<DetectionCandidate>(hits.Count);
         foreach (var hit in hits)
         {
-            if (LowerInsideEmailAddress && InEmailCover.LeavesToAddress(context, hit.Start, hit.Length)) continue;
-
-            candidates.Add(new DetectionCandidate(
-                _type,
-                new RawSpan(hit.Start, hit.Length),
-                hit.Level,
-                hit.Confidence,
-                new CanonicalValue(_type, InPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
-                Name,
-                DetectorId: Id,
-                Evidence: hit.Evidence,
-                ResolutionRank: ResolutionRank));
+            // Where an address the Global e-mail detector reports overlaps the value, only the part of the value OUTSIDE the address is this pack's (see InEmailCover).
+            foreach (var (start, length) in LowerInsideEmailAddress ? InEmailCover.Outside(context, hit.Start, hit.Length) : [(hit.Start, hit.Length)])
+            {
+                candidates.Add(new DetectionCandidate(
+                    _type,
+                    new RawSpan(start, length),
+                    hit.Level,
+                    hit.Confidence,
+                    new CanonicalValue(_type, InPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
+                    Name,
+                    DetectorId: Id,
+                    Evidence: hit.Evidence,
+                    ResolutionRank: ResolutionRank));
+            }
         }
 
         return candidates;
@@ -173,10 +176,13 @@ public static class InIntegrationCandidates
 }
 
 /// <summary>
-/// Whether an India value is left to an address the REAL Global e-mail detector reports. The answer is the Global detector's own (its "(at)" and "(dot)" spellings, its boundary
-/// rules, no length limit), never a second grammar kept here: if it reports no address there, the value is the pack's own and keeps its level. A value is left to the address when
-/// it lies inside one, or overlaps one without covering it (a value that covers a whole address, such as an address line holding an e-mail, stays and covers it).
-/// The detector runs at most once per scan (the context is shared by all India detectors) and the lookup is a binary search over the sorted spans.
+/// What of an India value an address the REAL Global e-mail detector reports leaves to this pack. The answer is the Global detector's own (its "(at)" and "(dot)" spellings, its
+/// boundary rules, no length limit), never a second grammar kept here: where it reports no address, the value is returned whole with its level. The shared resolver prefers a
+/// higher level and then more evidence over a longer span and never lets two candidates overlap, so a value that overlaps an address would otherwise cost either the rest of the
+/// address or part of the value's own characters. Therefore: a value wholly inside an address is left to it (the address covers it); a value that contains a whole address stays
+/// whole (it covers the address); a value that only overlaps an address (the address starts inside it, or ends inside it) keeps the part OUTSIDE the address, so that the address
+/// and the rest of the value are both covered. The detector runs at most once per scan (the context is shared by all India detectors); the lookup is a binary search over the
+/// sorted spans and visits only the spans that overlap the value.
 /// </summary>
 internal static class InEmailCover
 {
@@ -188,43 +194,65 @@ internal static class InEmailCover
 
         public int[] Ends { get; } = ends;
 
-        /// <summary>The largest end among the spans up to this position in the sorted order.</summary>
+        /// <summary>The largest end among the spans up to this position in the sorted order (non-decreasing).</summary>
         public int[] MaxEndUpTo { get; } = maxEndUpTo;
     }
 
     private static readonly ConditionalWeakTable<DetectionContext, Spans> Cache = new();
 
-    public static bool LeavesToAddress(DetectionContext context, int start, int length)
+    public static IReadOnlyList<(int Start, int Length)> Outside(DetectionContext context, int start, int length)
     {
         var spans = Cache.GetValue(context, Build);
-        if (spans.Starts.Length == 0) return false;
+        string text = context.View.RawText;
         int end = start + length;
+        var whole = new[] { (start, length) };
+        if (spans.Starts.Length == 0) return whole;
 
-        // (1) an address that starts before the value and reaches into it
-        int before = LastStartingBefore(spans.Starts, start);
-        if (before >= 0 && spans.MaxEndUpTo[before] > start) return true;
-
-        // (2) an address that starts inside the value and runs past its end
-        for (int i = before + 1; i < spans.Starts.Length && spans.Starts[i] < end; i++)
+        int first = FirstIndex(spans.MaxEndUpTo, v => v > start);                 // the first span that can reach the value
+        int stop = FirstIndex(spans.Starts, v => v >= end);                       // spans from here on start after the value
+        List<(int S, int E)>? overlapping = null;
+        for (int i = first; i < stop; i++)
         {
-            if (spans.Ends[i] > end) return true;
+            if (spans.Ends[i] <= start) continue;                                 // it ends before the value (an earlier, longer span made the prefix maximum large)
+            if (start <= spans.Starts[i] && spans.Ends[i] <= end && !(spans.Starts[i] == start && spans.Ends[i] == end)) return whole;     // the value covers a whole address: it stays whole
+            (overlapping ??= []).Add((spans.Starts[i], spans.Ends[i]));
         }
 
-        return false;
+        if (overlapping is null) return whole;
+
+        var result = new List<(int, int)>(2);
+        int at = start;
+        foreach (var (s, e) in overlapping.OrderBy(x => x.S))
+        {
+            if (s > at) AddTrimmed(result, text, at, Math.Min(s, end));
+            at = Math.Max(at, e);
+            if (at >= end) break;
+        }
+
+        if (at < end) AddTrimmed(result, text, at, end);
+        return result;
     }
 
-    /// <summary>The last index whose start is below <paramref name="position"/>, or -1.</summary>
-    private static int LastStartingBefore(int[] starts, int position)
+    /// <summary>Adds a remaining part of a value without the blanks around it (the blank between a value and an address stays in the text).</summary>
+    private static void AddTrimmed(List<(int, int)> result, string text, int from, int to)
     {
-        int lo = 0, hi = starts.Length - 1, last = -1;
-        while (lo <= hi)
+        while (from < to && char.IsWhiteSpace(text[from])) from++;
+        while (to > from && char.IsWhiteSpace(text[to - 1])) to--;
+        if (to > from) result.Add((from, to - from));
+    }
+
+    /// <summary>The first index whose value satisfies a predicate that is false and then true along a non-decreasing array, or the length.</summary>
+    private static int FirstIndex(int[] values, Func<int, bool> predicate)
+    {
+        int lo = 0, hi = values.Length;
+        while (lo < hi)
         {
             int mid = (lo + hi) >>> 1;
-            if (starts[mid] < position) { last = mid; lo = mid + 1; }
-            else hi = mid - 1;
+            if (predicate(values[mid])) hi = mid;
+            else lo = mid + 1;
         }
 
-        return last;
+        return lo;
     }
 
     private static Spans Build(DetectionContext context)

@@ -323,6 +323,7 @@ public sealed class InDetectorTests
     [InlineData("contact me at rahul@ybl")]
     [InlineData("UPI: john@example.com")]               // a dotted domain is an e-mail address
     [InlineData("UPI: john@example(dot)com")]           // so is one written with "(dot)"
+    [InlineData("UPI: john@okaxis--pay.com")]           // a handle that runs on through hyphens
     [InlineData("UPI: @ybl")]
     [InlineData("UPI: a@ybl")]                          // one-character local part
     public void An_unlabelled_upi_id_or_an_email_address_is_not_a_upi_candidate(string text) => None(text, "in.upi");
