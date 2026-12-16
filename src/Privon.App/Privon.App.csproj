@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Privon.Browser\Privon.Browser.csproj" />
     <ProjectReference Include="..\Privon.Core\Privon.Core.csproj" />
+    <ProjectReference Include="..\Privon.BrProductIntegration\Privon.BrProductIntegration.csproj" />
     <ProjectReference Include="..\Privon.Detection\Privon.Detection.csproj" />
     <ProjectReference Include="..\Privon.Storage\Privon.Storage.csproj" />
     <ProjectReference Include="..\Privon.JpProductIntegration\Privon.JpProductIntegration.csproj" />

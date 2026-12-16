@@ -94,6 +94,12 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly System.Windows.Controls.CheckBox _ukToggle;
     private readonly TextBlock _ukNote;
 
+    // PRIVON 0.4.3 -- the Brazil ON/OFF control: same rules as the United States and Japan ones, independent of them.
+    internal const string BrNotRetroactiveNote = "Text copied before Brazil detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+
+    private readonly System.Windows.Controls.CheckBox _brToggle;
+    private readonly TextBlock _brNote;
+
     // PRIVON 0.3.1 Gate E5G.1C -- the minimum functional Chrome Native Messaging setup surface.
     // _chromeStatusText always reflects the most recent SettingsViewState.ChromeNativeMessagingReadiness
     // (RENDER_ONLY, same discipline as every other control here); the two action buttons are
@@ -204,6 +210,16 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _ukToggle.Checked += ukChanged;
         _ukToggle.Unchecked += ukChanged;
         _ukNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        _brToggle = new System.Windows.Controls.CheckBox
+        {
+            Content = "Brazil personal information detection",
+            Margin = new Thickness(16, 2, 16, 2),
+            Visibility = Visibility.Collapsed,
+        };
+        RoutedEventHandler brChanged = (_, _) => { if (!_suppressToggleEvents) BrToggleRequested?.Invoke(this, _brToggle.IsChecked == true); };
+        _brToggle.Checked += brChanged;
+        _brToggle.Unchecked += brChanged;
+        _brNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
 
         _resetProtectionScopeButton = new System.Windows.Controls.Button { Content = "Reset protection scope", Margin = new Thickness(16, 4, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         _resetProtectionScopeButton.Click += (_, _) => ConfirmThenRaise("Reset the protection scope to its defaults?", () => ResetProtectionScopeRequested?.Invoke(this, EventArgs.Empty));
@@ -263,6 +279,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_japanNote);
         panel.Children.Add(_ukToggle);
         panel.Children.Add(_ukNote);
+        panel.Children.Add(_brToggle);
+        panel.Children.Add(_brNote);
         panel.Children.Add(exceptionsHeader);
         panel.Children.Add(typePanel);
         panel.Children.Add(_valueBox);
@@ -291,6 +309,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     public event EventHandler<bool>? UnitedStatesToggleRequested;
     public event EventHandler<bool>? JapanToggleRequested;
     public event EventHandler<bool>? UkToggleRequested;
+    public event EventHandler<bool>? BrToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -332,7 +351,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             RenderUnitedStates(state.UnitedStatesChoice, countryUnreadable);
             RenderJapan(state.JapanChoice, countryUnreadable);
             RenderUk(state.UkChoice, countryUnreadable);
-            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null ? Visibility.Visible : Visibility.Collapsed;
+            RenderBr(state.BrChoice, countryUnreadable);
+            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null || state.BrChoice is not null ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
@@ -509,6 +529,49 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         };
         _ukNote.Text = note is null ? UkNotRetroactiveNote : note + " " + UkNotRetroactiveNote;
         _ukNote.Visibility = Visibility.Visible;
+    }
+
+    // PRIVON 0.4.3 -- the Brazil control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
+    private void RenderBr(BrChoiceView? view, bool countryUnreadable = false)
+    {
+        if (view is null)
+        {
+            _brToggle.Visibility = Visibility.Collapsed;
+            _brNote.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _brToggle.Visibility = Visibility.Visible;
+        _brToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
+        _brToggle.IsEnabled = view.Editable;
+
+        if (countryUnreadable)
+        {
+            _brNote.Text = "The current Brazil detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
+            _brNote.Visibility = Visibility.Visible;
+            return;
+        }
+
+        string? note = view.Gate switch
+        {
+            Privon.BrProductIntegration.BrOptInGate.NotSelected =>
+                "Brazil detection has not been enabled, or no verified enablement record was found. Brazil detectors remain inactive until you enable this feature.",
+            Privon.BrProductIntegration.BrOptInGate.Unverifiable when view.Editable =>
+                "The Brazil detection enablement record could not be verified, so Brazil detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
+            Privon.BrProductIntegration.BrOptInGate.Unverifiable =>
+                "The Brazil detection enablement record could not be verified or was written by a newer version, so it cannot be changed. Brazil detection is off.",
+            _ => null,
+        } ?? view.Basis switch
+        {
+            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
+            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
+                "Brazil detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. Brazil detection is Off by default until you enable it.",
+            Privon.Storage.CountryChoiceState.UnknownVersion =>
+                "A Brazil on/off setting saved by a newer version exists and cannot be changed. Because Brazil detection was enabled earlier, it stays on as a protective fallback.",
+            _ => null,
+        };
+        _brNote.Text = note is null ? BrNotRetroactiveNote : note + " " + BrNotRetroactiveNote;
+        _brNote.Visibility = Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics

@@ -1,0 +1,136 @@
+using Privon.Detection;
+
+namespace Privon.BrProductIntegration;
+
+// PRIVON 0.4.3 (BR-WP01). The twelve Brazil detectors, as product IDetector implementations. Each states its identity, rank and evidence EXPLICITLY
+// (DETECTOR_MUST_STAMP_IDENTITY); the id/rank pairs are the ones the frozen registry table lists for the Brazil pack. None of them registers or activates anything by
+// existing: a pipeline contains them only because BrGatedOptInOwner put them there after the user's explicit activation.
+//
+// An exception from a core (a regex timeout) is never caught here: a scan that failed must not look like "nothing found".
+
+public abstract class BrCandidateDetectorBase : IDetector
+{
+    private readonly PiiType _type;
+
+    private protected BrCandidateDetectorBase(string name, PiiType type, string id, int rank)
+    {
+        Name = name;
+        _type = type;
+        Id = DetectorId.Create(id);
+        ResolutionRank = rank;
+    }
+
+    public string Name { get; }
+
+    public PiiType PiiType => _type;
+
+    public DetectorId Id { get; }
+
+    public int ResolutionRank { get; }
+
+    // No authority data: a Brazil detector is ready or it does not exist. Stated, never defaulted.
+    public DetectorReadinessState Readiness => DetectorReadinessState.Ready;
+
+    private protected abstract IReadOnlyList<BrHit> Scan(string rawText);
+
+    public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        // Raw UTF-16 coordinates throughout: this pack folds nothing, so a hit IS a raw span.
+        var hits = Scan(context.View.RawText);
+        var candidates = new List<DetectionCandidate>(hits.Count);
+        foreach (var hit in hits)
+        {
+            candidates.Add(new DetectionCandidate(
+                _type,
+                new RawSpan(hit.Start, hit.Length),
+                hit.Level,
+                hit.Confidence,
+                new CanonicalValue(_type, BrPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
+                Name,
+                DetectorId: Id,
+                Evidence: hit.Evidence,
+                ResolutionRank: ResolutionRank));
+        }
+
+        return candidates;
+    }
+}
+
+public sealed class BrCpfCandidateDetector() : BrCandidateDetectorBase("BrCpfCandidateDetector", PiiType.BrCpf, "br.cpf", 31)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrCpf.Scan(rawText);
+}
+
+public sealed class BrCnpjCandidateDetector() : BrCandidateDetectorBase("BrCnpjCandidateDetector", PiiType.BrCnpj, "br.cnpj", 32)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrCnpj.Scan(rawText);
+}
+
+public sealed class BrCnsCandidateDetector() : BrCandidateDetectorBase("BrCnsCandidateDetector", PiiType.BrHealthNumber, "br.cns", 33)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrCns.Scan(rawText);
+}
+
+public sealed class BrPisCandidateDetector() : BrCandidateDetectorBase("BrPisCandidateDetector", PiiType.BrSocialNumber, "br.pis", 34)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrPis.Scan(rawText);
+}
+
+public sealed class BrCnhCandidateDetector() : BrCandidateDetectorBase("BrCnhCandidateDetector", PiiType.BrDrivingLicence, "br.cnh", 167)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrCnh.Scan(rawText);
+}
+
+public sealed class BrRgCandidateDetector() : BrCandidateDetectorBase("BrRgCandidateDetector", PiiType.BrIdentityCard, "br.rg", 168)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrRg.Scan(rawText);
+}
+
+public sealed class BrPassportCandidateDetector() : BrCandidateDetectorBase("BrPassportCandidateDetector", PiiType.BrPassport, "br.passport", 169)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrPassport.Scan(rawText);
+}
+
+public sealed class BrPixCandidateDetector() : BrCandidateDetectorBase("BrPixCandidateDetector", PiiType.BrPixKey, "br.pix", 196)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrPix.Scan(rawText);
+}
+
+public sealed class BrBankAccountCandidateDetector() : BrCandidateDetectorBase("BrBankAccountCandidateDetector", PiiType.BankAccount, "br.bank_account", 197)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrBankAccount.Scan(rawText);
+}
+
+public sealed class BrPhoneCandidateDetector() : BrCandidateDetectorBase("BrPhoneCandidateDetector", PiiType.Phone, "br.phone", 317)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrPhone.Scan(rawText);
+}
+
+public sealed class BrAddressCandidateDetector() : BrCandidateDetectorBase("BrAddressCandidateDetector", PiiType.Address, "br.address", 337)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrAddress.Scan(rawText);
+}
+
+public sealed class BrNameCandidateDetector() : BrCandidateDetectorBase("BrNameCandidateDetector", PiiType.Name, "br.name", 357)
+{
+    private protected override IReadOnlyList<BrHit> Scan(string rawText) => BrName.Scan(rawText);
+}
+
+public static class BrIntegrationCandidates
+{
+    public static IReadOnlyList<DetectorId> DetectorIds { get; } = Array.AsReadOnly(
+    [
+        DetectorId.Create("br.cpf"), DetectorId.Create("br.cnpj"), DetectorId.Create("br.cns"), DetectorId.Create("br.pis"), DetectorId.Create("br.cnh"),
+        DetectorId.Create("br.rg"), DetectorId.Create("br.passport"), DetectorId.Create("br.pix"), DetectorId.Create("br.bank_account"), DetectorId.Create("br.phone"),
+        DetectorId.Create("br.address"), DetectorId.Create("br.name"),
+    ]);
+
+    public static IReadOnlyList<IDetector> CreateDetectors() => Array.AsReadOnly<IDetector>(
+    [
+        new BrCpfCandidateDetector(), new BrCnpjCandidateDetector(), new BrCnsCandidateDetector(), new BrPisCandidateDetector(), new BrCnhCandidateDetector(),
+        new BrRgCandidateDetector(), new BrPassportCandidateDetector(), new BrPixCandidateDetector(), new BrBankAccountCandidateDetector(), new BrPhoneCandidateDetector(),
+        new BrAddressCandidateDetector(), new BrNameCandidateDetector(),
+    ]);
+}

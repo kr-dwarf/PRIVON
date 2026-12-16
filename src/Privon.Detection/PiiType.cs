@@ -64,4 +64,14 @@ public enum PiiType
     UkUtr,
     UkPassport,
     UkDrivingLicence,
+
+    // ---- appended by PRIVON 0.4.3 (Brazil pack); ordinals 30..37. Ordinals 0..29 are untouched. ----
+    BrCpf,
+    BrCnpj,
+    BrHealthNumber,
+    BrSocialNumber,
+    BrDrivingLicence,
+    BrIdentityCard,
+    BrPassport,
+    BrPixKey,
 }

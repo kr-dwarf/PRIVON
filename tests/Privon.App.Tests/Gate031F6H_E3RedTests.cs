@@ -1043,6 +1043,47 @@ public class Gate031F6H_E3RedTests
         public bool ThrowOnRead { get; set; }
         public bool ReadWasAttempted { get; private set; }
 
+        // R11 only (null for every other test): the session's write and flush do not COMPLETE until the test releases them.
+        private TaskCompletionSource? _writeHold;
+        private TaskCompletionSource? _flushHold;
+        private volatile bool _flushed;
+
+        public TaskCompletionSource WriteStartedSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource FlushStartedSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReadAfterFlushSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task WriteStarted => WriteStartedSource.Task;
+        public Task FlushStarted => FlushStartedSource.Task;
+        public Task ReadAfterFlush => ReadAfterFlushSource.Task;
+
+        public void HoldAckWriteAndFlush()
+        {
+            _writeHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _flushHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public void CompleteWrite() => _writeHold!.SetResult();
+        public void CompleteFlush() => _flushHold!.SetResult();
+
+        public override Task FlushAsync(CancellationToken cancellationToken)
+        {
+            if (_flushHold is not { } hold) return base.FlushAsync(cancellationToken);
+            FlushStartedSource.TrySetResult();
+            return CompleteAfter(hold.Task);
+
+            async Task CompleteAfter(Task released)
+            {
+                await released;
+                _flushed = true;
+            }
+        }
+
+        private async Task HeldWriteAsync(Task released, byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            WriteStartedSource.TrySetResult();
+            await released;
+            await _fromSession.WriteAsync(buffer, offset, count, cancellationToken);
+        }
+
         public Task WriteFromBrowserAsync(byte[] data) => _toSession.WriteAsync(data, 0, data.Length);
         public void CloseBrowserWriteSide() => _toSession.CloseWriteSide();
 
@@ -1068,6 +1109,7 @@ public class Gate031F6H_E3RedTests
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
             ReadWasAttempted = true;
+            if (_flushed) ReadAfterFlushSource.TrySetResult();
             return ThrowOnRead
                 ? throw new IOException("scripted read failure")
                 : _toSession.ReadAsync(buffer, offset, count, cancellationToken);
@@ -1082,7 +1124,9 @@ public class Gate031F6H_E3RedTests
         }
 
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            ThrowOnWrite ? throw new IOException("scripted write failure") : _fromSession.WriteAsync(buffer, offset, count, cancellationToken);
+            ThrowOnWrite ? throw new IOException("scripted write failure")
+            : _writeHold is { } hold ? HeldWriteAsync(hold.Task, buffer, offset, count, cancellationToken)
+            : _fromSession.WriteAsync(buffer, offset, count, cancellationToken);
 
         public override void Flush() { }
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
@@ -1165,6 +1209,7 @@ public class Gate031F6H_E3RedTests
         var registry = CreateRegistry();
         var manager = CreateManager(registry);
         var transport = new ScriptedSessionTransport { ThrowOnWrite = false };
+        transport.HoldAckWriteAndFlush();
         var binding = CreateTrustedChromeFakeBinding(5050, out _);
         var budget = CreateBudget(4);
         object lease = await AcquireAsync(budget);
@@ -1175,10 +1220,23 @@ public class Gate031F6H_E3RedTests
 
         await transport.WriteFromBrowserAsync(HelloFrame());
 
-        // Immediately after Hello is sent -- before the test has drained the Ack -- the manager must
-        // not yet report an accepted session (the registry entry may already exist; that window is
-        // expected and frozen per R11).
+        // The Ack write has started and has not completed. (Whether the peer has DRAINED the Ack says nothing about this: an in-memory write completes without it.)
+        await transport.WriteStarted.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotEqual("Accepted", SessionState(session));
         Assert.False(ManagerTryGetAccepted(manager, 5050, out _));
+
+        // Written, but the flush has not completed. The registry entry may already exist; that window is expected and frozen per R11.
+        transport.CompleteWrite();
+        await transport.FlushStarted.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotEqual("Accepted", SessionState(session));
+        Assert.False(ManagerTryGetAccepted(manager, 5050, out _));
+
+        // Both completed. The session asks for its next frame only after it has promoted itself, so that read is the signal to look -- no timing assumption.
+        transport.CompleteFlush();
+        await transport.ReadAfterFlush.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("Accepted", SessionState(session));
+        Assert.True(ManagerTryGetAccepted(manager, 5050, out var found));
+        Assert.Same(session, found);
 
         SessionClose(session);
     }

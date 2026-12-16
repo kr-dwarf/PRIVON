@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Privon.App/Privon.App.csproj" />
     <Project Path="src/Privon.Browser/Privon.Browser.csproj" />
+    <Project Path="src/Privon.BrProductIntegration/Privon.BrProductIntegration.csproj" />
     <Project Path="src/Privon.Core/Privon.Core.csproj" />
     <Project Path="src/Privon.Detection/Privon.Detection.csproj" />
     <Project Path="src/Privon.JpProductIntegration/Privon.JpProductIntegration.csproj" />
@@ -14,6 +15,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Privon.App.Tests/Privon.App.Tests.csproj" />
+    <Project Path="tests/Privon.BrProductIntegration.Tests/Privon.BrProductIntegration.Tests.csproj" />
     <Project Path="tests/Privon.Core.Tests/Privon.Core.Tests.csproj" />
     <Project Path="tests/Privon.Detection.Tests/Privon.Detection.Tests.csproj" />
     <Project Path="tests/Privon.JpProductIntegration.Tests/Privon.JpProductIntegration.Tests.csproj" />
