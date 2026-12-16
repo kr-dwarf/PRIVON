@@ -476,5 +476,6 @@ G1-4(긴 연속 문자열 결함)는 Controller가 자동 코디네이터 시험
 | 격리 QA | 후보 `in4`(`in3` 대체, `in2`·`in3` 실행 보류) 전달 자료 준비 완료, **NOT_RUN** |
 | Controller 결정 완료 | 이메일 주소와 겹치는 Level 3 값(인도·브라질)은 Level 3을 유지하며 주소 전체를 덮는다(in-pack.md "E-mail addresses", br-pack.md). Opus 좁은 검토 ACCEPT |
 | G1-4 후보 밀집 입력 | **수정함(0.4.4)**: 40만 자·후보 약 5.7만 개의 실제 코디네이터 종료 실패(17 s/전체 팩 34 s) → 0.9 s/2.0 s. `OverlapResolver`·`AliasReplacer.Apply`·옵트인 해결기(`CandidateResolver` R1·R2·R5)를 결과 동일하게 near-linear로 바꿨고, 이전 구현 기준 코드와의 동등성(무작위·golden digest 4,600건·분리 컴파일 차등 약 94만 줄)과 5만·10만·40만 자 코디네이터 시험(후속 보호·stale write 거부·`Verified`·종료)으로 확인. Opus 좁은 검토 2회 ACCEPT |
-| Controller 결정 대기 | (1) 브라질 Level 2 이하 값이 주소 안에 완전히 들어 있고 이메일 범주가 꺼진 경우의 정책(현행: 주소를 따름), (2) 알려진 한계(in-pack.md): 숫자에 붙은 이름, 다른 숫자 묶음이 이어지는 그룹 Aadhaar 두 입력, 겹침 그룹 안 R4 제곱 |
+| Controller 결정 완료(2026-12-17) | 브라질 Level 2 이하 값이 주소 안에 완전히 들어 있으면 이메일 범주를 따른다(인도와 같은 정책, Level 3은 약화하지 않음). 동결 `CandidateResolver`·`OverlapComponentBuilder`의 G1-4 성능 수정 변경 승인(D3B0-A 계약·결과 동일). `in4`로 격리 QA 진행 승인 |
+| 기록된 한계(보존) | 알려진 한계(in-pack.md): 숫자에 붙은 이름, 다른 숫자 묶음이 이어지는 그룹 Aadhaar 두 입력, 겹침 그룹 안 R4 제곱 |
 | 열린 항목 | O-3(인도 Level 3까지 확대), W1b, T69-A 및 기존 이월 항목은 종결하지 않는다 |
