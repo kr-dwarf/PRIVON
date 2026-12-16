@@ -118,4 +118,45 @@ public sealed class InAadhaarPolicyTests
         Assert.Null(outcome.WritePlan);
         Assert.Null(outcome.DecisionPlan);
     }
+
+    // ------------------------------------------------------------------------------------------------------------------ India value inside an address (review of in1)
+    // The Level 3 policy, as it stands: a value that lies inside an address the Global detector reports is covered as part of that address (Level 2); a value the Global
+    // detector does not cover keeps Level 3, which protects the whole copy at once.
+
+    [Fact]
+    public void AnAddressHoldingAnIndiaValue_IsReplacedWhole()
+    {
+        Assert.Equal("[이메일1]", Process("ravi.ABCPD1234E@gmail.com").WritePlan!.ReplacementText);
+        Assert.Equal("[이메일1]", Process("ABCPD1234E (at) gmail.com").WritePlan!.ReplacementText);
+        Assert.Equal("[이메일1]", Process("ABCPD1234E@gmail(dot)com").WritePlan!.ReplacementText);
+    }
+
+    [Fact]
+    public void AValueTheGlobalDetectorDoesNotCover_KeepsLevel3_AndProtectsTheWholeCopyAtOnce()
+    {
+        var outcome = Process("ref ABCPD1234E@gmail.com- and Pincode: 560001");
+
+        string replaced = outcome.WritePlan!.ReplacementText;
+        Assert.DoesNotContain("ABCPD1234E", replaced, StringComparison.Ordinal);
+        Assert.DoesNotContain("560001", replaced, StringComparison.Ordinal);
+    }
+
+    // A decision for the Controller (reported, not changed here): the value inside an address no longer counts as a Level 3 value, so a Level 1 value elsewhere in the same copy
+    // keeps the whole copy waiting for the decision, the address included (the existing Level 1 rule). With India off the address alone is replaced at once.
+    [Fact]
+    public void AnAddressHoldingAnIndiaValue_NextToALevel1Value_WaitsForTheDecision()
+    {
+        var outcome = Process("ravi.ABCPD1234E@gmail.com and Pincode: 560001");
+
+        Assert.Null(outcome.WritePlan);
+        Assert.Equal(RiskLevel.Level1, Assert.Single(outcome.DecisionPlan!.Items).RiskLevel);
+    }
+
+    [Fact]
+    public void AUpiAddress_KeepsItsLevel3Protection_NextToALevel1Value()
+    {
+        var outcome = Process("UPI ID: rahul@okaxis and Pincode: 560001");
+
+        Assert.Equal("UPI ID: [UPI-ID1] and Pincode: [주소1]", outcome.WritePlan!.ReplacementText);
+    }
 }

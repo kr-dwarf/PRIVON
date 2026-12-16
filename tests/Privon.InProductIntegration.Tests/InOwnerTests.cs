@@ -291,6 +291,167 @@ public sealed class InOwnerTests
         }
     }
 
+    // ------------------------------------------------------------------------------------------------------------------ e-mail overlap against the REAL Global detector (review of in1)
+    // The question is never "does this look like an address" but "did global.email report a candidate that covers the value". Forms the Global detector accepts must be
+    // covered whole (also behind a run of more than 80 characters and in its "(at)" and "(dot)" spellings); forms it rejects must leave the India value at its own level.
+
+    private static readonly string LongRun = new('x', 120);
+
+    public static TheoryData<string> AddressesTheGlobalDetectorAccepts() =>
+    [
+        "mail ABCPD1234E." + LongRun + "@gmail.com",                          // the value is more than 80 characters away from the "@"
+        "mail Aadhaar: 2341 2341 2346 and 234123412346." + LongRun + "@gmail.com",
+        "mail ABCPD1234E (at) gmail.com",
+        "mail ravi.ABCPD1234E [at] gmail (dot) com",
+        "mail ABCPD1234E@gmail(dot)com",
+        "mail ABCPD1234E@gmail (dot) com",
+        "mail PAN: ABCPD1234E@gmail.com",                                      // a label right before the value: the value ends at the "@"
+        "mail Aadhaar: 234123412346@gmail.com",
+        "mail ravi.27ABCPD1234E1Z5@gmail.co.in",
+        "mail ravi.ABCPD1234E@gmail.com and ravi.2341 2341 2346@x.com",
+    ];
+
+    public static TheoryData<string> AddressesTheGlobalDetectorRejects() =>
+    [
+        "mail ABCPD1234E@gmail.com-",                                          // a trailing hyphen: not an address for the Global detector
+        "mail ABCPD1234E@gmail.com1",
+        "mail ABCPD1234E@gmail.com@x",
+        "mail .ABCPD1234E@gmail.com",                                          // a dangling dot before the local part
+        "mail ABCPD1234E@gmail",                                               // no top-level domain
+        "follow @ABCPD1234E on X",
+        "Aadhaar: 2341 2341 2346@home",
+    ];
+
+    private static (IReadOnlyList<DetectionCandidate> Candidates, bool GlobalEmail) Candidates(string text, bool indiaOn)
+    {
+        var rig = MakeRig();
+        rig.Us.TurnOn();
+        rig.Jp.TurnOn();
+        rig.Uk.TurnOn();
+        rig.Br.TurnOn();
+        if (indiaOn) rig.In.TurnOn();
+        var all = rig.InOwner.CurrentPipeline().Detect(text).Candidates;
+        return (all, DetectionPipeline.CreateDefault().Detect(text).Candidates.Any(c => c.PiiType == PiiType.Email));
+    }
+
+    [Theory]
+    [MemberData(nameof(AddressesTheGlobalDetectorAccepts))]
+    public void An_address_the_global_detector_accepts_is_covered_whole_with_india_on(string text)
+    {
+        Assert.True(Candidates(text, indiaOn: false).GlobalEmail, "the Global detector must accept this form for the case to mean anything");
+        foreach (bool indiaOn in new[] { false, true })
+        {
+            var (all, _) = Candidates(text, indiaOn);
+            Assert.Contains(all, c => c.DetectorId!.Value == "global.email");
+            foreach (var email in all.Where(c => c.DetectorId!.Value == "global.email"))
+            {
+                // every position of every address the Global detector found is inside a candidate (the address itself, or a higher one that covers it)
+                for (int at = email.Span.Start; at < email.Span.End; at++)
+                {
+                    Assert.True(all.Any(c => c.Span.Start <= at && at < c.Span.End), $"india {(indiaOn ? "on" : "off")}: position {at} of the address is left in clear");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(AddressesTheGlobalDetectorAccepts))]
+    public void With_india_on_the_whole_address_is_one_email_candidate_and_no_india_value_outranks_it(string text)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        var emails = all.Where(c => c.DetectorId!.Value == "global.email").ToList();
+        Assert.NotEmpty(emails);
+        // no India candidate survives next to the address it sits in
+        Assert.DoesNotContain(all, c => IsIndia(c) && emails.Any(e => c.Span.Start >= e.Span.Start && c.Span.End <= e.Span.End));
+    }
+
+    [Theory]
+    [MemberData(nameof(AddressesTheGlobalDetectorRejects))]
+    public void A_form_the_global_detector_rejects_leaves_the_india_value_at_level_3(string text)
+    {
+        Assert.False(Candidates(text, indiaOn: false).GlobalEmail, "the Global detector must reject this form for the case to mean anything");
+        var (all, _) = Candidates(text, indiaOn: true);
+        var india = Assert.Single(all, IsIndia);
+        Assert.Equal(RiskLevel.Level3, india.RiskLevel);
+    }
+
+    [Fact]
+    public void An_upi_address_keeps_its_own_protection_also_with_an_india_value_inside_it()
+    {
+        foreach (var (text, expected) in new[] { ("UPI ID: rahul@okaxis", "rahul@okaxis"), ("UPI ID: 9876543210@ybl", "9876543210@ybl"), ("UPI ID: ravi.ABCPD1234E@okaxis", "ravi.ABCPD1234E@okaxis") })
+        {
+            var (all, _) = Candidates(text, indiaOn: true);
+            var one = Assert.Single(all);
+            Assert.Equal("in.upi", one.DetectorId!.Value);
+            Assert.Equal(RiskLevel.Level3, one.RiskLevel);
+            Assert.Equal(expected, text.Substring(one.Span.Start, one.Span.Length));
+        }
+    }
+
+    // The address lookup runs the Global detector once per scan and searches its spans. (At 20,000 repeats, 1.1 million characters and 60,000 candidates, the shared resolver
+    // alone takes about 30 seconds with or without this lookup: the known cost of a very large number of candidates, recorded as an open item, not part of this check.)
+    [Theory]
+    [InlineData(5_000, true)]
+    [InlineData(5_000, false)]
+    public void Many_india_values_and_many_addresses_are_scanned_in_bounded_time(int repeats, bool withAddresses)
+    {
+        string unit = withAddresses ? "Aadhaar: 2341 2341 2346 mail ravi.ABCPD1234E@gmail.com; " : "Aadhaar: 2341 2341 2346 PAN: ABCPD1234E; ";
+        string text = string.Concat(Enumerable.Repeat(unit, repeats));
+        var pipeline = AllOn();
+
+        var watch = Stopwatch.StartNew();
+        var candidates = pipeline.Detect(text).Candidates;
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{repeats} {withAddresses}: {watch.Elapsed}");
+        Assert.Equal(repeats, candidates.Count(c => c.DetectorId!.Value == "in.aadhaar"));
+        Assert.Equal(withAddresses ? repeats : 0, candidates.Count(c => c.DetectorId!.Value == "global.email"));
+    }
+
+    // Differential against the Global detector on random token soup (fixed seed): with India on, (1) every position of every address the Global detector reports is still inside a
+    // candidate, (2) no Level 3 India candidate lies inside such an address, (3) every address the Global detector reports is still reported.
+    [Fact]
+    public void On_random_soup_india_never_leaves_part_of_an_address_in_clear_and_never_lowers_a_value_outside_one()
+    {
+        string[] tokens =
+        [
+            "ABCPD1234E", "abcpd1234e", "ABCCD1234E", "2341 2341 2346", "234123412346", "27ABCPD1234E1Z5", "VID: 9123 4567 8901 2345", "Aadhaar: ", "PAN: ", "@", ".", "gmail.com",
+            "gmail", "(at)", "[at]", "(dot)", " (dot) ", "-", "_", "ravi", "x.y", "com", " ", " ", "\n", "mail ", new string('q', 90), "9876543210", "+91 98765 43210", "UPI ID: ", "rahul@okaxis",
+        ];
+        var random = new Random(20261216);
+        var rig = MakeRig();
+        rig.Us.TurnOn();
+        rig.Jp.TurnOn();
+        rig.Uk.TurnOn();
+        rig.Br.TurnOn();
+        var below = rig.InOwner.CurrentPipeline();
+        rig.In.TurnOn();
+        var on = rig.InOwner.CurrentPipeline();
+        for (int n = 0; n < 4000; n++)
+        {
+            string text = string.Concat(Enumerable.Range(0, random.Next(2, 14)).Select(_ => tokens[random.Next(tokens.Length)]));
+            var emailsBelow = below.Detect(text).Candidates.Where(c => c.DetectorId!.Value == "global.email").ToList();
+            var all = on.Detect(text).Candidates;
+            var emails = all.Where(c => c.DetectorId!.Value == "global.email").ToList();
+            var allEmailSpans = DetectionPipeline.CreateDefault().Detect(text).Candidates.Where(c => c.PiiType == PiiType.Email).ToList();
+
+            foreach (var email in allEmailSpans)
+            {
+                for (int at = email.Span.Start; at < email.Span.End; at++)
+                {
+                    Assert.True(all.Any(c => c.Span.Start <= at && at < c.Span.End), $"left in clear at {at}: {text.Replace("\n", "\\n")}");
+                }
+            }
+
+            foreach (var india in all.Where(c => IsIndia(c) && c.DetectorId!.Value != "in.upi" && c.RiskLevel == RiskLevel.Level3))
+            {
+                Assert.DoesNotContain(allEmailSpans, e => e.Span.Start <= india.Span.Start && india.Span.End <= e.Span.End);
+            }
+
+            Assert.True(emailsBelow.Count <= emails.Count + all.Count(IsIndia), $"an address was lost: {text.Replace("\n", "\\n")}");
+        }
+    }
+
     // The G1-4 family, through the whole composed pipeline (the product's own composition, every pack on): a long run is scanned in bounded time and the value after it is
     // still found. The bound is the product's worker stop timeout; it separates linear from quadratic.
     [Theory]

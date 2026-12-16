@@ -85,7 +85,12 @@ The IFSC (`HDFC0001234`) identifies a bank branch and is public; it is **not** r
 
 ### E-mail addresses
 
-An Indian value inside an e-mail address (`rahul.ABCPD1234E@gmail.com`, `ravi234123412346kumar@gmail.com`) is lowered to Level 2 so that the longer address candidate covers the **whole** address; the shared resolver prefers a higher level over a longer span, and a Level 3 value inside an address would otherwise leave the rest of the address in clear. A UPI address (it holds an `@` by definition) is exempt.
+The question is asked of the **real Global e-mail detector**, not of a second grammar kept in this pack: the detector runs once per scan (only when an India value exists) and the pack uses the spans it reports, in every spelling it accepts (`user@host.tld`, `user (at) host.tld`, `user@host(dot)tld`, no length limit) and with its own boundary rules. An India value that lies inside such an address, or overlaps one without covering it, is **left to the address**: the shared resolver prefers a higher level and then more evidence over a longer span, so the value would otherwise leave part of the address in clear. A value that covers a whole address (an address line holding an e-mail) stays. Consequences, stated as the current behaviour:
+
+- Where the Global detector reports no address (`ABCPD1234E@gmail.com-`, `ABCPD1234E@gmail`, a dangling dot before it), nothing covers the value, so it **keeps its level**: a Level 3 value there protects the whole copy at once as usual.
+- A value left to an address no longer counts as a Level 3 value. A Level 1 value elsewhere in the same copy (for example `Pincode: 560001`) therefore keeps the whole copy, the address included, waiting for the decision (the existing Level 1 rule); with India off the address alone would be replaced at once. Whether such a value should instead keep Level 3 by widening its span to the whole address is a **decision for the Controller**, not made here.
+- A UPI address contains an `@` by definition and is exempt, but a UPI-shaped value followed by `(dot)` is an address written the obfuscated way and is left to the e-mail detector.
+- A phone number written with a space inside a malformed address (`+91 98765 43210@x.yz`) is left to the address; the digits outside the address are then not covered, exactly as with India off.
 
 ### Languages
 
@@ -116,6 +121,7 @@ Known accepted false positives: a house token followed by a place-like capitalis
 
 - With every pack on, each Indian test value is covered by exactly one candidate and no digit of it is left outside a placeholder; text without Indian values yields identical candidates with India on and off, for every combination of the other four packs (16 combinations).
 - A number two families read gets one candidate: a Korean mobile number stays `kr.phone`, a UK mobile behind `Tel:` stays `uk.phone`, a card number stays `global.card`, a GSTIN is one `in.gstin` and no `in.pan`, an e-mail address stays `global.email`, a Brazilian CPF mask stays `br.cpf`. A labelled VID that also passes the card check is covered once.
+- Differential against the Global detector on random token soup (fixed seeds, 4,000 in the suite, 50,000 more in two one-off runs): with India on, every position of every address the Global detector reports is still inside a candidate, and no India value outranks an address it lies in.
 - `Full Name: <name>` is read by the UK pack too; with both on, the shared resolver keeps one candidate (the UK one, the lower rank). The India name rules that no other pack reads are the relation words (S/o, D/o, W/o, C/o) and the India-only labels.
 - A phone number behind a phone label is read only as ten mobile digits so that another country's number behind the same label is not read twice (see *Phone*).
 

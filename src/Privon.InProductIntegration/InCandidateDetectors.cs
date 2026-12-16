@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.InProductIntegration;
 
@@ -34,7 +36,8 @@ public abstract class InCandidateDetectorBase : IDetector
 
     private protected abstract IReadOnlyList<InHit> Scan(string rawText);
 
-    // An India value inside an e-mail address never outranks the address itself (see InHits.InEmailAddress). A UPI address contains an "@" by definition and is exempt.
+    // An India value that starts inside, or runs out of, an address the Global e-mail detector reports is left to that address (see InEmailCover): the shared resolver prefers a
+    // higher level and then more evidence over a longer span, so such a value would otherwise leave part of the address in clear. A UPI address contains an "@" by definition and is exempt.
     private protected virtual bool LowerInsideEmailAddress => true;
 
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
@@ -47,10 +50,12 @@ public abstract class InCandidateDetectorBase : IDetector
         var candidates = new List<DetectionCandidate>(hits.Count);
         foreach (var hit in hits)
         {
+            if (LowerInsideEmailAddress && InEmailCover.LeavesToAddress(context, hit.Start, hit.Length)) continue;
+
             candidates.Add(new DetectionCandidate(
                 _type,
                 new RawSpan(hit.Start, hit.Length),
-                LowerInsideEmailAddress && hit.Level == RiskLevel.Level3 && InHits.InEmailAddress(text, hit.Start, hit.Length) ? RiskLevel.Level2 : hit.Level,
+                hit.Level,
                 hit.Confidence,
                 new CanonicalValue(_type, InPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
                 Name,
@@ -165,4 +170,78 @@ public static class InIntegrationCandidates
         new InAddressCandidateDetector(),
         new InNameCandidateDetector(),
     ]);
+}
+
+/// <summary>
+/// Whether an India value is left to an address the REAL Global e-mail detector reports. The answer is the Global detector's own (its "(at)" and "(dot)" spellings, its boundary
+/// rules, no length limit), never a second grammar kept here: if it reports no address there, the value is the pack's own and keeps its level. A value is left to the address when
+/// it lies inside one, or overlaps one without covering it (a value that covers a whole address, such as an address line holding an e-mail, stays and covers it).
+/// The detector runs at most once per scan (the context is shared by all India detectors) and the lookup is a binary search over the sorted spans.
+/// </summary>
+internal static class InEmailCover
+{
+    private static readonly EmailDetector Email = new();
+
+    private sealed class Spans(int[] starts, int[] ends, int[] maxEndUpTo)
+    {
+        public int[] Starts { get; } = starts;
+
+        public int[] Ends { get; } = ends;
+
+        /// <summary>The largest end among the spans up to this position in the sorted order.</summary>
+        public int[] MaxEndUpTo { get; } = maxEndUpTo;
+    }
+
+    private static readonly ConditionalWeakTable<DetectionContext, Spans> Cache = new();
+
+    public static bool LeavesToAddress(DetectionContext context, int start, int length)
+    {
+        var spans = Cache.GetValue(context, Build);
+        if (spans.Starts.Length == 0) return false;
+        int end = start + length;
+
+        // (1) an address that starts before the value and reaches into it
+        int before = LastStartingBefore(spans.Starts, start);
+        if (before >= 0 && spans.MaxEndUpTo[before] > start) return true;
+
+        // (2) an address that starts inside the value and runs past its end
+        for (int i = before + 1; i < spans.Starts.Length && spans.Starts[i] < end; i++)
+        {
+            if (spans.Ends[i] > end) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The last index whose start is below <paramref name="position"/>, or -1.</summary>
+    private static int LastStartingBefore(int[] starts, int position)
+    {
+        int lo = 0, hi = starts.Length - 1, last = -1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (starts[mid] < position) { last = mid; lo = mid + 1; }
+            else hi = mid - 1;
+        }
+
+        return last;
+    }
+
+    private static Spans Build(DetectionContext context)
+    {
+        var found = Email.Detect(context).Select(c => (c.Span.Start, c.Span.End)).OrderBy(x => x.Start).ToArray();
+        var starts = new int[found.Length];
+        var ends = new int[found.Length];
+        var maxEnd = new int[found.Length];
+        int running = 0;
+        for (int i = 0; i < found.Length; i++)
+        {
+            starts[i] = found[i].Start;
+            ends[i] = found[i].End;
+            running = Math.Max(running, found[i].End);
+            maxEnd[i] = running;
+        }
+
+        return new Spans(starts, ends, maxEnd);
+    }
 }

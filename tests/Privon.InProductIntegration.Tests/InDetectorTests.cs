@@ -322,6 +322,7 @@ public sealed class InDetectorTests
     [InlineData("rahul.sharma@okaxis")]                 // no label: no handle list is embedded
     [InlineData("contact me at rahul@ybl")]
     [InlineData("UPI: john@example.com")]               // a dotted domain is an e-mail address
+    [InlineData("UPI: john@example(dot)com")]           // so is one written with "(dot)"
     [InlineData("UPI: @ybl")]
     [InlineData("UPI: a@ybl")]                          // one-character local part
     public void An_unlabelled_upi_id_or_an_email_address_is_not_a_upi_candidate(string text) => None(text, "in.upi");

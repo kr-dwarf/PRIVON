@@ -151,26 +151,6 @@ internal static class InHits
         return kept;
     }
 
-    private const int EmailReach = 80;
-
-    /// <summary>True when the span stands inside an e-mail address (in its local part or its domain): the shared resolver prefers a higher level over a longer span, so an India
-    /// value of Level 3 inside an address would leave the rest of the address in clear. Such a value is lowered to Level 2 and the longer e-mail candidate covers the whole address.</summary>
-    private static readonly Regex DottedDomain = InPatterns.Make(@"\G[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}");
-
-    public static bool InEmailAddress(string text, int start, int length)
-    {
-        static bool Part(char ch) => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '%' or '+' or '-';
-
-        int after = start + length;
-        while (after < text.Length && after - start < EmailReach && Part(text[after])) after++;
-        if (after < text.Length && text[after] == '@') return DottedDomain.IsMatch(text, after + 1);     // in the local part: only when a dotted domain follows
-
-        int before = start - 1;
-        while (before >= 0 && start - before < EmailReach && Part(text[before])) before--;
-        // In the domain: only when the domain after the "@" is a dotted one that reaches past the value.
-        return before >= 0 && text[before] == '@' && DottedDomain.Match(text, before + 1) is { Success: true } m && m.Index + m.Length >= start + length;
-    }
-
     /// <summary>Adds one hit for every match of <paramref name="pattern"/> whose "v" group <paramref name="canonical"/> accepts (returns non-null).</summary>
     public static void Add(
         List<InHit> hits, Regex pattern, string text, Func<string, string?> canonical, RiskLevel level, DetectionConfidence confidence, ResolutionEvidence evidence)
@@ -427,7 +407,7 @@ public static class InUpi
 {
     private static readonly Regex Labelled = InPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?:upi(?:[ ](?:id|address))?|vpa|virtual[ ]payment[ ]address|bhim)" + InPatterns.GapOpt +
-        InPatterns.Start + @"(?<v>[A-Za-z0-9][A-Za-z0-9._\-]{1,63}@[A-Za-z][A-Za-z0-9]{2,31})" + @"(?![\p{L}\p{N}@])(?![.\-][\p{L}\p{N}])", ignoreCase: true);
+        InPatterns.Start + @"(?<v>[A-Za-z0-9][A-Za-z0-9._\-]{1,63}@[A-Za-z][A-Za-z0-9]{2,31})" + @"(?![\p{L}\p{N}@])(?![.\-][\p{L}\p{N}])(?!\s*\(\s*dot\s*\))", ignoreCase: true);
 
     internal static IReadOnlyList<InHit> Scan(string text)
     {
