@@ -1,7 +1,7 @@
 # Brazil country pack (PRIVON 0.4.3, work package BR-WP01)
 
 This document records what the Brazil pack detects, on what official basis, what it deliberately does **not** detect, what could not be verified against a primary text, and how it is wired into the product.
-It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is **released in v0.4.3-beta** (a pre-release published 2026-12-16, tag on `main` `0feff91`); [release-gate.md](release-gate.md) records what is and is not verified.
+It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is **released in v0.4.3-beta** (a pre-release published 2026-12-16, tag on `main` `0feff91`; its handling of values that overlap an e-mail address changed in v0.4.4-beta, see below); [release-gate.md](release-gate.md) records what is and is not verified.
 
 ## Policy
 
