@@ -606,6 +606,23 @@ public sealed class InOwnerTests
         Assert.StartsWith(name, found[0], StringComparison.Ordinal);
     }
 
+    // The India values (address, phone) glued to the next line through an address (`...411001@a.in.Flat 1`) chain like the Brazilian ones: scanned in bounded time.
+    [Theory]
+    [InlineData("Flat 1, MG Road, Pune 411001@a.in.")]
+    [InlineData("Rua das Flores, 123@a.in.")]
+    [InlineData("Mobile: 98765 43210@a.in.")]
+    public void Glued_lines_that_chain_through_addresses_are_scanned_in_bounded_time_with_every_pack_on(string unit)
+    {
+        string text = string.Concat(Enumerable.Repeat(unit, 400_000 / unit.Length));
+        var watch = Stopwatch.StartNew();
+        var candidates = AllOn().Detect(text).Candidates;
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), watch.Elapsed.ToString());
+        var ordered = candidates.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
+    }
+
     // A remainder that is only a single initial is not a candidate of its own (the address beside it covers the identifying part).
     [Fact]
     public void A_trivial_remainder_next_to_an_address_is_not_a_candidate()

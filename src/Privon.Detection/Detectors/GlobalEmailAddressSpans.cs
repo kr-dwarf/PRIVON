@@ -163,6 +163,103 @@ public static class GlobalEmailAddressSpans
         if (significant >= 3) result.Add((from, to - from));
     }
 
+    public enum PieceKind { Value, EmailRemainder }
+
+    /// <summary>One range a country pack's detector emits for a value below Level 3 (<see cref="HitIndex"/> is the index of the value in the list given to <see cref="PlanBelowLevel3"/>).</summary>
+    public readonly record struct BelowLevel3Piece(int HitIndex, int Start, int Length, PieceKind Kind);
+
+    /// <summary>
+    /// Plans everything ONE detector emits for its values below Level 3 where Global addresses overlap them (see <see cref="CoverBelowLevel3"/>): the value ranges, the e-mail
+    /// remainders (only outside every value range of the detector, so that two of its candidates never cover the same text), and, where a value was kept whole or widened, the value's
+    /// outside parts as fallbacks (shorter than the cover and of the same rank: they survive only if the cover itself loses to another candidate of its overlap group). An address that
+    /// overlaps more than one value of the detector (a glued run such as "...123@a.in.Rua das ...") is NOT kept across them: each such value keeps only its part outside the address (the
+    /// previous handling), because keeping every value whole would chain the whole text into one overlap group, and the shared resolver is quadratic inside a group.
+    /// </summary>
+    public static IReadOnlyList<BelowLevel3Piece> PlanBelowLevel3(DetectionContext context, IReadOnlyList<(int Start, int Length, RiskLevel Level)> values, int valueRank)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(values);
+        var pieces = new List<BelowLevel3Piece>(values.Count);
+
+        // Addresses that overlap more than one value of this detector.
+        var perAddress = new Dictionary<(int, int), int>();
+        for (int v = 0; v < values.Count; v++)
+        {
+            foreach (var (s, e) in Overlapping(context, values[v].Start, values[v].Start + values[v].Length))
+                perAddress[(s, e)] = perAddress.GetValueOrDefault((s, e)) + 1;
+        }
+
+        var coverSpans = new List<(int Start, int End, int Number)>(values.Count);
+        var fallbacks = new List<(int Hit, int Start, int Length)>();
+        var pendingRemainders = new HashSet<(int Start, int Length, int Hit)>();
+        var seenRemainders = new HashSet<(int, int)>();
+        for (int v = 0; v < values.Count; v++)
+        {
+            var (start, length, level) = values[v];
+            bool chained = false;
+            foreach (var address in Overlapping(context, start, start + length))
+                if (perAddress[(address.Start, address.End)] > 1) chained = true;
+
+            if (chained)
+            {
+                foreach (var (ps, pl) in OutsideParts(context, start, length)) pieces.Add(new BelowLevel3Piece(v, ps, pl, PieceKind.Value));
+                continue;
+            }
+
+            var cover = CoverBelowLevel3(context, start, length, level, valueRank);
+            foreach (var (cs, cl) in cover.Values)
+            {
+                pieces.Add(new BelowLevel3Piece(v, cs, cl, PieceKind.Value));
+                coverSpans.Add((cs, cs + cl, v));
+            }
+
+            if (cover.EmailRemainders.Count > 0 || cover.Values.Count != 1 || cover.Values[0] != (start, length))
+            {
+                foreach (var (ps, pl) in OutsideParts(context, start, length))
+                    if (!cover.Values.Contains((ps, pl))) fallbacks.Add((v, ps, pl));
+            }
+
+            foreach (var (rs, rl) in cover.EmailRemainders)
+                if (seenRemainders.Add((rs, rl))) pendingRemainders.Add((rs, rl, v));
+        }
+
+        var index = new CoverIndex(coverSpans);
+        string text = context.View.RawText;
+        foreach (var (rs, rl, hit) in pendingRemainders)
+        {
+            var free = new List<(int Start, int End)> { (rs, rs + rl) };
+            foreach (var (cs, ce, _) in index.Overlapping(rs, rs + rl))
+            {
+                var next = new List<(int Start, int End)>(free.Count + 1);
+                foreach (var (fs, fe) in free)
+                {
+                    if (ce <= fs || fe <= cs) { next.Add((fs, fe)); continue; }
+                    if (fs < cs) next.Add((fs, cs));
+                    if (ce < fe) next.Add((ce, fe));
+                }
+
+                free = next;
+            }
+
+            foreach (var (fs, fe) in free)
+            {
+                var part = new List<(int, int)>(1);
+                AddTrimmed(part, text, fs, fe);
+                foreach (var (ps, pl) in part) pieces.Add(new BelowLevel3Piece(hit, ps, pl, PieceKind.EmailRemainder));
+            }
+        }
+
+        var emitted = new HashSet<(int, int)>();
+        foreach (var (hit, fs, fl) in fallbacks)
+        {
+            // Not where ANOTHER value's cover lies (two candidates of one detector must not tie), and once per range.
+            if (index.Overlapping(fs, fs + fl).Any(c => c.Number != hit)) continue;
+            if (emitted.Add((fs, fl))) pieces.Add(new BelowLevel3Piece(hit, fs, fl, PieceKind.Value));
+        }
+
+        return pieces;
+    }
+
     /// <summary>
     /// Removes the ties among the candidates ONE detector emits: two candidates of one detector at the same level with the same span length that overlap are equal on every
     /// arbitration key, and the shared resolver refuses such a tie (and the whole scan with it). Of two such candidates the one that starts first is kept as it is and the other
@@ -193,30 +290,36 @@ public static class GlobalEmailAddressSpans
                 }
                 else
                 {
-                    var cluster = byStart.GetRange(i, j - i);
-                    bool changed = true;
-                    while (changed)
+                    // In start order, each candidate that ties with one already kept (same length, overlapping) keeps only the parts outside it (a part is shorter, so it is
+                    // checked again against the kept ones).
+                    var kept = new List<DetectionCandidate>(j - i);
+                    var pending = new Stack<DetectionCandidate>();
+                    foreach (var candidate in byStart.GetRange(i, j - i))
                     {
-                        changed = false;
-                        for (int a = 0; a < cluster.Count && !changed; a++)
+                        pending.Push(candidate);
+                        while (pending.Count > 0)
                         {
-                            for (int b = 0; b < cluster.Count && !changed; b++)
+                            var p = pending.Pop();
+                            DetectionCandidate? tie = null;
+                            foreach (var k in kept)
                             {
-                                if (a == b || cluster[a].Span.Length != cluster[b].Span.Length || !cluster[a].Span.OverlapsWith(cluster[b].Span)) continue;
-                                if (cluster[a].Span.Start > cluster[b].Span.Start || (cluster[a].Span.Start == cluster[b].Span.Start && a > b)) continue;       // a is the one that stays
-                                var loser = cluster[b];
-                                cluster.RemoveAt(b);
-                                var parts = new List<(int, int)>(2);
-                                if (loser.Span.Start < cluster.ElementAtOrDefault(b < a ? a - 1 : a)!.Span.Start) { }
-                                var keep = cluster[b < a ? a - 1 : a].Span;
-                                if (loser.Span.Start < keep.Start) AddTrimmed(parts, text, loser.Span.Start, Math.Min(keep.Start, loser.Span.End));
-                                if (loser.Span.End > keep.End) AddTrimmed(parts, text, Math.Max(keep.End, loser.Span.Start), loser.Span.End);
-                                foreach (var (ps, pl) in parts) cluster.Add(loser with { Span = new RawSpan(ps, pl) });
-                                changed = true;
+                                if (k.Span.Length == p.Span.Length && k.Span.OverlapsWith(p.Span)) { tie = k; break; }
                             }
+
+                            if (tie is null)
+                            {
+                                kept.Add(p);
+                                continue;
+                            }
+
+                            var parts = new List<(int, int)>(2);
+                            if (p.Span.Start < tie.Span.Start) AddTrimmed(parts, text, p.Span.Start, Math.Min(tie.Span.Start, p.Span.End));
+                            if (p.Span.End > tie.Span.End) AddTrimmed(parts, text, Math.Max(tie.Span.End, p.Span.Start), p.Span.End);
+                            foreach (var (ps, pl) in parts) pending.Push(p with { Span = new RawSpan(ps, pl) });
                         }
                     }
 
+                    var cluster = kept;
                     result.AddRange(cluster);
                 }
 

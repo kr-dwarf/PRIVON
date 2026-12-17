@@ -63,107 +63,33 @@ public abstract class InCandidateDetectorBase : IDetector
         // Level 3 values that overlap an address are widened to cover it; two values of this detector in one address (or in two addresses one value spans) would then be two
         // candidates of the same detector with the same span or an overlapping one, tied on every key, which the shared resolver refuses (and the whole scan with it). They are
         // merged into ONE candidate (the first value's identity) over the union of their spans: the whole address is covered either way.
+        // A LEVEL 3 value that overlaps an address the REAL Global e-mail detector reports covers the whole address (the value together with the address): a category setting,
+        // a trusted target or a user exception for e-mail cannot then weaken it, and no part of the address stays in clear next to it. Two such values of this detector in one
+        // address would be two candidates with the same span, tied on every key, which the shared resolver refuses (and the whole scan with it): they are merged into ONE candidate
+        // (the first value's identity) over the union of their spans.
         List<(int Start, int End, InHit Hit)>? widened = null;
-        var remainders = new HashSet<(int, int)>();
-        var pendingRemainders = new List<(InHit Hit, int Start, int Length)>();
-        var coverSpans = new List<(int Start, int End, int Number)>();
-        CoverIndex? coverIndex = null;
-        List<(InHit Hit, int Start, int Length, int Number)>? fallbacks = null;
-        int hitNumber = 0;
+        var below = new List<InHit>();
         foreach (var hit in hits)
         {
-            if (hit.Level == RiskLevel.Level3)
+            if (hit.Level != RiskLevel.Level3)
             {
-                var (start, length) = GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length);
-                (widened ??= []).Add((start, start + length, hit));
+                below.Add(hit);
                 continue;
             }
 
-            var cover = GlobalEmailAddressSpans.CoverBelowLevel3(context, hit.Start, hit.Length, hit.Level, ResolutionRank);
-            foreach (var (start, length) in cover.Values)
-            {
-                candidates.Add(Make(hit, start, length));
-                coverSpans.Add((start, start + length, hitNumber));
-            }
-
-            // The whole (or widened) value can still lose to ANOTHER candidate of its overlap group; the part of the value outside the addresses is kept next to it as a fallback (it
-            // is shorter than the cover and has the same rank, so it only survives when the cover itself is suppressed).
-            if (cover.EmailRemainders.Count > 0 || cover.Values.Count != 1 || cover.Values[0] != (hit.Start, hit.Length))
-            {
-                var outside = GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length);
-                foreach (var (start, length) in outside)
-                {
-                    if (!cover.Values.Contains((start, length))) (fallbacks ??= []).Add((hit, start, length, hitNumber));
-                }
-            }
-
-            hitNumber++;
-            foreach (var (start, length) in cover.EmailRemainders)
-            {
-                // The part of an address outside a value that partly overlaps it is an e-mail value of its own: the e-mail setting decides it, never the protected range of the value.
-                // (Collected here and emitted below, outside every value this detector covers.)
-                if (remainders.Add((start, length))) pendingRemainders.Add((hit, start, length));
-            }
-
-            // The whole (or widened) value can still lose to ANOTHER candidate of its overlap group; the part of the value outside the addresses is kept next to it as a fallback (it
-            // is shorter than the cover and has the same rank, so it only survives when the cover itself is suppressed).
-            if (cover.EmailRemainders.Count > 0 || cover.Values.Count != 1 || cover.Values[0] != (hit.Start, hit.Length))
-            {
-                var outside = GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length);
-                foreach (var (start, length) in outside)
-                {
-                    if (!cover.Values.Contains((start, length))) (fallbacks ??= []).Add((hit, start, length, hitNumber));
-                }
-            }
-
-            hitNumber++;
-            foreach (var (start, length) in cover.EmailRemainders)
-            {
-                // The part of an address outside a value that partly overlaps it is an e-mail value of its own: the e-mail setting decides it, never the protected range of the value.
-                if (remainders.Add((start, length)))
-                    candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(start, length), RiskLevel.Level2, hit.Confidence,
-                        new CanonicalValue(PiiType.Email, InPatterns.Sanitize(text.Substring(start, length))), Name, DetectorId: Id, Evidence: hit.Evidence, ResolutionRank: ResolutionRank));
-            }
+            var (start, length) = GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length);
+            (widened ??= []).Add((start, start + length, hit));
         }
 
-        foreach (var (hit, start, length) in pendingRemainders)
+        // A value below Level 3 that only PARTLY overlaps an address stays whole and the rest of the address becomes an e-mail value of its own (see GlobalEmailAddressSpans); the
+        // other cases keep the part outside the address, or the whole value where no address overlaps it.
+        foreach (var piece in GlobalEmailAddressSpans.PlanBelowLevel3(context, [.. below.Select(h => (h.Start, h.Length, h.Level))], ResolutionRank))
         {
-            // The e-mail part outside EVERY value of this detector (a part inside another of its values is that value's: two candidates of one detector must not cover the same text).
-            var free = new List<(int Start, int End)> { (start, start + length) };
-            coverIndex ??= new CoverIndex(coverSpans);
-            foreach (var (cs, ce, _) in coverIndex.Overlapping(start, start + length))
-            {
-                var next = new List<(int Start, int End)>(free.Count + 1);
-                foreach (var (fs, fe) in free)
-                {
-                    if (ce <= fs || fe <= cs) { next.Add((fs, fe)); continue; }
-                    if (fs < cs) next.Add((fs, cs));
-                    if (ce < fe) next.Add((ce, fe));
-                }
-
-                free = next;
-            }
-
-            foreach (var (fs, fe) in free)
-            {
-                string piece = text.Substring(fs, fe - fs).Trim();
-                if (piece.Count(char.IsLetterOrDigit) < 3) continue;
-                int lead = text.Substring(fs, fe - fs).Length - text.Substring(fs, fe - fs).TrimStart().Length;
-                candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(fs + lead, piece.Length), RiskLevel.Level2, hit.Confidence,
-                    new CanonicalValue(PiiType.Email, InPatterns.Sanitize(piece)), Name, DetectorId: Id, Evidence: hit.Evidence, ResolutionRank: ResolutionRank));
-            }
-        }
-
-        if (fallbacks is not null)
-        {
-            var emitted = new HashSet<(int, int)>();
-            foreach (var (hit, start, length, number) in fallbacks)
-            {
-                // Not where ANOTHER hit's cover lies (two candidates of one detector never overlap with equal keys), and once per span.
-                coverIndex ??= new CoverIndex(coverSpans);
-                if (coverIndex.Overlapping(start, start + length).Any(c => c.Number != number)) continue;
-                if (emitted.Add((start, length))) candidates.Add(Make(hit, start, length));
-            }
+            var hit = below[piece.HitIndex];
+            if (piece.Kind == GlobalEmailAddressSpans.PieceKind.Value) candidates.Add(Make(hit, piece.Start, piece.Length));
+            else
+                candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(piece.Start, piece.Length), RiskLevel.Level2, hit.Confidence,
+                    new CanonicalValue(PiiType.Email, InPatterns.Sanitize(text.Substring(piece.Start, piece.Length))), Name, DetectorId: Id, Evidence: hit.Evidence, ResolutionRank: ResolutionRank));
         }
 
         if (widened is not null)

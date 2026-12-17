@@ -336,6 +336,22 @@ public sealed class BrOwnerTests
         Assert.Equal(2 * (200_000 / unit.Length), candidates.Count);            // the whole value and the rest of the address, for each unit
     }
 
+    // Review (Opus): an address that reaches from one address line into the NEXT (`123@a.in.Rua`) overlaps two values of one detector; keeping both whole chained the whole text into
+    // ONE overlap group, and the shared resolver is quadratic inside a group (21 s at 400,000 characters). Such an address follows the previous handling (each value keeps its part
+    // outside the address), which does not chain.
+    [Fact]
+    public void Glued_address_lines_that_chain_through_addresses_are_scanned_in_bounded_time()
+    {
+        string text = string.Concat(Enumerable.Repeat("Rua das Flores, 123@a.in.", 400_000 / 25));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var candidates = AllOn().Detect(text).Candidates;
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), watch.Elapsed.ToString());
+        var ordered = candidates.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
+    }
+
     // A value below Level 3 that only overlaps an address the real Global detector reports (the address starts inside it, or it contains an address) must leave neither the part
     // of the value outside the address nor the rest of the address in clear: the shared resolver never lets two candidates overlap, so the value keeps only the part outside the address.
     // (Before, the longer value won and "@mail.test" stayed in the text; or the address won and the front of the value stayed.)
