@@ -144,4 +144,39 @@ public sealed class CandidateResolverGoldenTests
         Assert.Equal(pairs, result.Suppressed.Count);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), watch.Elapsed.ToString());
     }
+
+    // One huge overlap group (every span overlaps its neighbours): R3 and R4 inside a group are near-linear, and the result is the greedy one.
+    [Fact]
+    public void ManyCandidatesInOneOverlapGroup_AreResolvedInBoundedTime()
+    {
+        const int count = 40_000;
+        var candidates = new List<DetectionCandidate>(count);
+        for (int i = 0; i < count; i++)
+        {
+            bool strong = i % 2 == 0;
+            candidates.Add(new DetectionCandidate(strong ? PiiType.Email : PiiType.Phone, new RawSpan(i * 5, strong ? 8 : 6), strong ? RiskLevel.Level2 : RiskLevel.Level1, DetectionConfidence.Medium,
+                new CanonicalValue(strong ? PiiType.Email : PiiType.Phone, "v"), "dense", DetectorId.Create(strong ? "global.email" : "a.one"), strong ? ResolutionEvidence.S : ResolutionEvidence.C, 10 + (i % 2)));
+        }
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = CandidateResolver.Resolve(new ResolutionInput(candidates, count * 5 + 10));
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), watch.Elapsed.ToString());
+        Assert.Equal(count / 2, result.Winners.Count(w => w.RiskLevel == RiskLevel.Level2));
+        Assert.Equal(result.Winners.Count + result.Suppressed.Count, count);
+    }
+
+    [Fact]
+    public void AnAmbiguousPairInsideALargeGroup_IsStillRefused()
+    {
+        var candidates = new List<DetectionCandidate>();
+        for (int i = 0; i < 40; i++)
+        {
+            candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(i * 5, 8), RiskLevel.Level2, DetectionConfidence.Medium,
+                new CanonicalValue(PiiType.Email, $"v{i}"), "dense", DetectorId.Create("a.one"), ResolutionEvidence.S, 10));
+        }
+
+        Assert.Throws<UnresolvableCandidateTieException>(() => CandidateResolver.Resolve(new ResolutionInput(candidates, 300)));
+    }
 }

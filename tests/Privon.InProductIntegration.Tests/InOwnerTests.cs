@@ -611,6 +611,8 @@ public sealed class InOwnerTests
     [InlineData("Flat 1, MG Road, Pune 411001@a.in.")]
     [InlineData("Rua das Flores, 123@a.in.")]
     [InlineData("Mobile: 98765 43210@a.in.")]
+    [InlineData("Flat 1, MG Road, Pune 411001@a.in.Rua das Flores, 123@a.in.")]      // two DIFFERENT detectors chain through the addresses
+    [InlineData("Rua das Flores, 123@a.in.Flat 1, MG Road, Pune 411001@a.in.")]
     public void Glued_lines_that_chain_through_addresses_are_scanned_in_bounded_time_with_every_pack_on(string unit)
     {
         string text = string.Concat(Enumerable.Repeat(unit, 400_000 / unit.Length));

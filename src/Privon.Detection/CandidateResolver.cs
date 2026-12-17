@@ -75,12 +75,21 @@ public static class CandidateResolver
             var ordered = new List<DetectionCandidate>(members);
             ordered.Sort((a, b) => -comparer(a, b));   // strongest first
 
+            // 0.4.4: in a large component "is any accepted span overlapped" is answered from an interval structure (a prefix-sum query) instead of a scan of every accepted
+            // candidate; the candidates are still taken in the same order, so the survivors and the suppressed are exactly the same.
             var accepted = new List<DetectionCandidate>();
+            var acceptedSpans = members.Count >= LargeComponent ? new AcceptedSpans(members) : null;
             foreach (var c in ordered)
             {
-                bool blocked = accepted.Any(w => OverlapComponentBuilder.Overlaps(c.Span, w.Span));
+                bool blocked = acceptedSpans is not null
+                    ? acceptedSpans.Overlaps(c.Span)
+                    : accepted.Any(w => OverlapComponentBuilder.Overlaps(c.Span, w.Span));
                 if (blocked) suppressedByComponent.Add((c, members, domain));
-                else accepted.Add(c);
+                else
+                {
+                    accepted.Add(c);
+                    acceptedSpans?.Add(c.Span);
+                }
             }
             survivors.AddRange(accepted);
         }
@@ -138,6 +147,90 @@ public static class CandidateResolver
         });
 
         return new ResolutionResult(survivors, suppressed);
+    }
+
+    // A component of at least this many members uses the interval structure in R4.
+    private const int LargeComponent = 16;
+
+    // Accepted spans of one component: every start and end is a coordinate, the stretch between two neighbouring coordinates is a cell, an accepted span marks its cells (never twice:
+    // accepted spans do not overlap), and a span overlaps an accepted one exactly when one of its cells is marked (a prefix-sum query over a Fenwick tree). R0 guarantees positive lengths.
+    private sealed class AcceptedSpans
+    {
+        private readonly int[] _coordinates;
+        private readonly int[] _tree;
+
+        public AcceptedSpans(IReadOnlyList<DetectionCandidate> members)
+        {
+            var coordinates = new int[members.Count * 2];
+            for (int i = 0; i < members.Count; i++)
+            {
+                coordinates[2 * i] = members[i].Span.Start;
+                coordinates[2 * i + 1] = members[i].Span.End;
+            }
+
+            Array.Sort(coordinates);
+            int distinct = 0;
+            for (int i = 0; i < coordinates.Length; i++)
+            {
+                if (i == 0 || coordinates[i] != coordinates[i - 1]) coordinates[distinct++] = coordinates[i];
+            }
+
+            _coordinates = coordinates[..distinct];
+            _tree = new int[distinct + 1];
+        }
+
+        public bool Overlaps(RawSpan span)
+        {
+            int from = Array.BinarySearch(_coordinates, span.Start);
+            int to = Array.BinarySearch(_coordinates, span.End);
+            return Prefix(to) - Prefix(from) != 0;
+        }
+
+        public void Add(RawSpan span)
+        {
+            int from = Array.BinarySearch(_coordinates, span.Start);
+            int to = Array.BinarySearch(_coordinates, span.End);
+            for (int cell = from; cell < to; cell++)
+            {
+                for (int i = cell + 1; i < _tree.Length; i += i & -i) _tree[i]++;
+            }
+        }
+
+        private int Prefix(int count)
+        {
+            int sum = 0;
+            for (int i = count; i > 0; i -= i & -i) sum += _tree[i];
+            return sum;
+        }
+    }
+
+    // True when two members are equal on every arbitration key of the component's comparator AND overlap.
+    private static bool HasEqualKeyOverlap(List<DetectionCandidate> members, Func<DetectionCandidate, DetectionCandidate, int> comparer)
+    {
+        if (members.Count < 2) return false;
+        var sorted = new List<DetectionCandidate>(members);
+        sorted.Sort((a, b) => comparer(a, b));
+        int i = 0;
+        while (i < sorted.Count)
+        {
+            int j = i + 1;
+            while (j < sorted.Count && comparer(sorted[i], sorted[j]) == 0) j++;
+            if (j - i > 1)
+            {
+                var run = sorted.GetRange(i, j - i);
+                run.Sort(static (a, b) => a.Span.Start.CompareTo(b.Span.Start));
+                int reach = run[0].Span.End;
+                for (int k = 1; k < run.Count; k++)
+                {
+                    if (run[k].Span.Start < reach) return true;
+                    reach = Math.Max(reach, run[k].Span.End);
+                }
+            }
+
+            i = j;
+        }
+
+        return false;
     }
 
     // The candidates of a list sorted by start whose spans do not overlap one another (so the ends are sorted too) that overlap a span.
@@ -249,6 +342,10 @@ public static class CandidateResolver
             var members = component.Select(i => retained[i]).ToList();
             var domain = DomainOf(members);
             var comparer = ComparerFor(domain);
+
+            // 0.4.4: only a pair that overlaps AND is equal on every arbitration key matters. Equal-key candidates are contiguous once sorted by the comparator; if none of them
+            // overlaps another (a sweep in start order), the component holds no ambiguous pair and the all-pairs search below, which gives the same answer, is skipped.
+            if (!HasEqualKeyOverlap(members, comparer)) continue;
 
             for (int i = 0; i < members.Count; i++)
                 for (int j = i + 1; j < members.Count; j++)
