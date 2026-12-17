@@ -321,6 +321,21 @@ public sealed class BrOwnerTests
         }
     }
 
+    // Dense input of partly overlapping values and addresses (G1-4 family): the cover spans are looked up by index, not compared pairwise, so the scan stays near-linear.
+    [Theory]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test ")]
+    [InlineData("Rua das Flores, 123@mail.test ")]
+    public void Many_values_that_partly_overlap_addresses_are_scanned_in_bounded_time(string unit)
+    {
+        string text = string.Concat(Enumerable.Repeat(unit, 200_000 / unit.Length));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var candidates = AllOn().Detect(text).Candidates;
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), watch.Elapsed.ToString());
+        Assert.Equal(2 * (200_000 / unit.Length), candidates.Count);            // the whole value and the rest of the address, for each unit
+    }
+
     // A value below Level 3 that only overlaps an address the real Global detector reports (the address starts inside it, or it contains an address) must leave neither the part
     // of the value outside the address nor the rest of the address in clear: the shared resolver never lets two candidates overlap, so the value keeps only the part outside the address.
     // (Before, the longer value won and "@mail.test" stayed in the text; or the address won and the front of the value stayed.)

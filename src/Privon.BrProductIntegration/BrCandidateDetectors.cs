@@ -63,6 +63,7 @@ public abstract class BrCandidateDetectorBase : IDetector
         var remainders = new HashSet<(int, int)>();
         var pendingRemainders = new List<(BrHit Hit, int Start, int Length)>();
         var coverSpans = new List<(int Start, int End, int Number)>();
+        CoverIndex? coverIndex = null;
         List<(BrHit Hit, int Start, int Length, int Number)>? fallbacks = null;
         int hitNumber = 0;
         foreach (var hit in hits)
@@ -125,7 +126,8 @@ public abstract class BrCandidateDetectorBase : IDetector
         {
             // The e-mail part outside EVERY value of this detector (a part inside another of its values is that value's: two candidates of one detector must not cover the same text).
             var free = new List<(int Start, int End)> { (start, start + length) };
-            foreach (var (cs, ce, _) in coverSpans)
+            coverIndex ??= new CoverIndex(coverSpans);
+            foreach (var (cs, ce, _) in coverIndex.Overlapping(start, start + length))
             {
                 var next = new List<(int Start, int End)>(free.Count + 1);
                 foreach (var (fs, fe) in free)
@@ -154,7 +156,8 @@ public abstract class BrCandidateDetectorBase : IDetector
             foreach (var (hit, start, length, number) in fallbacks)
             {
                 // Not where ANOTHER hit's cover lies (two candidates of one detector never overlap with equal keys), and once per span.
-                if (coverSpans.Any(c => c.Number != number && c.Start < start + length && start < c.End)) continue;
+                coverIndex ??= new CoverIndex(coverSpans);
+                if (coverIndex.Overlapping(start, start + length).Any(c => c.Number != number)) continue;
                 if (emitted.Add((start, length))) candidates.Add(Make(hit, start, length));
             }
         }
