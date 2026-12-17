@@ -470,10 +470,11 @@ G1-4(긴 연속 문자열 결함)는 Controller가 자동 코디네이터 시험
 | 항목 | 상태 |
 |---|---|
 | 지원 계약 | 구현 전에 `in-pack.md`로 확정. 읽은 공식 문서(Aadhaar Act, UIDAI VID 공문, CGST Rules 규칙 10, TRAI 2025 권고, RBI NEFT FAQ)와 읽지 못한 것(Aadhaar 검증 숫자·첫 자리 규칙, 여권·운전면허 형식, PIN 구조, UPI 핸들 목록, 체크 문자 알고리즘)을 구분해 적었다. 공식 근거가 없는 규칙은 값을 숨기는 관문이 아니라 질문(Level 1)만 만든다 |
-| 개발 계정 T0 | 36 + 1,149 + 350 + 242 + 387 + 396 + 418 = 2,978 통과, 실패 0 |
-| GitHub | `6fed94f`: 필수 검사·CodeQL·`Windows managed tests (T1)` 9/9 성공(Storage 143, Jp 478, US 1,145, App 2,584, 시험 등급 검사 OK) |
+| 개발 계정 T0 | 36 + 1,154 + 350 + 242 + 387 + 408 + 426 = 3,003 통과, 실패 0 |
+| GitHub | `a6d351d`(in5의 제품 트리): 필수 검사·CodeQL·`Windows managed tests (T1)` 성공(Storage 143, Jp 478, US 1,145, App 2,594) |
 | 독립 검토 | Opus: 전체 2회 + 이메일 겹침 변경 좁은 검토 2회. G1 1건(주소 안 Level 3 값)·HIGH 3건 외 모두 수정·회귀 시험 추가. 무작위 조합 차등 시험(실제 Global 이메일 탐지기 대비) 약 17.9만 건 무결함 |
-| 격리 QA | 후보 `in4`(`in3` 대체, `in2`·`in3` 실행 보류) 전달 자료 준비 완료, **NOT_RUN** |
+| 격리 QA | `in4` 수용(자동 7,830 PASS, I1–I41·추가 확인 1–8 기대 일치, 실기기 400k 1,559 ms·후속 보호 107 ms; 종료 시간 미측정 보존). G1-1 수정은 변경 영향 한정 후보 `in5`로 QA 전달 준비, **NOT_RUN** |
+| G1-1 (QA 발견) | **수정함**: 이메일 OFF에서 값과 부분 중첩된 Level 2 값(CNPJ 등)의 일부가 원문으로 남던 문제 → 값을 통째로 보호하고 주소 중 값 밖 부분만 이메일 값으로 분리(`CNPJ: [CNPJ1]@mail.test` / ON `CNPJ: [CNPJ1][이메일1]`). 수정 중 Opus가 발견한 밀집 연쇄 입력의 해결기 제곱 비용(40만 자 21 s·13 s)을 `CandidateResolver` R3·R4 선형화로 해소(골든 digest 4,600건·Opus 차등 1.5만건 동일). 40만 자 모든 밀집·연쇄 모양 1.3–3.3 s. Opus 좁은 검토 ACCEPT |
 | Controller 결정 완료 | 이메일 주소와 겹치는 Level 3 값(인도·브라질)은 Level 3을 유지하며 주소 전체를 덮는다(in-pack.md "E-mail addresses", br-pack.md). Opus 좁은 검토 ACCEPT |
 | G1-4 후보 밀집 입력 | **수정함(0.4.4)**: 40만 자·후보 약 5.7만 개의 실제 코디네이터 종료 실패(17 s/전체 팩 34 s) → 0.9 s/2.0 s. `OverlapResolver`·`AliasReplacer.Apply`·옵트인 해결기(`CandidateResolver` R1·R2·R5)를 결과 동일하게 near-linear로 바꿨고, 이전 구현 기준 코드와의 동등성(무작위·golden digest 4,600건·분리 컴파일 차등 약 94만 줄)과 5만·10만·40만 자 코디네이터 시험(후속 보호·stale write 거부·`Verified`·종료)으로 확인. Opus 좁은 검토 2회 ACCEPT |
 | Controller 결정 완료(2026-12-17) | 브라질 Level 2 이하 값이 주소 안에 완전히 들어 있으면 이메일 범주를 따른다(인도와 같은 정책, Level 3은 약화하지 않음). 동결 `CandidateResolver`·`OverlapComponentBuilder`의 G1-4 성능 수정 변경 승인(D3B0-A 계약·결과 동일). `in4`로 격리 QA 진행 승인 |
