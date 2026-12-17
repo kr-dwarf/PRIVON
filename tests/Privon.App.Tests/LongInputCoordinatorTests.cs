@@ -282,4 +282,27 @@ public sealed class LongInputCoordinatorTests
         Assert.DoesNotContain("a@b.in", rig.Clipboard.Text, StringComparison.Ordinal);
         Assert.Equal(100_000 / 7, rig.Clipboard.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
     }
+
+    // Dense values glued to the next line through an address (partly overlapping values; the shape that once chained the whole text into one overlap group): exit and a later copy
+    // are still within the worker stop timeout with every pack on.
+    [Theory]
+    [InlineData("Rua das Flores, 123@a.in.")]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test ")]
+    [InlineData("Flat 1, MG Road, Pune 411001@a.in.")]
+    public async Task ExitAskedForDuringADenseGluedInputScan_StillCompletesWithinTheWorkerStopTimeout(string unit)
+    {
+        using var hold = new ManualResetEventSlim();
+        using var rig = new Rig(hold, AllPacks());
+
+        rig.Copy(string.Concat(Enumerable.Repeat(unit, 400_000 / unit.Length)));
+        await rig.Processor.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var watch = Stopwatch.StartNew();
+        var exit = Task.Run(rig.Coordinator.Stop);
+        await Task.Delay(200);
+        hold.Set();
+        await exit.WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
+    }
 }
