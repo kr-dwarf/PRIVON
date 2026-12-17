@@ -163,6 +163,70 @@ public static class GlobalEmailAddressSpans
         if (significant >= 3) result.Add((from, to - from));
     }
 
+    /// <summary>
+    /// Removes the ties among the candidates ONE detector emits: two candidates of one detector at the same level with the same span length that overlap are equal on every
+    /// arbitration key, and the shared resolver refuses such a tie (and the whole scan with it). Of two such candidates the one that starts first is kept as it is and the other
+    /// keeps only the parts outside it (the blanks beside a part are trimmed; a part of fewer than three letters or digits is dropped); this repeats until no tie is left (a trimmed
+    /// part is shorter). Candidates of different lengths are left as they are: the resolver keeps the longer one. Candidates that do not overlap are returned untouched.
+    /// </summary>
+    public static IReadOnlyList<DetectionCandidate> RemoveSameLevelTies(IReadOnlyList<DetectionCandidate> candidates, string text)
+    {
+        if (candidates.Count < 2) return candidates;
+        var result = new List<DetectionCandidate>(candidates.Count);
+        foreach (var level in candidates.GroupBy(c => c.RiskLevel))
+        {
+            var byStart = level.OrderBy(c => c.Span.Start).ThenByDescending(c => c.Span.Length).ToList();
+            int i = 0;
+            while (i < byStart.Count)
+            {
+                int j = i + 1;
+                int reach = byStart[i].Span.End;
+                while (j < byStart.Count && byStart[j].Span.Start < reach)
+                {
+                    reach = Math.Max(reach, byStart[j].Span.End);
+                    j++;
+                }
+
+                if (j - i == 1)
+                {
+                    result.Add(byStart[i]);
+                }
+                else
+                {
+                    var cluster = byStart.GetRange(i, j - i);
+                    bool changed = true;
+                    while (changed)
+                    {
+                        changed = false;
+                        for (int a = 0; a < cluster.Count && !changed; a++)
+                        {
+                            for (int b = 0; b < cluster.Count && !changed; b++)
+                            {
+                                if (a == b || cluster[a].Span.Length != cluster[b].Span.Length || !cluster[a].Span.OverlapsWith(cluster[b].Span)) continue;
+                                if (cluster[a].Span.Start > cluster[b].Span.Start || (cluster[a].Span.Start == cluster[b].Span.Start && a > b)) continue;       // a is the one that stays
+                                var loser = cluster[b];
+                                cluster.RemoveAt(b);
+                                var parts = new List<(int, int)>(2);
+                                if (loser.Span.Start < cluster.ElementAtOrDefault(b < a ? a - 1 : a)!.Span.Start) { }
+                                var keep = cluster[b < a ? a - 1 : a].Span;
+                                if (loser.Span.Start < keep.Start) AddTrimmed(parts, text, loser.Span.Start, Math.Min(keep.Start, loser.Span.End));
+                                if (loser.Span.End > keep.End) AddTrimmed(parts, text, Math.Max(keep.End, loser.Span.Start), loser.Span.End);
+                                foreach (var (ps, pl) in parts) cluster.Add(loser with { Span = new RawSpan(ps, pl) });
+                                changed = true;
+                            }
+                        }
+                    }
+
+                    result.AddRange(cluster);
+                }
+
+                i = j;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>The first index whose value satisfies a predicate that is false and then true along a non-decreasing array, or the length.</summary>
     private static int FirstIndex(int[] values, Func<int, bool> predicate)
     {

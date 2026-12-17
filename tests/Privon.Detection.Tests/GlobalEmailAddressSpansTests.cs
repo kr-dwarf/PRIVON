@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Privon.Core;
 using Privon.Detection;
 using Privon.Detection.Detectors;
 
@@ -58,5 +59,40 @@ public sealed class GlobalEmailAddressSpansTests
 
         Assert.Equal(20_000, found);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ RemoveSameLevelTies
+    private const string Text = "0123456789 abcdefghij klmnopqrst";
+
+    private static DetectionCandidate C(int start, int length, RiskLevel level = RiskLevel.Level2) =>
+        new(PiiType.Email, new RawSpan(start, length), level, DetectionConfidence.Medium, new CanonicalValue(PiiType.Email, "v"), "t", DetectorId.Create("br.cnpj"), ResolutionEvidence.S, 10);
+
+    [Fact]
+    public void RemoveSameLevelTies_LeavesDisjointCandidatesAndDifferentLengthsUntouched()
+    {
+        var disjoint = new[] { C(0, 5), C(6, 4), C(11, 10) };
+        Assert.Equal(disjoint, GlobalEmailAddressSpans.RemoveSameLevelTies(disjoint, Text));
+
+        var nested = new[] { C(0, 10), C(2, 4) };                 // a shorter candidate inside a longer one: no tie, the resolver keeps the longer
+        Assert.Equal(nested, GlobalEmailAddressSpans.RemoveSameLevelTies(nested, Text).OrderBy(c => c.Span.Start));
+    }
+
+    [Fact]
+    public void RemoveSameLevelTies_KeepsTheEarlierOfTwoEqualLengthOverlappingCandidates_AndTrimsTheOther()
+    {
+        var result = GlobalEmailAddressSpans.RemoveSameLevelTies([C(8, 10), C(0, 10)], Text).OrderBy(c => c.Span.Start).ToList();
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal(new RawSpan(0, 10), result[0].Span);
+        Assert.Equal(18, result[1].Span.End);
+        Assert.True(result[1].Span.Start >= 10);
+    }
+
+    [Fact]
+    public void RemoveSameLevelTies_DropsAnIdenticalCopy_AndNeverTouchesOtherLevels()
+    {
+        Assert.Single(GlobalEmailAddressSpans.RemoveSameLevelTies([C(0, 10), C(0, 10)], Text));
+        var differentLevels = new[] { C(0, 10, RiskLevel.Level3), C(5, 10) };
+        Assert.Equal(2, GlobalEmailAddressSpans.RemoveSameLevelTies(differentLevels, Text).Count);
     }
 }

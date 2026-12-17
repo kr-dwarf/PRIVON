@@ -629,6 +629,18 @@ public sealed class InOwnerTests
         for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
     }
 
+    [Fact]
+    public void An_india_value_that_loses_to_another_pack_candidate_of_its_group_keeps_its_outside_part()
+    {
+        const string text = "+91 98765 43210@x.inSharma(dot)Rua das Flores, 123, Sao Paulo - SP, 01234-567";
+        var (all, _) = Candidates(text, indiaOn: true);
+        for (int at = 0; at < "+91 98765 43210".Length; at++)
+        {
+            if (char.IsWhiteSpace(text[at])) continue;
+            Assert.True(all.Any(c => c.Span.Start <= at && at < c.Span.End), $"position {at} ({text[at]}) is left in clear");
+        }
+    }
+
     [Theory]
     [InlineData("Mobile: 98765 43210@ybl.in", "98765 43210@ybl.in")]
     [InlineData("Mobile: +91 98765-43210@x.in", "+91 98765-43210@x.in")]

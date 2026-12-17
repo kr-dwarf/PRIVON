@@ -286,6 +286,41 @@ public sealed class BrOwnerTests
         Assert.Equal(covered, text.Substring(one.Span.Start, one.Span.Length));
     }
 
+    // Review (Opus): the widened (or whole) value can still lose to ANOTHER pack candidate of the same overlap group (here a Brazilian address line that follows the e-mail address); the
+    // part of the value outside the address is then kept as a fallback, so that with e-mail on nothing of the value is left in clear.
+    [Theory]
+    [InlineData("11.222.333/0001-81@gmail.com.Rua das Flores, 123, Sao Paulo - SP, 01234-567", "11.222.333/0001-81")]
+    [InlineData("Telefone: +55 11 91234-5678@gmail.com.Rua das Flores, 123, Sao Paulo - SP, 01234-567", "+55 11 91234-5678")]
+    public void A_value_that_loses_to_another_candidate_of_its_group_keeps_its_outside_part(string text, string value)
+    {
+        var candidates = AllOn().Detect(text).Candidates;
+        int start = text.IndexOf(value, StringComparison.Ordinal);
+        for (int at = start; at < start + value.Length; at++)
+        {
+            if (char.IsWhiteSpace(text[at])) continue;
+            Assert.True(candidates.Any(c => c.Span.Start <= at && at < c.Span.End), $"position {at} ({text[at]}) of '{value}' is left in clear in: {text}");
+        }
+
+        var ordered = candidates.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
+    }
+
+    // Review (fuzz): two candidates of ONE detector at the same level that overlap each other would tie on every key and the shared resolver would refuse the whole scan. The pieces a
+    // detector emits for a value and the address that overlaps it never overlap one another.
+    [Theory]
+    [InlineData("start +55 11 91234-5678(dot)Rua das Flores, 123@gmail.com.Rua das Flores, 123, Sao Paulo - SP, 01234-567Mobile: ")]
+    [InlineData("Rua das Flores, 123@gmail.com.Rua das Flores, 123, Sao Paulo - SP, 01234-567")]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test CNPJ: 11.222.333/0001-81@mail.test")]
+    public void The_pieces_one_detector_emits_next_to_an_address_never_tie_with_one_another(string text)
+    {
+        var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();       // the scan does not throw
+        for (int i = 1; i < candidates.Count; i++) Assert.True(candidates[i - 1].Span.End <= candidates[i].Span.Start);
+        foreach (var email in DetectionPipeline.CreateDefault().Detect(text).Candidates.Where(c => c.PiiType == PiiType.Email))
+        {
+            for (int at = email.Span.Start; at < email.Span.End; at++) Assert.True(candidates.Any(c => c.Span.Start <= at && at < c.Span.End), $"address character {at} left in clear");
+        }
+    }
+
     // A value below Level 3 that only overlaps an address the real Global detector reports (the address starts inside it, or it contains an address) must leave neither the part
     // of the value outside the address nor the rest of the address in clear: the shared resolver never lets two candidates overlap, so the value keeps only the part outside the address.
     // (Before, the longer value won and "@mail.test" stayed in the text; or the address won and the front of the value stayed.)

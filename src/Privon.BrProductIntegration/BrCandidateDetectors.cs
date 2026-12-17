@@ -59,7 +59,12 @@ public abstract class BrCandidateDetectorBase : IDetector
         // (the first value's identity) over the union of their spans. A value below Level 3 keeps only the part outside an address that overlaps it (the address covers the rest),
         // so that neither is left half in clear; where no address overlaps it, it is returned whole.
         List<(int Start, int End, BrHit Hit)>? widened = null;
+        string text = context.View.RawText;
         var remainders = new HashSet<(int, int)>();
+        var pendingRemainders = new List<(BrHit Hit, int Start, int Length)>();
+        var coverSpans = new List<(int Start, int End, int Number)>();
+        List<(BrHit Hit, int Start, int Length, int Number)>? fallbacks = null;
+        int hitNumber = 0;
         foreach (var hit in hits)
         {
             if (hit.Level == RiskLevel.Level3)
@@ -70,13 +75,87 @@ public abstract class BrCandidateDetectorBase : IDetector
             }
 
             var cover = GlobalEmailAddressSpans.CoverBelowLevel3(context, hit.Start, hit.Length, hit.Level, ResolutionRank);
-            foreach (var (start, length) in cover.Values) candidates.Add(Make(hit, start, length));
+            foreach (var (start, length) in cover.Values)
+            {
+                candidates.Add(Make(hit, start, length));
+                coverSpans.Add((start, start + length, hitNumber));
+            }
+
+            // The whole (or widened) value can still lose to ANOTHER candidate of its overlap group; the part of the value outside the addresses is kept next to it as a fallback (it
+            // is shorter than the cover and has the same rank, so it only survives when the cover itself is suppressed).
+            if (cover.EmailRemainders.Count > 0 || cover.Values.Count != 1 || cover.Values[0] != (hit.Start, hit.Length))
+            {
+                var outside = GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length);
+                foreach (var (start, length) in outside)
+                {
+                    if (!cover.Values.Contains((start, length))) (fallbacks ??= []).Add((hit, start, length, hitNumber));
+                }
+            }
+
+            hitNumber++;
+            foreach (var (start, length) in cover.EmailRemainders)
+            {
+                // The part of an address outside a value that partly overlaps it is an e-mail value of its own: the e-mail setting decides it, never the protected range of the value.
+                // (Collected here and emitted below, outside every value this detector covers.)
+                if (remainders.Add((start, length))) pendingRemainders.Add((hit, start, length));
+            }
+
+            // The whole (or widened) value can still lose to ANOTHER candidate of its overlap group; the part of the value outside the addresses is kept next to it as a fallback (it
+            // is shorter than the cover and has the same rank, so it only survives when the cover itself is suppressed).
+            if (cover.EmailRemainders.Count > 0 || cover.Values.Count != 1 || cover.Values[0] != (hit.Start, hit.Length))
+            {
+                var outside = GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length);
+                foreach (var (start, length) in outside)
+                {
+                    if (!cover.Values.Contains((start, length))) (fallbacks ??= []).Add((hit, start, length, hitNumber));
+                }
+            }
+
+            hitNumber++;
             foreach (var (start, length) in cover.EmailRemainders)
             {
                 // The part of an address outside a value that partly overlaps it is an e-mail value of its own: the e-mail setting decides it, never the protected range of the value.
                 if (remainders.Add((start, length)))
                     candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(start, length), RiskLevel.Level2, hit.Confidence,
                         new CanonicalValue(PiiType.Email, BrPatterns.Sanitize(context.View.RawText.Substring(start, length))), Name, DetectorId: Id, Evidence: hit.Evidence, ResolutionRank: ResolutionRank));
+            }
+        }
+
+        foreach (var (hit, start, length) in pendingRemainders)
+        {
+            // The e-mail part outside EVERY value of this detector (a part inside another of its values is that value's: two candidates of one detector must not cover the same text).
+            var free = new List<(int Start, int End)> { (start, start + length) };
+            foreach (var (cs, ce, _) in coverSpans)
+            {
+                var next = new List<(int Start, int End)>(free.Count + 1);
+                foreach (var (fs, fe) in free)
+                {
+                    if (ce <= fs || fe <= cs) { next.Add((fs, fe)); continue; }
+                    if (fs < cs) next.Add((fs, cs));
+                    if (ce < fe) next.Add((ce, fe));
+                }
+
+                free = next;
+            }
+
+            foreach (var (fs, fe) in free)
+            {
+                string piece = text.Substring(fs, fe - fs).Trim();
+                if (piece.Count(char.IsLetterOrDigit) < 3) continue;
+                int lead = text.Substring(fs, fe - fs).Length - text.Substring(fs, fe - fs).TrimStart().Length;
+                candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(fs + lead, piece.Length), RiskLevel.Level2, hit.Confidence,
+                    new CanonicalValue(PiiType.Email, BrPatterns.Sanitize(piece)), Name, DetectorId: Id, Evidence: hit.Evidence, ResolutionRank: ResolutionRank));
+            }
+        }
+
+        if (fallbacks is not null)
+        {
+            var emitted = new HashSet<(int, int)>();
+            foreach (var (hit, start, length, number) in fallbacks)
+            {
+                // Not where ANOTHER hit's cover lies (two candidates of one detector never overlap with equal keys), and once per span.
+                if (coverSpans.Any(c => c.Number != number && c.Start < start + length && start < c.End)) continue;
+                if (emitted.Add((start, length))) candidates.Add(Make(hit, start, length));
             }
         }
 
@@ -99,7 +178,8 @@ public abstract class BrCandidateDetectorBase : IDetector
             candidates.Add(Make(first, from, to - from));
         }
 
-        return candidates;
+        // None of this detector's candidates may tie with another of its own (same level and length, overlapping): the shared resolver refuses such a tie and the whole scan with it.
+        return GlobalEmailAddressSpans.RemoveSameLevelTies(candidates, context.View.RawText);
     }
 }
 
