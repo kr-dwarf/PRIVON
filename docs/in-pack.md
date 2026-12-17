@@ -1,7 +1,7 @@
 # India country pack (PRIVON 0.4.4, work package IN-WP01)
 
 This document records what the India pack detects, on what official basis, what it deliberately does **not** detect, what could not be verified against a primary text, and how it is wired into the product.
-It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is **not released**; [release-gate.md](release-gate.md) records what is and is not verified.
+It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is **released in v0.4.4-beta** (a pre-release published 2026-12-17, tag on `main` `56218b6`); [release-gate.md](release-gate.md) records what is and is not verified.
 
 The support contract below was fixed **before** the implementation and the tests. The tests take their expected results from this contract, not from the output of the code.
 
