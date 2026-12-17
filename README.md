@@ -381,6 +381,12 @@ only: Hindi and other Indian-language labels, digits and names are **not support
 - About 8 % of random twelve-digit numbers written in groups of four pass the Aadhaar check, so such a number is **asked about**, not replaced on that evidence alone. The check rule is
   second-hand: no UIDAI page that could be read states it. Twelve digits written together with no label are not read.
 - A landline written with an STD code and no `+91` is not read, so that another country's number is not read twice.
+- **E-mail addresses.** A highest-sensitivity value (Aadhaar, PAN, UPI ID …) that lies in or touches an e-mail address replaces the **whole address** with the value's placeholder, whatever the
+  E-mail setting is. A value of lower sensitivity (a phone number, an address line) that only partly overlaps an address is protected whole and the rest of the address follows the E-mail
+  setting (with E-mail off, `CNPJ: 11.222.333/0001-81@mail.test` becomes `CNPJ: [CNPJ1]@mail.test`); one that lies wholly inside an address follows the E-mail setting. The same rules apply to the Brazil
+  pack (its behaviour in this respect changes from v0.4.3-beta). **Known limits:** when the address values of two countries are glued to one e-mail-like text, a host fragment such as `@a.in.` can stay;
+  the U.S. and U.K. packs do not widen a value that overlaps an address (the value itself is replaced; the rest of the address is not).
+- **Status:** isolated QA on a real machine (QA candidates `in4` and `in5`, synthetic data, ChatGPT Desktop) found the cases above as described; the first protection after switching a country on can take a few seconds (under review).
 - If the copy holds no highest-sensitivity value, **nothing in it is rewritten until you decide** when a question is pending (the existing behaviour, see
   [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)).
 - The five countries' records share files. If a record is damaged, all country packs turn off; **check all five switches**. The tray menu's "India Detection" line reports saved
