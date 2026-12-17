@@ -16,38 +16,48 @@ internal static class OverlapComponentBuilder
         a.Start < b.Start + b.Length && b.Start < a.Start + a.Length;
 
     /// <summary>
-    /// Returns component membership as an index list per component. Built by union-find over
-    /// candidate INDICES; the traversal order affects nothing observable because the result is
-    /// the set of connected components, which is order-invariant.
+    /// Returns component membership as an index list per component: the components ordered by their smallest member index, and each component's indexes ascending. A component
+    /// is a connected component of the overlap graph, which is order-invariant. 0.4.4: found by one sweep in start order (a candidate belongs to the group of the ones before it
+    /// exactly when it starts before the group's greatest end), instead of comparing every pair of candidates; the spans are validated to have a positive length before this
+    /// is called (R0), which the sweep relies on.
     /// </summary>
     public static IReadOnlyList<List<int>> Build(IReadOnlyList<DetectionCandidate> candidates)
     {
         int n = candidates.Count;
-        var parent = new int[n];
-        for (int i = 0; i < n; i++) parent[i] = i;
-
-        int Find(int x)
+        var byStart = new int[n];
+        for (int i = 0; i < n; i++) byStart[i] = i;
+        Array.Sort(byStart, (x, y) =>
         {
-            while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-            return x;
+            int c = candidates[x].Span.Start.CompareTo(candidates[y].Span.Start);
+            return c != 0 ? c : x.CompareTo(y);
+        });
+
+        var group = new int[n];                                     // the group number of each candidate, by the order its group starts in the sweep
+        int groups = 0;
+        long reach = long.MinValue;
+        foreach (int i in byStart)
+        {
+            var span = candidates[i].Span;
+            if (span.Start >= reach) groups++;                      // starts at or after the greatest end so far: a new group (adjacency is not overlap)
+            group[i] = groups - 1;
+            reach = Math.Max(reach, (long)span.Start + span.Length);
         }
 
-        for (int i = 0; i < n; i++)
-            for (int j = i + 1; j < n; j++)
-                if (Overlaps(candidates[i].Span, candidates[j].Span))
-                {
-                    int ri = Find(i), rj = Find(j);
-                    if (ri != rj) parent[ri] = rj;
-                }
-
-        var groups = new Dictionary<int, List<int>>();
+        // Order the groups by their smallest member index, the members ascending.
+        var lists = new List<int>?[groups];
+        var order = new List<List<int>>(groups);
         for (int i = 0; i < n; i++)
         {
-            int root = Find(i);
-            if (!groups.TryGetValue(root, out var list)) groups[root] = list = [];
+            var list = lists[group[i]];
+            if (list is null)
+            {
+                lists[group[i]] = list = [];
+                order.Add(list);
+            }
+
             list.Add(i);
         }
 
-        return [.. groups.Values];
+        return order;
     }
 }

@@ -88,6 +88,20 @@ public sealed class DetectorRegistry
         ["br.phone"]           = 317,
         ["br.address"]         = 337,
         ["br.name"]            = 357,
+        // ---- PRIVON 0.4.4 India pack (append-only; none of the 56 entries above is changed) ----
+        ["in.aadhaar"]        =  41,
+        ["in.vid"]            =  42,
+        ["in.pan"]            =  43,
+        ["in.tan"]            =  44,
+        ["in.gstin"]          =  45,
+        ["in.epic"]           = 152,
+        ["in.passport"]       = 170,
+        ["in.dl"]             = 171,
+        ["in.upi"]            = 198,
+        ["in.bank_account"]   = 199,
+        ["in.phone"]          = 318,
+        ["in.address"]        = 338,
+        ["in.name"]           = 358,
     };
 
     private readonly Dictionary<string, DetectorRegistration> _byId;

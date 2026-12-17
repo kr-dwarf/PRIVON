@@ -203,15 +203,179 @@ public sealed class BrOwnerTests
         Assert.Equal(value, text.Substring(one.Span.Start, one.Span.Length));
     }
 
+    // The approved policy (Controller, after in2): a Level 3 value that overlaps an address the Global detector reports keeps Level 3 and covers the WHOLE address. Before, an
+    // identified CPF repeated inside an address was lowered to Level 2 by a local 80-character look at the text (which also disagreed with the Global detector), so that an
+    // e-mail category setting, a trusted target or an exception could leave the digits in clear; and a labelled or punctuated CPF at the edge of an address left the rest of the
+    // address in clear.
     [Theory]
-    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test", "joao.52998224725@mail.test")]
-    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test", "52998224725@mail.test")]
-    public void An_email_address_holding_an_identified_cpf_is_replaced_whole(string text, string address)
+    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test", "br.cpf", "joao.52998224725@mail.test")]
+    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test", "br.cpf", "52998224725@mail.test")]
+    [InlineData("CPF: 529.982.247-25@mail.test", "br.cpf", "529.982.247-25@mail.test")]
+    [InlineData("joao.529.982.247-25@mail.test", "br.cpf", "joao.529.982.247-25@mail.test")]
+    [InlineData("Pix: 52998224725@mail.test", "br.cpf", "52998224725@mail.test")]
+    [InlineData("CPF 529.982.247-25 joao.52998224725@mail(dot)test", "br.cpf", "joao.52998224725@mail(dot)test")]
+    [InlineData("CPF 529.982.247-25 joao.52998224725 (at) mail.test", "br.cpf", "joao.52998224725 (at) mail.test")]
+    public void A_level_3_value_in_or_at_an_address_covers_the_whole_address_at_level_3(string text, string detector, string covered)
+    {
+        var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();
+        var last = candidates[^1];
+        Assert.Equal(detector, last.DetectorId!.Value);
+        Assert.Equal(RiskLevel.Level3, last.RiskLevel);
+        Assert.Equal(covered, text.Substring(last.Span.Start, last.Span.Length));
+        Assert.DoesNotContain(candidates, c => c.DetectorId!.Value == "global.email");
+        for (int i = 1; i < candidates.Count; i++) Assert.True(candidates[i - 1].Span.End <= candidates[i].Span.Start);
+    }
+
+    // The Global detector decides what an address is. Where it reports none, the repeat keeps Level 3 as a value of its own (Before: a local 80-character look lowered it).
+    [Theory]
+    [InlineData("CPF 529.982.247-25 joao.52998224725@mail.test-")]
+    [InlineData("CPF 529.982.247-25 joao.52998224725@mail.test1")]
+    [InlineData("CPF 529.982.247-25 joao.52998224725@mail")]
+    public void Where_the_global_detector_reports_no_address_a_repeat_keeps_level_3(string text)
+    {
+        var candidates = AllOn().Detect(text).Candidates;
+        Assert.DoesNotContain(candidates, c => c.DetectorId!.Value == "global.email");
+        Assert.All(candidates.Where(c => c.DetectorId!.Value == "br.cpf"), c => Assert.Equal(RiskLevel.Level3, c.RiskLevel));
+        Assert.Equal(2, candidates.Count(c => c.DetectorId!.Value == "br.cpf"));
+    }
+
+    // An address without a Brazilian value stays the Global candidate; a bare CPF is not read inside an address at all.
+    [Theory]
+    [InlineData("email joao.silva@mail.test")]
+    [InlineData("email joao.52998224725@mail.test")]
+    public void An_address_without_an_identified_cpf_is_the_global_candidate(string text)
+    {
+        var one = Assert.Single(AllOn().Detect(text).Candidates);
+        Assert.Equal("global.email", one.DetectorId!.Value);
+    }
+
+    // Two Level 3 values of one detector in one address are widened to the same span: one candidate covers the address and the scan does not fail.
+    [Theory]
+    [InlineData("CPF: 111.444.777-35 CPF: 529.982.247-25 mail 11144477735.52998224725@x.in")]
+    [InlineData("CPF: 111.444.777-35 mail 11144477735.52998224725@x.in")]
+    public void Two_level_3_values_of_one_detector_in_one_address_do_not_fail_the_scan(string text)
+    {
+        var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();
+        int at = text.IndexOf("11144477735.", StringComparison.Ordinal);
+        for (int i = at; i < text.Length; i++) Assert.True(candidates.Any(c => c.Span.Start <= i && i < c.Span.End), $"position {i} is left in clear");
+        for (int i = 1; i < candidates.Count; i++) Assert.True(candidates[i - 1].Span.End <= candidates[i].Span.Start);
+    }
+
+    // A Level 2 value that only PARTLY overlaps an address is kept whole (the e-mail setting must not cut its protected range) and the part of the address outside it is an e-mail
+    // value of its own; where the address is longer than the value (the shared resolver would keep the address), the value is widened over the address.
+    [Theory]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test", "br.cnpj", "11.222.333/0001-81", "@mail.test")]
+    [InlineData("Rua das Flores, 123@mail.test", "br.address", "Rua das Flores, 123", "@mail.test")]
+    public void A_level_2_value_that_partly_overlaps_an_address_is_whole_and_the_rest_of_the_address_is_an_email_value(string text, string detector, string value, string rest)
     {
         var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();
         Assert.Equal(2, candidates.Count);
-        Assert.Equal("global.email", candidates[1].DetectorId!.Value);
-        Assert.Equal(address, text.Substring(candidates[1].Span.Start, candidates[1].Span.Length));
+        Assert.Equal(detector, candidates[0].DetectorId!.Value);
+        Assert.Equal(value, text.Substring(candidates[0].Span.Start, candidates[0].Span.Length));
+        Assert.Equal(PiiType.Email, candidates[1].PiiType);
+        Assert.Equal(rest, text.Substring(candidates[1].Span.Start, candidates[1].Span.Length));
+    }
+
+    [Theory]
+    [InlineData("Nome completo: Maria da Silva@mail.test", "br.name", "Maria da Silva@mail.test")]
+    [InlineData("CNPJ: 11.222.333/0001-81.mail@mail.test", "br.cnpj", "11.222.333/0001-81.mail@mail.test")]
+    public void A_level_2_value_that_the_longer_address_would_win_is_widened_over_the_address(string text, string detector, string covered)
+    {
+        var one = Assert.Single(AllOn().Detect(text).Candidates);
+        Assert.Equal(detector, one.DetectorId!.Value);
+        Assert.Equal(covered, text.Substring(one.Span.Start, one.Span.Length));
+    }
+
+    // Review (Opus): the widened (or whole) value can still lose to ANOTHER pack candidate of the same overlap group (here a Brazilian address line that follows the e-mail address); the
+    // part of the value outside the address is then kept as a fallback, so that with e-mail on nothing of the value is left in clear.
+    [Theory]
+    [InlineData("11.222.333/0001-81@gmail.com.Rua das Flores, 123, Sao Paulo - SP, 01234-567", "11.222.333/0001-81")]
+    [InlineData("Telefone: +55 11 91234-5678@gmail.com.Rua das Flores, 123, Sao Paulo - SP, 01234-567", "+55 11 91234-5678")]
+    public void A_value_that_loses_to_another_candidate_of_its_group_keeps_its_outside_part(string text, string value)
+    {
+        var candidates = AllOn().Detect(text).Candidates;
+        int start = text.IndexOf(value, StringComparison.Ordinal);
+        for (int at = start; at < start + value.Length; at++)
+        {
+            if (char.IsWhiteSpace(text[at])) continue;
+            Assert.True(candidates.Any(c => c.Span.Start <= at && at < c.Span.End), $"position {at} ({text[at]}) of '{value}' is left in clear in: {text}");
+        }
+
+        var ordered = candidates.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
+    }
+
+    // Review (fuzz): two candidates of ONE detector at the same level that overlap each other would tie on every key and the shared resolver would refuse the whole scan. The pieces a
+    // detector emits for a value and the address that overlaps it never overlap one another.
+    [Theory]
+    [InlineData("start +55 11 91234-5678(dot)Rua das Flores, 123@gmail.com.Rua das Flores, 123, Sao Paulo - SP, 01234-567Mobile: ")]
+    [InlineData("Rua das Flores, 123@gmail.com.Rua das Flores, 123, Sao Paulo - SP, 01234-567")]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test CNPJ: 11.222.333/0001-81@mail.test")]
+    public void The_pieces_one_detector_emits_next_to_an_address_never_tie_with_one_another(string text)
+    {
+        var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();       // the scan does not throw
+        for (int i = 1; i < candidates.Count; i++) Assert.True(candidates[i - 1].Span.End <= candidates[i].Span.Start);
+        foreach (var email in DetectionPipeline.CreateDefault().Detect(text).Candidates.Where(c => c.PiiType == PiiType.Email))
+        {
+            for (int at = email.Span.Start; at < email.Span.End; at++) Assert.True(candidates.Any(c => c.Span.Start <= at && at < c.Span.End), $"address character {at} left in clear");
+        }
+    }
+
+    // Dense input of partly overlapping values and addresses (G1-4 family): the cover spans are looked up by index, not compared pairwise, so the scan stays near-linear.
+    [Theory]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test ")]
+    [InlineData("Rua das Flores, 123@mail.test ")]
+    public void Many_values_that_partly_overlap_addresses_are_scanned_in_bounded_time(string unit)
+    {
+        string text = string.Concat(Enumerable.Repeat(unit, 200_000 / unit.Length));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var candidates = AllOn().Detect(text).Candidates;
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), watch.Elapsed.ToString());
+        Assert.Equal(2 * (200_000 / unit.Length), candidates.Count);            // the whole value and the rest of the address, for each unit
+    }
+
+    // Review (Opus): an address that reaches from one address line into the NEXT (`123@a.in.Rua`) overlaps two values of one detector; keeping both whole chained the whole text into
+    // ONE overlap group, and the shared resolver is quadratic inside a group (21 s at 400,000 characters). Such an address follows the previous handling (each value keeps its part
+    // outside the address), which does not chain.
+    [Fact]
+    public void Glued_address_lines_that_chain_through_addresses_are_scanned_in_bounded_time()
+    {
+        string text = string.Concat(Enumerable.Repeat("Rua das Flores, 123@a.in.", 400_000 / 25));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var candidates = AllOn().Detect(text).Candidates;
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), watch.Elapsed.ToString());
+        var ordered = candidates.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
+    }
+
+    // A value below Level 3 that only overlaps an address the real Global detector reports (the address starts inside it, or it contains an address) must leave neither the part
+    // of the value outside the address nor the rest of the address in clear: the shared resolver never lets two candidates overlap, so the value keeps only the part outside the address.
+    // (Before, the longer value won and "@mail.test" stayed in the text; or the address won and the front of the value stayed.)
+    [Theory]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test", "11.222.333/0001-81", "@mail.test")]
+    [InlineData("ana.CNPJ 11.222.333/0001-81@mail.test", "11.222.333/0001-81", "@mail.test")]
+    [InlineData("Rua das Flores, 123@mail.test", "Rua das Flores, 123", "@mail.test")]
+    [InlineData("Nome completo: Maria da Silva@mail.test", "Maria da Silva", "@mail.test")]
+    [InlineData("Celular: (11) 91234-5678@mail.test", "91234-5678", "@mail.test")]
+    public void A_value_below_level_3_that_overlaps_an_address_leaves_neither_part_in_clear(string text, string value, string rest)
+    {
+        var candidates = AllOn().Detect(text).Candidates;
+        foreach (string part in new[] { value, rest })
+        {
+            int start = text.IndexOf(part, StringComparison.Ordinal);
+            for (int at = start; at < start + part.Length; at++)
+            {
+                if (char.IsWhiteSpace(text[at])) continue;       // the blank between the part of the value and the address stays in the text
+                Assert.True(candidates.Any(c => c.Span.Start <= at && at < c.Span.End), $"position {at} ({text[at]}) of '{part}' is left in clear in: {text}");
+            }
+        }
+
+        var ordered = candidates.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
     }
 
     [Fact]

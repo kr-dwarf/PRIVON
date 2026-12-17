@@ -69,6 +69,16 @@ public static class AliasLabelProvider
         PiiType.BrIdentityCard => "RG",
         PiiType.BrPassport => "BR-PASSPORT",
         PiiType.BrPixKey => "PIX-KEY",
+        // ---- appended by PRIVON 0.4.4 (India pack): ASCII stems, distinct from every existing stem. ----
+        PiiType.InAadhaar => "AADHAAR",
+        PiiType.InVirtualId => "VID",
+        PiiType.InPan => "PAN",
+        PiiType.InTan => "TAN",
+        PiiType.InGstin => "GSTIN",
+        PiiType.InVoterId => "EPIC",
+        PiiType.InPassport => "IN-PASSPORT",
+        PiiType.InDrivingLicence => "IN-DL",
+        PiiType.InUpiId => "UPI-ID",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No alias label is defined for this PiiType."),
     };
 }

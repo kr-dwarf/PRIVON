@@ -1,4 +1,6 @@
+using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.BrProductIntegration;
 
@@ -40,21 +42,73 @@ public abstract class BrCandidateDetectorBase : IDetector
         // Raw UTF-16 coordinates throughout: this pack folds nothing, so a hit IS a raw span.
         var hits = Scan(context.View.RawText);
         var candidates = new List<DetectionCandidate>(hits.Count);
+        DetectionCandidate Make(BrHit hit, int start, int length) => new(
+            _type,
+            new RawSpan(start, length),
+            hit.Level,
+            hit.Confidence,
+            new CanonicalValue(_type, BrPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
+            Name,
+            DetectorId: Id,
+            Evidence: hit.Evidence,
+            ResolutionRank: ResolutionRank);
+
+        // A LEVEL 3 value that overlaps an address the REAL Global e-mail detector reports covers the whole address (the value together with the address): a category setting,
+        // a trusted target or a user exception for e-mail cannot then weaken it, and no part of the address stays in clear next to it. Two such values of this detector in one
+        // address would be two candidates with the same span, tied on every key, which the shared resolver refuses (and the whole scan with it): they are merged into ONE candidate
+        // (the first value's identity) over the union of their spans. A value below Level 3 keeps only the part outside an address that overlaps it (the address covers the rest),
+        // so that neither is left half in clear; where no address overlaps it, it is returned whole.
+        // A LEVEL 3 value that overlaps an address the REAL Global e-mail detector reports covers the whole address (the value together with the address): a category setting,
+        // a trusted target or a user exception for e-mail cannot then weaken it, and no part of the address stays in clear next to it. Two such values of this detector in one
+        // address would be two candidates with the same span, tied on every key, which the shared resolver refuses (and the whole scan with it): they are merged into ONE candidate
+        // (the first value's identity) over the union of their spans.
+        List<(int Start, int End, BrHit Hit)>? widened = null;
+        var below = new List<BrHit>();
         foreach (var hit in hits)
         {
-            candidates.Add(new DetectionCandidate(
-                _type,
-                new RawSpan(hit.Start, hit.Length),
-                hit.Level,
-                hit.Confidence,
-                new CanonicalValue(_type, BrPatterns.Sanitize(hit.Canonical)),     // always a valid scalar sequence: an invalid one would fail the whole scan in the shared resolver
-                Name,
-                DetectorId: Id,
-                Evidence: hit.Evidence,
-                ResolutionRank: ResolutionRank));
+            if (hit.Level != RiskLevel.Level3)
+            {
+                below.Add(hit);
+                continue;
+            }
+
+            var (start, length) = GlobalEmailAddressSpans.Widen(context, hit.Start, hit.Length);
+            (widened ??= []).Add((start, start + length, hit));
         }
 
-        return candidates;
+        // A value below Level 3 that only PARTLY overlaps an address stays whole and the rest of the address becomes an e-mail value of its own (see GlobalEmailAddressSpans); the
+        // other cases keep the part outside the address, or the whole value where no address overlaps it.
+        string text = context.View.RawText;
+        foreach (var piece in GlobalEmailAddressSpans.PlanBelowLevel3(context, [.. below.Select(h => (h.Start, h.Length, h.Level))], ResolutionRank))
+        {
+            var hit = below[piece.HitIndex];
+            if (piece.Kind == GlobalEmailAddressSpans.PieceKind.Value) candidates.Add(Make(hit, piece.Start, piece.Length));
+            else
+                candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(piece.Start, piece.Length), RiskLevel.Level2, hit.Confidence,
+                    new CanonicalValue(PiiType.Email, BrPatterns.Sanitize(text.Substring(piece.Start, piece.Length))), Name, DetectorId: Id, Evidence: hit.Evidence, ResolutionRank: ResolutionRank));
+        }
+
+        if (widened is not null)
+        {
+            widened.Sort(static (x, y) => x.Start != y.Start ? x.Start.CompareTo(y.Start) : x.End.CompareTo(y.End));
+            var (from, to, first) = widened[0];
+            for (int i = 1; i < widened.Count; i++)
+            {
+                if (widened[i].Start < to)
+                {
+                    to = Math.Max(to, widened[i].End);
+                    continue;
+                }
+
+                candidates.Add(Make(first, from, to - from));
+                (from, to, first) = widened[i];
+            }
+
+            candidates.Add(Make(first, from, to - from));
+        }
+
+        // None of this detector's candidates may tie with another of its own (same level and length, overlapping): the shared resolver refuses such a tie and the whole scan with it.
+        return GlobalEmailAddressSpans.RemoveSameLevelTies(candidates, context.View.RawText);
     }
 }
 

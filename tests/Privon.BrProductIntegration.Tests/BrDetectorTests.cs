@@ -342,15 +342,36 @@ public sealed class BrDetectorTests
     [InlineData("conta do favorecido: 12345-6")]
     public void The_holder_of_an_account_may_be_named_after_conta(string text) => One(text, "br.bank_account", "12345-6");
 
+    // A repeat of an identified CPF keeps its level (Level 3) also inside an e-mail address; the candidate then covers the whole address (see BrOwnerTests).
     [Theory]
-    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test")]
-    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test")]
-    public void A_repeat_inside_an_email_address_does_not_outrank_the_address(string text)
+    [InlineData("CPF 529.982.247-25 email joao.52998224725@mail.test", "joao.52998224725@mail.test")]
+    [InlineData("CPF 529.982.247-25 email 52998224725@mail.test", "52998224725@mail.test")]
+    public void A_repeat_inside_an_email_address_keeps_level_3_and_covers_the_whole_address(string text, string address)
     {
         var inside = Run(text).Where(c => c.DetectorId!.Value == "br.cpf" && c.Span.Start > 18).ToList();
-        Assert.All(inside, c => Assert.Equal(RiskLevel.Level2, c.RiskLevel));
-        Assert.Single(inside);
+        var one = Assert.Single(inside);
+        Assert.Equal(RiskLevel.Level3, one.RiskLevel);
+        Assert.Equal(address, text.Substring(one.Span.Start, one.Span.Length));
     }
+
+    // 0.4.4 (found with Brazil and India both on): "NNNN NNNN" after a phone label and with a third group of four digits is the start of a twelve-digit number written in groups of
+    // four that the India reading itself reads (the first digit 2-9, a valid Verhoeff check digit): not a Brazilian phone, and left to that reading. Every other number -- with an
+    // area code, a hyphen, a different continuation, or twelve digits the India reading would not read (a landline followed by a year) -- is still a phone, also with India off.
+    [Theory]
+    [InlineData("Mobile: 2341 2341 2346")]
+    [InlineData("Celular: 2341 2341 2346 ok")]
+    public void Eight_digits_that_start_a_grouped_aadhaar_shaped_run_are_not_a_phone(string text) => None(text, "br.phone");
+
+    [Theory]
+    [InlineData("Tel: 3456 7890", "3456 7890")]
+    [InlineData("Tel: 3456 7890 ramal 12", "3456 7890")]
+    [InlineData("Tel: 3456 7890 12345", "3456 7890")]                  // a fifth digit: not a group of four
+    [InlineData("Tel: 3456 7890 1234 5678", "3456 7890")]              // a longer run than twelve digits is left as it was read
+    [InlineData("Telefone: 3456 7890 1234", "3456 7890")]              // twelve digits the India reading would not read (the check digit is wrong)
+    [InlineData("Telefone: 3456 7890 2024 atualizado", "3456 7890")]   // a landline followed by a year
+    [InlineData("Celular: 11 91234-5678 2024", "11 91234-5678")]
+    [InlineData("Tel: (11) 3456 7890 2024", "(11) 3456 7890")]
+    public void A_phone_that_is_not_the_start_of_a_grouped_aadhaar_shaped_run_is_still_a_phone(string text, string value) => One(text, "br.phone", value);
 
     // How often the bare reading fires on numbers that are not CPFs. Uniform eleven-digit numbers pass the two check digits about one time in a hundred; the same holds
     // for any other eleven-digit family (mobile numbers written together, order numbers) that does not follow the CPF rule.

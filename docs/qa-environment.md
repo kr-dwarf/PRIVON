@@ -15,7 +15,7 @@ PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영�
 
 | 계층 | 내용 | 실행 위치 | 필수 여부 |
 |---|---|---|---|
-| **T0 순수 관리 코드** | Core, Detection, UsSsn, UsMbiSevis, UkProductIntegration·BrProductIntegration(가짜 선택·활성화 소스만 사용) 테스트, 확장 프로그램 테스트. 긴 입력 회귀(`EmailLinearTimeTests`, `LongInputDetectionRegressionTests`)와 분류 검사(`tools/check-test-tiers.ps1`)가 여기에 든다. 저장소·네이티브·레지스트리·UI를 쓰지 않음 | 일반 CI + 개발 계정 | CI 필수 검사 |
+| **T0 순수 관리 코드** | Core, Detection, UsSsn, UsMbiSevis, UkProductIntegration·BrProductIntegration·InProductIntegration(가짜 선택·활성화 소스만 사용) 테스트, 확장 프로그램 테스트. 긴 입력 회귀(`EmailLinearTimeTests`, `LongInputDetectionRegressionTests`)와 분류 검사(`tools/check-test-tiers.ps1`)가 여기에 든다. 저장소·네이티브·레지스트리·UI를 쓰지 않음 | 일반 CI + 개발 계정 | CI 필수 검사 |
 | **T1 임시 저장소 관리 코드** | 개인 임시 폴더의 `PrivonLocalStore`(DPAPI)나 보이지 않는 WPF 창을 쓰는 테스트(Storage, U.S. product, App 테스트 중 T2 제외분). 사용자 저장소·클립보드는 쓰지 않지만 DPAPI와 사용자 프로필 경로에 닿는다 | **일회용 CI runner(`Windows managed tests`: 제품 입력이 바뀐 PR에서 자동, 수동 실행도 가능) 또는 격리 QA 계정에서만.** 개발 계정에서는 실행하지 않는다 | 아직 필수 아님. 실제 실행에서 안정성을 확인한 뒤 Controller가 승격을 판단한다(변경 파일이 모두 문서·`extension/`·테스트와 무관한 워크플로임이 확인될 때만 단계를 건너뛰고 성공으로 보고한다. 비교 실패·불확실·알 수 없는 경로·수동 실행이면 실행한다. 그래서 승격해도 문서 전용 PR이 교착하지 않는다). 후속 보호·stale write·`Verified`·정상 종료 회귀(`LongInputCoordinatorTests`)가 여기에 든다 |
 | **T2 네이티브·실제 composition** | 실제 `ClipboardChangeMonitor`·전경 훅·`SessionLockNotificationAdapter`로 composition을 `Start()`하는 클래스. 목록: `.github/windows-native-test-classes.txt` | **QA 계정만** | 출시 검증에 필수 |
 | **T3 실기기 QA** | 설치된 PRIVON.exe, 실제 지원 앱(ChatGPT 데스크톱, Claude Desktop, Chrome), 트레이, 잠금, 성능 | **QA 계정만** | 출시 검증에 필수 |

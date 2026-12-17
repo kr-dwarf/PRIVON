@@ -104,7 +104,7 @@ public sealed class UkPackAppendTests
         Assert.Equal(0, (int)CountryPack.UnitedStates);
         Assert.Equal(1, (int)CountryPack.Japan);
         Assert.Equal(2, (int)CountryPack.UnitedKingdom);
-        Assert.Equal(4, Enum.GetValues<CountryPack>().Length);                       // 0.4.3 appended Brazil = 3 (see BrazilPackAppendTests)
+        Assert.Equal(5, Enum.GetValues<CountryPack>().Length);                       // 0.4.3 appended Brazil = 3, 0.4.4 India = 4 (see BrazilPackAppendTests / IndiaPackAppendTests)
         Assert.Equal("UnitedKingdom", CountryPack.UnitedKingdom.ToString());        // the stored country id is the enum name (1-32 ASCII letters)
     }
 

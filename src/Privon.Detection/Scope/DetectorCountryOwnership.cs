@@ -69,6 +69,22 @@ internal static class DetectorCountryOwnership
             case "br.name":
                 owner = CountryPack.Brazil;
                 return true;
+            // PRIVON 0.4.4: the thirteen India identities (exact literals, same discipline as above).
+            case "in.aadhaar":
+            case "in.vid":
+            case "in.pan":
+            case "in.tan":
+            case "in.gstin":
+            case "in.epic":
+            case "in.passport":
+            case "in.dl":
+            case "in.upi":
+            case "in.bank_account":
+            case "in.phone":
+            case "in.address":
+            case "in.name":
+                owner = CountryPack.India;
+                return true;
             default:
                 return false;
         }

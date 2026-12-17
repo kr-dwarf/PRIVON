@@ -69,6 +69,9 @@ jobs:
       # Same discipline for Brazil: fake choice/activation sources only.
       - name: Brazil detector and owner tests
         run: dotnet test tests/Privon.BrProductIntegration.Tests/Privon.BrProductIntegration.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.BrProductIntegration.Tests.trx" --results-directory "${{ runner.temp }}/trx"
+      # Same discipline for India: fake choice/activation sources only.
+      - name: India detector and owner tests
+        run: dotnet test tests/Privon.InProductIntegration.Tests/Privon.InProductIntegration.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.InProductIntegration.Tests.trx" --results-directory "${{ runner.temp }}/trx"
       # Test results (TRX) are kept for 14 days, failures included, so a failed run can be read without re-running it. Only the .trx files of the
       # synthetic-data tests above are uploaded: no logs, binaries, user files, tokens or local QA evidence.
       - name: Keep test results (TRX)

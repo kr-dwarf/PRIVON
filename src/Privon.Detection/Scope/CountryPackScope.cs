@@ -17,6 +17,9 @@ public enum CountryPack
 
     // PRIVON 0.4.3 (BR-WP01): appended with its own ownership table entries; ordinals 0..2 are untouched.
     Brazil = 3,
+
+    // PRIVON 0.4.4 (IN-WP01): appended with its own ownership table entries; ordinals 0..3 are untouched.
+    India = 4,
 }
 
 /// <summary>

@@ -36,10 +36,11 @@ namespace Privon.Detection;
 /// STRUCTURAL span/overlap safety (bounds, no overlap/duplicate among Protect spans) -- never
 /// clamped/truncated/skipped, always fail-fast.
 ///
-/// Mutation order: RawSpan.Start descending (contract §7: "raw index가 큰 범위부터 역순
-/// 적용해 index shift 오류를 막는다"). This is deliberately the OPPOSITE of Phase 2T.1's
-/// alias-NUMBERING order (Start ascending) -- the two sorts serve entirely different purposes
-/// and are never conflated.
+/// Replacement order: the contract (§7) asks that an index shift can never move a later span ("raw index가 큰 범위부터 역순 적용해 index shift 오류를 막는다": apply from the
+/// largest raw index back). Since 0.4.4 the result is built in ONE pass over the ORIGINAL text instead -- the unchanged stretches of the raw text and the alias tokens, in
+/// RawSpan.Start order -- which reads every span at its original position and so can never shift one; for validated, non-overlapping spans it is exactly the string the reverse
+/// removal and insertion gave (compared on random inputs against that implementation, kept in the tests), without its cost growing with the number of replacements times the
+/// length. This is deliberately unrelated to Phase 2T.1's alias-NUMBERING order (Start ascending) -- the two serve different purposes and are never conflated.
 /// </summary>
 public static class AliasReplacer
 {
@@ -85,15 +86,21 @@ public static class AliasReplacer
 
         if (toReplace.Count == 0) return rawText;
 
-        // ---- Phase 2: mutate, strictly RawSpan.Start descending, only now that every
-        // assignment above has already passed validation. ----
-        var builder = new StringBuilder(rawText);
-        foreach (var (span, token) in toReplace.OrderByDescending(r => r.Span.Start))
+        // ---- Phase 2: build the result, only now that every assignment above has already passed validation. ----
+        // The spans are validated to be inside rawText and not to overlap or repeat, so the result is the unchanged stretches of rawText and the alias tokens, in position
+        // order, joined in one pass. This is exactly what removing and inserting from the last span back to the first gives (0.4.4: that was one Remove and one Insert in a
+        // StringBuilder per replacement, which grows with the number of replacements times the length).
+        toReplace.Sort(static (a, b) => a.Span.Start.CompareTo(b.Span.Start));
+        var builder = new StringBuilder(rawText.Length);
+        int position = 0;
+        foreach (var (span, token) in toReplace)
         {
-            builder.Remove(span.Start, span.Length);
-            builder.Insert(span.Start, token);
+            builder.Append(rawText, position, span.Start - position);
+            builder.Append(token);
+            position = span.End;
         }
 
+        builder.Append(rawText, position, rawText.Length - position);
         return builder.ToString();
     }
 
