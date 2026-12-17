@@ -59,6 +59,7 @@ public abstract class BrCandidateDetectorBase : IDetector
         // (the first value's identity) over the union of their spans. A value below Level 3 keeps only the part outside an address that overlaps it (the address covers the rest),
         // so that neither is left half in clear; where no address overlaps it, it is returned whole.
         List<(int Start, int End, BrHit Hit)>? widened = null;
+        var remainders = new HashSet<(int, int)>();
         foreach (var hit in hits)
         {
             if (hit.Level == RiskLevel.Level3)
@@ -68,7 +69,15 @@ public abstract class BrCandidateDetectorBase : IDetector
                 continue;
             }
 
-            foreach (var (start, length) in GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length)) candidates.Add(Make(hit, start, length));
+            var cover = GlobalEmailAddressSpans.CoverBelowLevel3(context, hit.Start, hit.Length, hit.Level, ResolutionRank);
+            foreach (var (start, length) in cover.Values) candidates.Add(Make(hit, start, length));
+            foreach (var (start, length) in cover.EmailRemainders)
+            {
+                // The part of an address outside a value that partly overlaps it is an e-mail value of its own: the e-mail setting decides it, never the protected range of the value.
+                if (remainders.Add((start, length)))
+                    candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(start, length), RiskLevel.Level2, hit.Confidence,
+                        new CanonicalValue(PiiType.Email, BrPatterns.Sanitize(context.View.RawText.Substring(start, length))), Name, DetectorId: Id, Evidence: hit.Evidence, ResolutionRank: ResolutionRank));
+            }
         }
 
         if (widened is not null)

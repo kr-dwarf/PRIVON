@@ -64,6 +64,7 @@ public abstract class InCandidateDetectorBase : IDetector
         // candidates of the same detector with the same span or an overlapping one, tied on every key, which the shared resolver refuses (and the whole scan with it). They are
         // merged into ONE candidate (the first value's identity) over the union of their spans: the whole address is covered either way.
         List<(int Start, int End, InHit Hit)>? widened = null;
+        var remainders = new HashSet<(int, int)>();
         foreach (var hit in hits)
         {
             if (hit.Level == RiskLevel.Level3)
@@ -73,7 +74,15 @@ public abstract class InCandidateDetectorBase : IDetector
                 continue;
             }
 
-            foreach (var (start, length) in GlobalEmailAddressSpans.OutsideParts(context, hit.Start, hit.Length)) candidates.Add(Make(hit, start, length));
+            var cover = GlobalEmailAddressSpans.CoverBelowLevel3(context, hit.Start, hit.Length, hit.Level, ResolutionRank);
+            foreach (var (start, length) in cover.Values) candidates.Add(Make(hit, start, length));
+            foreach (var (start, length) in cover.EmailRemainders)
+            {
+                // The part of an address outside a value that partly overlaps it is an e-mail value of its own: the e-mail setting decides it, never the protected range of the value.
+                if (remainders.Add((start, length)))
+                    candidates.Add(new DetectionCandidate(PiiType.Email, new RawSpan(start, length), RiskLevel.Level2, hit.Confidence,
+                        new CanonicalValue(PiiType.Email, InPatterns.Sanitize(text.Substring(start, length))), Name, DetectorId: Id, Evidence: hit.Evidence, ResolutionRank: ResolutionRank));
+            }
         }
 
         if (widened is not null)

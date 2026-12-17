@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Privon.Core;
 
 namespace Privon.Detection.Detectors;
 
@@ -90,6 +91,62 @@ public static class GlobalEmailAddressSpans
 
         if (at < end) AddTrimmed(result, text, at, end);
         return result;
+    }
+
+    /// <summary>What a value below Level 3 covers where addresses overlap it: the ranges of the VALUE, and the ranges of an address that lie outside it (an e-mail value of their own).</summary>
+    public readonly record struct BelowLevel3Cover(IReadOnlyList<(int Start, int Length)> Values, IReadOnlyList<(int Start, int Length)> EmailRemainders);
+
+    /// <summary>
+    /// What a value BELOW Level 3 covers where a Global address overlaps it. A value wholly inside an address is left to it (it follows the E-mail category); a value that contains a
+    /// whole address stays whole; with no address it stays whole (all as <see cref="OutsideParts"/>). A LEVEL 2 value that only PARTLY overlaps an address (the address starts or ends
+    /// inside it) must not be cut by the e-mail setting: the category of the value is active whatever the e-mail setting is. So the value is kept WHOLE and the part of the address outside
+    /// it becomes an e-mail value of its own (replaced when e-mail is on, left when it is off); a remainder of fewer than three letters or digits is not a value. The shared resolver keeps
+    /// the longer span, then the better rank, at the same level (a Global detector is legacy and a country pack is a contract detector, so evidence is not consulted): when the whole value
+    /// would NOT win against such an address (the address is longer), the value is widened over the address so that it does win and nothing of either is left half in clear.
+    /// </summary>
+    public static BelowLevel3Cover CoverBelowLevel3(DetectionContext context, int start, int length, RiskLevel level, int valueRank)
+    {
+        int end = start + length;
+        var overlapping = Overlapping(context, start, end);
+        var none = (IReadOnlyList<(int, int)>)[];
+        if (level != RiskLevel.Level2 || overlapping.Count == 0) return new BelowLevel3Cover(OutsideParts(context, start, length), none);
+
+        foreach (var (s, e) in overlapping)
+        {
+            bool valueContainsAddress = start <= s && e <= end && !(s == start && e == end);
+            bool addressContainsValue = s <= start && end <= e;
+            if (valueContainsAddress || addressContainsValue) return new BelowLevel3Cover(OutsideParts(context, start, length), none);
+        }
+
+        // Every overlapping address is a partial overlap.
+        bool wins = true;
+        foreach (var (s, e) in overlapping)
+        {
+            int addressLength = e - s;
+            if (!(length > addressLength || (length == addressLength && valueRank < Email.ResolutionRank))) wins = false;
+        }
+
+        if (!wins)
+        {
+            int from = start, to = end;
+            foreach (var (s, e) in overlapping)
+            {
+                from = Math.Min(from, s);
+                to = Math.Max(to, e);
+            }
+
+            return new BelowLevel3Cover([(from, to - from)], none);
+        }
+
+        string text = context.View.RawText;
+        var remainders = new List<(int, int)>(2);
+        foreach (var (s, e) in overlapping)
+        {
+            if (s < start) AddTrimmed(remainders, text, s, start);
+            if (e > end) AddTrimmed(remainders, text, end, e);
+        }
+
+        return new BelowLevel3Cover([(start, length)], remainders);
     }
 
     private static void AddTrimmed(List<(int, int)> result, string text, int from, int to)

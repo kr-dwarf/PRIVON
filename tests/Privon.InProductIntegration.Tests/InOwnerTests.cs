@@ -606,15 +606,38 @@ public sealed class InOwnerTests
         Assert.StartsWith(name, found[0], StringComparison.Ordinal);
     }
 
-    // A remainder that is only a country code or a single initial is not a candidate of its own (the address beside it covers the identifying part).
-    [Theory]
-    [InlineData("Mobile: +91 98765-43210@x.in")]
-    [InlineData("Name: R Sharma@x.in")]
-    public void A_trivial_remainder_next_to_an_address_is_not_a_candidate(string text)
+    // A remainder that is only a single initial is not a candidate of its own (the address beside it covers the identifying part).
+    [Fact]
+    public void A_trivial_remainder_next_to_an_address_is_not_a_candidate()
     {
-        var (all, _) = Candidates(text, indiaOn: true);
+        var (all, _) = Candidates("Name: R Sharma@x.in", indiaOn: true);
         Assert.DoesNotContain(all, c => IsIndia(c));
         Assert.Contains(all, c => c.DetectorId!.Value == "global.email");
+    }
+
+    // A Level 2 value that only partly overlaps an address (the address starts inside it) is protected WHOLE, so that the e-mail setting cannot cut its protected range; the part of
+    // the address outside it is an e-mail value of its own (the e-mail category decides it). When the address is longer than the value, the value is widened over the address.
+    [Theory]
+    [InlineData("Mobile: +91 98765 43210@ybl.in", "+91 98765 43210", "@ybl.in")]
+    public void A_level_2_value_that_partly_overlaps_an_address_is_whole_and_the_rest_of_the_address_is_an_email_value(string text, string value, string rest)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        Assert.Contains(all, c => c.DetectorId!.Value == "in.phone" && c.PiiType == PiiType.Phone && text.Substring(c.Span.Start, c.Span.Length) == value);
+        Assert.Contains(all, c => c.PiiType == PiiType.Email && text.Substring(c.Span.Start, c.Span.Length) == rest);
+        Assert.DoesNotContain(all, c => c.DetectorId!.Value == "global.email");        // the Global address lost to the whole value
+        var ordered = all.OrderBy(c => c.Span.Start).ToList();
+        for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start);
+    }
+
+    [Theory]
+    [InlineData("Mobile: 98765 43210@ybl.in", "98765 43210@ybl.in")]
+    [InlineData("Mobile: +91 98765-43210@x.in", "+91 98765-43210@x.in")]
+    public void A_level_2_value_that_the_longer_address_would_win_is_widened_over_the_address(string text, string covered)
+    {
+        var (all, _) = Candidates(text, indiaOn: true);
+        var one = Assert.Single(all);
+        Assert.Equal("in.phone", one.DetectorId!.Value);
+        Assert.Equal(covered, text.Substring(one.Span.Start, one.Span.Length));
     }
 
     // The G1-4 family, through the whole composed pipeline (the product's own composition, every pack on): a long run is scanned in bounded time and the value after it is

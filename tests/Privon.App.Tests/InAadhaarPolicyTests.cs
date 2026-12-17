@@ -208,4 +208,28 @@ public sealed class InAadhaarPolicyTests
 
         Assert.Equal("UPI ID: [UPI-ID1] and Pincode: [주소1]", outcome.WritePlan!.ReplacementText);
     }
+
+    // A value below Level 3 that only PARTLY overlaps an address (India's own phone and name values; the same shared helper as Brazil): the e-mail setting must not cut the
+    // protected range of the value -- no part of the value is left in clear with e-mail off.
+    [Fact]
+    public void APhoneThatPartlyOverlapsAnAddress_IsNotLeftHalfInClear_WithTheEmailCategoryOff()
+    {
+        foreach (var categories in new[] { ProtectionCategorySettings.AllOn, ProtectionCategorySettings.AllOn with { EmailEnabled = false } })
+        {
+            string replaced = Process("Mobile: 98765 43210@ybl.in", categories).WritePlan!.ReplacementText;
+            Assert.DoesNotContain("98765", replaced, StringComparison.Ordinal);
+            Assert.DoesNotContain("43210", replaced, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ANameThatPartlyOverlapsAnAddress_IsNotLeftHalfInClear_WithTheEmailCategoryOff()
+    {
+        foreach (var categories in new[] { ProtectionCategorySettings.AllOn, ProtectionCategorySettings.AllOn with { EmailEnabled = false } })
+        {
+            string replaced = Process("Full Name: Rahul Sharma.rs@gmail.com", categories).WritePlan!.ReplacementText;
+            Assert.DoesNotContain("Rahul", replaced, StringComparison.Ordinal);
+            Assert.DoesNotContain("Sharma", replaced, StringComparison.Ordinal);
+        }
+    }
 }

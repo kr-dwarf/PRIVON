@@ -261,6 +261,31 @@ public sealed class BrOwnerTests
         for (int i = 1; i < candidates.Count; i++) Assert.True(candidates[i - 1].Span.End <= candidates[i].Span.Start);
     }
 
+    // A Level 2 value that only PARTLY overlaps an address is kept whole (the e-mail setting must not cut its protected range) and the part of the address outside it is an e-mail
+    // value of its own; where the address is longer than the value (the shared resolver would keep the address), the value is widened over the address.
+    [Theory]
+    [InlineData("CNPJ: 11.222.333/0001-81@mail.test", "br.cnpj", "11.222.333/0001-81", "@mail.test")]
+    [InlineData("Rua das Flores, 123@mail.test", "br.address", "Rua das Flores, 123", "@mail.test")]
+    public void A_level_2_value_that_partly_overlaps_an_address_is_whole_and_the_rest_of_the_address_is_an_email_value(string text, string detector, string value, string rest)
+    {
+        var candidates = AllOn().Detect(text).Candidates.OrderBy(c => c.Span.Start).ToList();
+        Assert.Equal(2, candidates.Count);
+        Assert.Equal(detector, candidates[0].DetectorId!.Value);
+        Assert.Equal(value, text.Substring(candidates[0].Span.Start, candidates[0].Span.Length));
+        Assert.Equal(PiiType.Email, candidates[1].PiiType);
+        Assert.Equal(rest, text.Substring(candidates[1].Span.Start, candidates[1].Span.Length));
+    }
+
+    [Theory]
+    [InlineData("Nome completo: Maria da Silva@mail.test", "br.name", "Maria da Silva@mail.test")]
+    [InlineData("CNPJ: 11.222.333/0001-81.mail@mail.test", "br.cnpj", "11.222.333/0001-81.mail@mail.test")]
+    public void A_level_2_value_that_the_longer_address_would_win_is_widened_over_the_address(string text, string detector, string covered)
+    {
+        var one = Assert.Single(AllOn().Detect(text).Candidates);
+        Assert.Equal(detector, one.DetectorId!.Value);
+        Assert.Equal(covered, text.Substring(one.Span.Start, one.Span.Length));
+    }
+
     // A value below Level 3 that only overlaps an address the real Global detector reports (the address starts inside it, or it contains an address) must leave neither the part
     // of the value outside the address nor the rest of the address in clear: the shared resolver never lets two candidates overlap, so the value keeps only the part outside the address.
     // (Before, the longer value won and "@mail.test" stayed in the text; or the address won and the front of the value stayed.)
