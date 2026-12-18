@@ -126,4 +126,27 @@ public sealed class CaBoundaryTests
     [InlineData("Full name: Marie Tremblay Jr. thanks", "Marie Tremblay Jr.")]
     [InlineData("Full name: Dr. Marie Tremblay", "Dr. Marie Tremblay")]
     public void InitialsAndShortAbbreviationsInsideOrAfterANameStayPartOfIt(string text, string name) => Exactly(text, "ca.name", name);
+
+    // ---- review findings (Opus, 36d4488): the refusal must not drop a labelled value, an NFD initial must not cut a name, a capital street word keeps an address ----
+
+    // When refusing the last group would leave too few digits for the value, the input is ambiguous: it is protected whole, not cut and not dropped.
+    [Theory]
+    [InlineData("Health card: 1234 567 89 days", "ca.health_card", "1234 567 89")]
+    [InlineData("Health card: 12 34 56 78 days", "ca.health_card", "12 34 56 78")]
+    [InlineData("Account number: 1234 56 days", "ca.bank_account", "1234 56")]
+    [InlineData("Account no: 123 45 items", "ca.bank_account", "123 45")]
+    [InlineData("Health card: 1234 567 890 12 March", "ca.health_card", "1234 567 890")]
+    public void WhenTheCutLeavesTooFewDigits_TheValueIsProtectedWhole_NotDropped(string text, string detectorId, string value) => Exactly(text, detectorId, value);
+
+    [Theory]
+    [InlineData("Nom : E\u0301. Tremblay", "E\u0301. Tremblay")]
+    [InlineData("Mme E\u0301. Gagnon", "E\u0301. Gagnon")]
+    [InlineData("Nom : Marie E\u0301. Tremblay", "Marie E\u0301. Tremblay")]
+    [InlineData("Full name: \u00C9. Tremblay", "\u00C9. Tremblay")]
+    public void AnInitialWrittenInDecomposedForm_KeepsTheFullStopAndTheSurname(string text, string name) => Exactly(text, "ca.name", name);
+
+    [Theory]
+    [InlineData("Order 12 Main St, Toronto ON M5V 2T6", "12 Main St, Toronto ON M5V 2T6")]
+    [InlineData("Invoice 5 Rue Principale, Montr\u00E9al QC H3B 1A1", "5 Rue Principale, Montr\u00E9al QC H3B 1A1")]
+    public void ANumberAfterAnOrderWordFollowedByACapitalStreetWord_IsStillAnAddress(string text, string address) => Exactly(text, "ca.address", address);
 }
