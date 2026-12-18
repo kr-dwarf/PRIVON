@@ -513,7 +513,7 @@ G1-4(긴 연속 문자열 결함)는 Controller가 자동 코디네이터 시험
 | 변경 범위 | 공유 해결기·`GlobalEmailAddressSpans`·`CandidateResolver` 등 **동결/공유 코드는 변경하지 않았다.** 추가만: `CountryPack.Canada = 5`, `ca.*` 8개 id(순위 46·153·172·173·191·319·339·359), `PiiType` 47–50, 어간 `SIN`·`CA-PASSPORT`·`CA-HEALTH`·`CA-LICENCE`, 새 어셈블리 `Privon.CaProductIntegration`, App의 설정·트레이·구성 연결 |
 | Controller 결정 대상 | `ca-pack.md` 끝 "Decisions submitted to the Controller" 6건: ① 라벨 없는 묶음 SIN 질문(Luhn, 2차 근거) ② 여권·건강보험번호·운전면허번호의 넓은 라벨 필수 읽기 ③ 계좌번호 5–20자리 ④ 캐나다 지역번호 58개(CNAC) 내장 ⑤ 우편번호 단독 질문 ⑥ `NNN NNN-NNNN` 전화 묶음(캐나다 지역번호만; 미국 팩은 그대로) |
 | 독립 검토 | Opus 1차(`b348722`): REJECT — HIGH 3건(10자리 이상 붙여 쓴 면허번호 미탐지, 라벨 값 뒤 `2026/05/30` 날짜로 값 전체 누락, 콜론 없는 `SIN 046454286` 미탐지)·MEDIUM 1건(`416 555-0199`)·LOW 5건. 재현 시험을 먼저 만들고(19건 실패) 수정해 통과. 좁은 재검토(`5f9e7cf`) REJECT — HIGH 1건(날짜 방지 규칙이 하이픈 안의 `-2012-` 묶음까지 잘라 값 전체 누락, 4건 재현) → 재현 시험 6건 실패 후 수정, 통과. **최종 확인(`9b048bc`) ACCEPT** — 원래 지적 5건 수정 확인, 새 회귀 없음, 40만 자 밀집·연쇄 입력 최대 2.2 s 선형 |
-| GitHub | Draft PR 단계 이후 갱신 |
+| GitHub | Draft PR #25, `70afcf6`: 필수 검사·CodeQL(csharp 포함)·확장 시험·`Windows managed tests (T1)` 성공(Storage 145, Jp 478, US 1,145, App 2,651). 첫 T1 실행(`05f76b3`)에서 새 `CaShippedOptInTests` 2건이 실패했다 — 제품 결함이 아니라 시험 가정 오류(자리표시자가 한글 어간을 포함, 모든 팩 켬 상태에서 같은 라벨을 다른 팩도 읽어 캐나다 후보 수가 줄어듦)였고 시험만 고쳐 통과 |
 | 격리 QA | 실행 전. 조건부(Controller 승인 후) |
 | 기록된 한계 | 라벨 필수 읽기의 오탐(`Licence number: 2024123100`), 우편번호로 끝나는 번호 시작 문장, 라벨 없는 SIN 묶음의 약 10 % Luhn 통과, 다른 팩 값이 하나의 이메일 모양 토큰에 이어 붙을 때의 호스트 조각(0.4.4와 같은 한계), 캐나다 비지리 번호·목록에 없는 지역번호 미탐지 |
 | 열린 항목 | O-3(캐나다 Level 3까지 확대), W1b, T69-A, G2 첫 보호 시간 조사, T1 필수 검사 승격 조건 등 기존 항목은 종결하지 않는다 |
