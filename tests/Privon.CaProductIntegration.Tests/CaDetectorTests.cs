@@ -272,6 +272,13 @@ public sealed class CaDetectorTests
     [InlineData("Account number: 1234567 2026/05/30", "ca.bank_account", "1234567")]
     [InlineData("Account number: 1234567 10:30:00", "ca.bank_account", "1234567")]
     [InlineData("SIN: 123 456 782 2026/05/30", "ca.sin", "123 456 782")]
+    // a group inside a hyphenated number may look like a year: it is part of the value (the date guard applies after a blank only)
+    [InlineData("Health card: 1234-2012-34", "ca.health_card", "1234-2012-34")]
+    [InlineData("Health card: 1234-2012-345-AB", "ca.health_card", "1234-2012-345-AB")]
+    [InlineData("Driver's licence: A1234-2019-01234", "ca.driver_licence", "A1234-2019-01234")]
+    [InlineData("Account number: 12345-2003-1234567", "ca.bank_account", "12345-2003-1234567")]
+    [InlineData("Account no: 1234-2012-3456", "ca.bank_account", "1234-2012-3456")]
+    [InlineData("Driver's licence: A1234-2019-01234 2026-05-30", "ca.driver_licence", "A1234-2019-01234")]
     public void A_labelled_value_followed_by_a_date_or_a_time_is_read_without_the_date(string text, string detector, string value) => One(text, detector, value, RiskLevel.Level3);
 
     [Fact]

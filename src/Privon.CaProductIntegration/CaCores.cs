@@ -59,11 +59,12 @@ internal static class CaPatterns
         @"|[ \t ]{0,6}" + Separator + @"[ \t ]{0,6}" + Line + @"|[ ]{0,6}\t[ \t]{0,6}" + Line + @"|[ \t]{0,6}\r?\n[ \t|]{0,6})";
 
     /// <summary>
-    /// One more group of digits after a separator inside a labelled value (a licence, a health number, an account number). A group that starts a date ("2026/05/30", "2026-05-30",
-    /// "2026.05.30") or is followed by a date or time separator and more digits ("/05", ":30", ".30") belongs to the next token, not to the value.
+    /// One more group of digits after a separator inside a labelled value (a licence, a health number, an account number). After a HYPHEN the group is part of the value
+    /// (a group such as "-2012-" inside a hyphenated number is not a year). After a BLANK a group that starts a date ("2026/05/30", "2026-05-30", "2026.05.30") or is followed
+    /// by a date or time separator and more digits ("/05", ":30", ".30") belongs to the next token, not to the value.
     /// </summary>
     public static string MoreDigits(int min, int max) =>
-        Sep + @"(?!(?:19|20)[0-9]{2}[\-/.:][0-9]{1,2})[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9])";
+        "(?:" + Hy + "[0-9]{" + min + "," + max + "}(?![0-9])|" + Blank + @"(?!(?:19|20)[0-9]{2}[\-/.:][0-9]{1,2})[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9]))";
 
     public static Regex Make(string pattern, bool ignoreCase = false) =>
         new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);

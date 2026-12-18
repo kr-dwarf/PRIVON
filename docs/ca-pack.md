@@ -96,7 +96,7 @@ English and French (Latin script, with accents) labels and ASCII digits only. La
 | Two or more blank lines, or a different word, between a label and its value | one line break at most |
 | Lower-case names (`full name: marie tremblay`) | a name token starts with a capital letter |
 
-Known accepted false positives: a labelled but unrelated digit run (`Licence number: 2024123100`); a number that starts an address-like sentence and ends in a valid postal code; a grouped `NNN NNN NNN` that is not a SIN passes the Luhn check about once in ten (a question, never a rewrite alone); `On 12 March we shipped to Toronto ON M5V 2T6` is read as an address from `12 March`; `Health card number 1234567890 ON file` takes the capital `ON` as a version code.
+Known accepted false positives: a labelled but unrelated digit run (`Licence number: 2024123100`); a number that starts an address-like sentence and ends in a valid postal code; a grouped `NNN NNN NNN` that is not a SIN passes the Luhn check about once in ten (a question, never a rewrite alone); `On 12 March we shipped to Toronto ON M5V 2T6` is read as an address from `12 March`; `Health card number 1234567890 ON file` takes the capital `ON` as a version code; `NAS 192 168 001` (nine digits right after the upper-case word) is read as a SIN; `#12 - 5 items in box, Toronto ON M5V 2T6` is read as an address. **Known limits:** a last group of one digit (`Account no: 1234-5678-9`, `DL: 12-34-56-7`) is not read (groups have two digits at least); after a blank, a group that looks like a year followed by a date separator is not part of the value (`… 2026/05/30`), after a hyphen it is (`1234-2012-34`).
 
 ## Cross-pack handling (planned tests)
 
@@ -112,7 +112,7 @@ Known accepted false positives: a labelled but unrelated digit run (`Licence num
 
 ## Changes after the independent review (2026-12-18)
 
-The first independent review (Opus, on `b348722`) found three protection defects that the first tests had not covered; each was reproduced by a failing test first and fixed without any change outside this pack: a compact licence number of more than nine digits was never read; a labelled value followed by a blank and a slash date was dropped whole; a labelled SIN with a blank but no colon was not read. It also found a coverage gap (`416 555-0199`, decision 6 above) and a unit prefix `#5 - ` left in clear. The *Detected* table and the accepted false positives above already describe the corrected behaviour.
+The first independent review (Opus, on `b348722`) found three protection defects that the first tests had not covered; each was reproduced by a failing test first and fixed without any change outside this pack: a compact licence number of more than nine digits was never read; a labelled value followed by a blank and a slash date was dropped whole; a labelled SIN with a blank but no colon was not read. A second review found that the first date guard also cut hyphen groups that look like a year (`Health card: 1234-2012-34` was dropped whole); that regression was reproduced and fixed too (the guard now applies after a blank only). It also found a coverage gap (`416 555-0199`, decision 6 above) and a unit prefix `#5 - ` left in clear. The *Detected* table and the accepted false positives above already describe the corrected behaviour.
 
 ## Third-party data
 
