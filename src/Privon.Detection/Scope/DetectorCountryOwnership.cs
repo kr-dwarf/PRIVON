@@ -85,6 +85,17 @@ internal static class DetectorCountryOwnership
             case "in.name":
                 owner = CountryPack.India;
                 return true;
+            // PRIVON 0.4.5: the eight Canada identities (exact literals, same discipline as above).
+            case "ca.sin":
+            case "ca.passport":
+            case "ca.health_card":
+            case "ca.driver_licence":
+            case "ca.bank_account":
+            case "ca.phone":
+            case "ca.address":
+            case "ca.name":
+                owner = CountryPack.Canada;
+                return true;
             default:
                 return false;
         }

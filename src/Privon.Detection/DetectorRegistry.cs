@@ -102,6 +102,15 @@ public sealed class DetectorRegistry
         ["in.phone"]          = 318,
         ["in.address"]        = 338,
         ["in.name"]           = 358,
+        // ---- PRIVON 0.4.5 Canada pack (append-only; none of the 69 entries above is changed) ----
+        ["ca.sin"]            =  46,
+        ["ca.health_card"]    = 153,
+        ["ca.passport"]       = 172,
+        ["ca.driver_licence"] = 173,
+        ["ca.bank_account"]   = 191,
+        ["ca.phone"]          = 319,
+        ["ca.address"]        = 339,
+        ["ca.name"]           = 359,
     };
 
     private readonly Dictionary<string, DetectorRegistration> _byId;

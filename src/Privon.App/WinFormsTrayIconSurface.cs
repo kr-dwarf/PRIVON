@@ -45,7 +45,7 @@ namespace Privon.App;
 /// routes through the SAME <see cref="PrivonAppUiBridge"/>-owned dispatcher hand-off as every other
 /// tray command here.
 /// </summary>
-internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface, IInReadinessSurface
+internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface, IInReadinessSurface, ICaReadinessSurface
 {
     private readonly Icon _brandIcon;
     private readonly NotifyIcon _icon;
@@ -59,6 +59,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     private readonly ToolStripMenuItem _ukReadinessItem;
     private readonly ToolStripMenuItem _brReadinessItem;
     private readonly ToolStripMenuItem _inReadinessItem;
+    private readonly ToolStripMenuItem _caReadinessItem;
     private string _usReadinessDetail = string.Empty;
     private bool _disposed;
 
@@ -101,6 +102,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _brReadinessItem = new ToolStripMenuItem("") { Visible = false };
         // India saved-state line: same rules.
         _inReadinessItem = new ToolStripMenuItem("") { Visible = false };
+        // Canada saved-state line: same rules.
+        _caReadinessItem = new ToolStripMenuItem("") { Visible = false };
 
         _menu = new ContextMenuStrip();
         _menu.Opening += (_, _) =>
@@ -110,12 +113,14 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
             UkReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
             BrReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
             InReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
+            CaReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
         };
         _menu.Items.Add(_usReadinessItem);
         _menu.Items.Add(_japanReadinessItem);
         _menu.Items.Add(_ukReadinessItem);
         _menu.Items.Add(_brReadinessItem);
         _menu.Items.Add(_inReadinessItem);
+        _menu.Items.Add(_caReadinessItem);
         _menu.Items.Add(_usReadinessSeparator);
         _menu.Items.Add(_settingsItem);
         _menu.Items.Add(_autoStartItem);
@@ -151,6 +156,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     public event EventHandler? BrReadinessRefreshRequested;
 
     public event EventHandler? InReadinessRefreshRequested;
+
+    public event EventHandler? CaReadinessRefreshRequested;
 
     public void Show()
     {
@@ -258,6 +265,18 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _usReadinessSeparator.Visible = true;
     }
 
+    // Canada saved-state line (offered only with a Canada pack). Menu text and tooltip only: no balloon, no click action, no change to the protection tooltip.
+    public void SetCaReadiness(CaReadinessPresentation presentation)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(presentation);
+
+        _caReadinessItem.Text = presentation.MenuText;
+        _caReadinessItem.ToolTipText = presentation.Detail;
+        _caReadinessItem.Visible = true;
+        _usReadinessSeparator.Visible = true;
+    }
+
     private void ShowUsReadinessDetail()
     {
         if (_disposed || _usReadinessDetail.Length == 0) return;
@@ -282,6 +301,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _ukReadinessItem.Dispose();
         _brReadinessItem.Dispose();
         _inReadinessItem.Dispose();
+        _caReadinessItem.Dispose();
         _usReadinessSeparator.Dispose();
     }
 }

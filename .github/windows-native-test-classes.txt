@@ -9,6 +9,7 @@ JapanShippedOptInTests
 UkCompositionTests
 BrCompositionTests
 InCompositionTests
+CaCompositionTests
 Gate031E5F_ProductionCompositionRedTests
 PrivonAppCompositionTests
 PrivonAppUiBridgeTests

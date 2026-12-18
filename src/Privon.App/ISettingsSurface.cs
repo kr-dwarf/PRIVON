@@ -63,6 +63,12 @@ internal interface ISettingsSurface
     /// </summary>
     event EventHandler<bool>? InToggleRequested;
 
+    /// <summary>
+    /// PRIVON 0.4.5 -- raised ONLY by a real user input on the Canada ON/OFF control, and only while the surface shows it (<see cref="SettingsViewState.CaChoice"/>).
+    /// Same contract as <see cref="UnitedStatesToggleRequested"/>; independent of the other packs.
+    /// </summary>
+    event EventHandler<bool>? CaToggleRequested;
+
     /// <summary>Raised when the user confirms "Reset protection scope."</summary>
     event EventHandler? ResetProtectionScopeRequested;
 
