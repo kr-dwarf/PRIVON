@@ -28,4 +28,15 @@ public sealed class InBoundaryTests
     [InlineData("Full Name: Dr. Rahul Sharma", "Dr. Rahul Sharma")]
     [InlineData("Full Name: E\u0301. Sharma", "E\u0301. Sharma")]
     public void InitialsAndShortAbbreviationsStayPartOfTheName(string text, string name) => Assert.Equal([name], Found(text, "in.name"));
+
+    // Round 3 review (Opus): a full stop after a known abbreviation of three or four letters is part of the name ("Mohd." is a very common Indian name abbreviation). Closed list.
+    [Theory]
+    [InlineData("Name: Mohd. Rafi", "Mohd. Rafi")]
+    [InlineData("Mr. Mohd. Rafi Khan", "Mohd. Rafi Khan")]
+    [InlineData("Rahul S/o Mohd. Iqbal Khan", "Mohd. Iqbal Khan")]
+    [InlineData("Name: Geo. Washington", "Geo. Washington")]
+    [InlineData("Name: Chas. Dickens Jr.", "Chas. Dickens Jr.")]
+    [InlineData("Name: Md. Islam", "Md. Islam")]
+    [InlineData("Name: Wm. Smith", "Wm. Smith")]
+    public void AFullStopAfterAKnownAbbreviationStaysPartOfTheName(string text, string name) => Assert.Equal([name], Found(text, "in.name"));
 }

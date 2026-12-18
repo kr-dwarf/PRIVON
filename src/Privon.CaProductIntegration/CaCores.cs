@@ -76,7 +76,7 @@ internal static class CaPatterns
 
     private const string CountWordList =
         @"(?:items?|people|persons?|pieces?|pcs|units?|boxes|box|pages?|copies|orders?|days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|yrs?|kg|lbs?|km|times|articles?|" +
-        @"personnes?|pi(?:é|e\p{M}?)ces?|jours?|heures?|semaines?|mois|ans|exemplaires?|unit(?:é|e\p{M}?)s?)";
+        @"personnes?|pi(?:è|e\p{M}?)ces?|jours?|heures?|semaines?|mois|ans|exemplaires?|unit(?:é|e\p{M}?)s?)";
 
     private const string ClockWordList = @"(?:a\.?m\.?|p\.?m\.?)";
 
@@ -672,7 +672,7 @@ public static class CaName
 {
     // A name token never ends inside an identifier that goes on with letters and a digit; the look-ahead is bounded (30 characters) so that a long run of capitals stays linear.
     // A full stop is part of a token inside it (J.R.) or after a one- or two-letter abbreviation (J., Jr., Dr., St.). After a longer word it ends the sentence, not the name.
-    private const string Token = @"(?:d['’])?\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:\p{L}\p{M}*){1,2})\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
+    private const string Token = @"(?:d['’])?\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:(?:\p{L}\p{M}*){1,2}|(?i:Mohd|Moh|Smt|Geo|Chas|Thos|Jas|Robt|Benj|Jno|Ste|Mme|Mlle|Mrs|Prof)))\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
     private const string Tokens = Token + "(?:[  ](?:(?:de[ ]la|de|du|des|la|le|van|von|di|da)[ ])?" + Token + "){0,4}";
 

@@ -191,4 +191,20 @@ public sealed class CaBoundaryTests
     [InlineData("Health card number 1234567890 ON", "1234567890 ON")]
     [InlineData("OHIP: 1234 567 890 AB", "1234 567 890 AB")]
     public void AVersionCodeFollowedByMoreText_IsPartOfTheNumberUnlessItIsAnOrdinaryWord(string text, string value) => Exactly(text, "ca.health_card", value);
+
+    // Round 3 review (Opus): a full stop after a known abbreviation of three or four letters is part of the name; "pièces" (accented) is a count word.
+    [Theory]
+    [InlineData("Nom : Ste. Marie Gagnon", "Ste. Marie Gagnon")]
+    [InlineData("Nom : Mme. Marie Gagnon", "Mme. Marie Gagnon")]
+    [InlineData("Full name: Geo. Washington", "Geo. Washington")]
+    [InlineData("Full name: Mohd. Rafi", "Mohd. Rafi")]
+    public void AFullStopAfterAKnownAbbreviationStaysPartOfTheName(string text, string name) => Exactly(text, "ca.name", name);
+
+    [Fact]
+    public void AnAccentedCountWord_IsACountWord()
+    {
+        Exactly("Account no: 12345-678 12 pi\u00E8ces", "ca.bank_account", "12345-678");
+        Assert.Equal(["H2X 1K4"], Found("Livr\u00E9 5 pi\u00E8ces \u00E0 Montr\u00E9al QC H2X 1K4", "ca.address"));
+        Assert.Equal(["H2X 1K4"], Found("Livre\u0301 5 pie\u0300ces a\u0300 Montre\u0301al QC H2X 1K4", "ca.address"));
+    }
 }
