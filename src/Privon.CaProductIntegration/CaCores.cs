@@ -65,7 +65,7 @@ internal static class CaPatterns
     /// </summary>
     public static string MoreDigits(int min, int max, bool refuseDayOrCount = true) =>
         "(?:" + Hy + "[0-9]{" + min + "," + max + "}(?![0-9])|" + Blank + @"(?!(?:19|20)[0-9]{2}[\-/.:][0-9]{1,2})" +
-        (refuseDayOrCount ? "(?![0-9]{1,2}" + Blank + AdjacentInfoWord + ")" : string.Empty) + "[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9]))";
+        (refuseDayOrCount ? "(?![0-9]{1,2}" + Blank + MonthOrClock + ")" : string.Empty) + "[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9]))";
 
     // Adjacent information that is NOT part of a number or an address (the contract fixed for the UK pack: a replaced span is the value and nothing else). Closed lists, no data
     // set: the months in English and French (written out), the common count and unit words, and a.m./p.m. A one- or two-digit group (or a civic number) followed by one of these
@@ -74,18 +74,34 @@ internal static class CaPatterns
         @"(?:january|february|march|april|may|june|july|august|september|october|november|december|janvier|f(?:é|e\p{M}?)vrier|mars|avril|mai|juin|juillet|ao(?:û|u\p{M}?)t|" +
         @"septembre|octobre|novembre|d(?:é|e\p{M}?)cembre)";
 
-    private const string CountOrClockWord =
+    private const string CountWordList =
         @"(?:items?|people|persons?|pieces?|pcs|units?|boxes|box|pages?|copies|orders?|days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|yrs?|kg|lbs?|km|times|articles?|" +
-        @"personnes?|pi(?:è|e\p{M}?)ces?|jours?|heures?|semaines?|mois|ans|exemplaires?|unit(?:é|e\p{M}?)s?|a\.?m\.?|p\.?m\.?)";
+        @"personnes?|pi(?:é|e\p{M}?)ces?|jours?|heures?|semaines?|mois|ans|exemplaires?|unit(?:é|e\p{M}?)s?)";
+
+    private const string ClockWordList = @"(?:a\.?m\.?|p\.?m\.?)";
+
+    // A street-type word after a month or count word makes it the NAME of a street ("5 may street", "12 mars rue"): an address, not a date or a count. A closed list.
+    private const string StreetTypeWordList =
+        @"(?:street|st|avenue|ave|av|road|rd|boulevard|blvd|boul|drive|dr|lane|ln|court|ct|crescent|cres|way|place|pl|terrace|trail|circle|highway|hwy|parkway|pkwy|square|sq|" +
+        @"rue|chemin|route|rang|impasse|promenade|sentier|mont(?:é|e\p{M}?)e|c(?:ô|o\p{M}?)te|all(?:é|e\p{M}?)e)";
 
     /// <summary>A month name (case-insensitive, whole word).</summary>
     public const string MonthName = "(?i:" + MonthWord + @")(?![\p{L}\p{M}])";
 
-    /// <summary>A count or unit word, or a.m. / p.m. (case-insensitive, whole word).</summary>
-    public const string CountOrClock = "(?i:" + CountOrClockWord + @")(?![\p{L}\p{M}])";
+    /// <summary>A count or unit word (case-insensitive, whole word).</summary>
+    public const string CountName = "(?i:" + CountWordList + @")(?![\p{L}\p{M}])";
 
-    /// <summary>A month name, a count or unit word, or a.m. / p.m.: the words that make a small number before them a day, a count or a time.</summary>
-    public const string AdjacentInfoWord = "(?:" + MonthName + "|" + CountOrClock + ")";
+    /// <summary>a.m. or p.m. (case-insensitive, whole word).</summary>
+    public const string ClockName = "(?i:" + ClockWordList + @")(?![\p{L}\p{M}])";
+
+    /// <summary>A count or unit word, or a.m. / p.m.</summary>
+    public const string CountOrClock = "(?:" + CountName + "|" + ClockName + ")";
+
+    /// <summary>A month name or a.m. / p.m.: a day or an hour, never the last group of an identifier.</summary>
+    public const string MonthOrClock = "(?:" + MonthName + "|" + ClockName + ")";
+
+    /// <summary>A street-type word (whole word, case-insensitive).</summary>
+    public const string StreetTypeName = "(?i:" + StreetTypeWordList + @")(?![\p{L}\p{M}])";
 
     public static Regex Make(string pattern, bool ignoreCase = false) =>
         new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
@@ -193,10 +209,43 @@ internal static class CaHits
         }
     }
 
+    private static readonly Regex TrailingGroup = new(@"[ \u00A0\u202F][0-9]{1,2}$", RegexOptions.CultureInvariant, CaPatterns.Timeout);
+
+    private static readonly Regex CountWordAfter = new(@"\G[ \u00A0\u202F]{1,2}" + CaPatterns.CountName, RegexOptions.CultureInvariant, CaPatterns.Timeout);
+
+    private static bool HasHyphen(string value)
+    {
+        foreach (char c in value)
+        {
+            if (c == '-' || (c >= '\u2010' && c <= '\u2015') || c == '\u2212') return true;
+        }
+
+        return false;
+    }
+
     /// <summary>
-    /// Like <see cref="Add"/> for a value whose last group may be refused because a day, count or time follows it (<paramref name="pattern"/>). When that refusal leaves a value
-    /// <paramref name="canonical"/> does not accept (too few digits), the input is ambiguous and is protected, not cut: <paramref name="plain"/> (the same pattern without the
-    /// refusal) is used for that label only. Where the cut reading yields a hit, the plain one is not used.
+    /// The reading of one labelled value (the "v" group of a match). A last group of one or two digits followed by a count or unit word ("12 people") may be the last group of the
+    /// value or a count: the input is ambiguous, so it stays in the value (it is protected, not cut, as for the UK pack), unless the value cannot hold it (<paramref name="canonical"/>
+    /// rejects the whole) or the groups before it are written with a hyphen (a blank after a hyphenated number starts something else). Then the group is the next information.
+    /// </summary>
+    private static CaHit? Read(Group v, string text, Func<string, string?> canonical, RiskLevel level, DetectionConfidence confidence, ResolutionEvidence evidence)
+    {
+        string value = v.Value;
+        string? whole = canonical(value);
+        var tail = TrailingGroup.Match(value);
+        if (tail.Success && CountWordAfter.IsMatch(text, v.Index + v.Length))
+        {
+            string cut = value[..tail.Index];
+            if ((whole is null || HasHyphen(cut)) && canonical(cut) is { } c) return new CaHit(v.Index, cut.Length, c, level, confidence, evidence);
+        }
+
+        return whole is { } w ? new CaHit(v.Index, v.Length, w, level, confidence, evidence) : null;
+    }
+
+    /// <summary>
+    /// Like <see cref="Add"/> for a labelled value whose last group may be refused because a day or an hour follows it (<paramref name="pattern"/>, see
+    /// <see cref="CaPatterns.MoreDigits"/>). When that refusal leaves a value <paramref name="canonical"/> does not accept (too few digits), the input is ambiguous and is protected,
+    /// not cut and not dropped: <paramref name="plain"/> (the same pattern without the refusal) is used for that label only. The two-digit count rule is in <see cref="Read"/>.
     /// </summary>
     public static void AddCutOrWhole(
         List<CaHit> hits, Regex pattern, Regex plain, string text, Func<string, string?> canonical, RiskLevel level, DetectionConfidence confidence, ResolutionEvidence evidence)
@@ -205,9 +254,9 @@ internal static class CaHits
         foreach (Match m in pattern.Matches(text))
         {
             var v = m.Groups["v"];
-            if (v.Success && canonical(v.Value) is { } c)
+            if (v.Success && Read(v, text, canonical, level, confidence, evidence) is { } hit)
             {
-                hits.Add(new CaHit(v.Index, v.Length, c, level, confidence, evidence));
+                hits.Add(hit);
                 cutAt.Add(m.Index);
             }
         }
@@ -215,7 +264,7 @@ internal static class CaHits
         foreach (Match m in plain.Matches(text))
         {
             var v = m.Groups["v"];
-            if (!cutAt.Contains(m.Index) && v.Success && canonical(v.Value) is { } c) hits.Add(new CaHit(v.Index, v.Length, c, level, confidence, evidence));
+            if (!cutAt.Contains(m.Index) && v.Success && Read(v, text, canonical, level, confidence, evidence) is { } hit) hits.Add(hit);
         }
     }
 
@@ -330,8 +379,12 @@ public static class CaPassport
 /// </summary>
 public static class CaHealthCard
 {
+    // Capital letters that are an ordinary English or French word ("ON file", "IN stock", "AT the door") are the next word, not a version code, when text follows them.
+    private const string NotAWord =
+        @"(?<!(?<![A-Za-z])(?:A|I|ON|IN|AT|OF|TO|IS|AS|BY|OR|IF|NO|SO|AN|DO|GO|UP|US|WE|BE|MY|ME|HE|IT|AM|DE|DU|LE|LA|EN|ET|OU|AU|UN))";
+
     private static string Value(bool cut) =>
-        "(?<v>(?:[A-Za-z]{4}[ -]?)?(?:[0-9]{8,12}|[0-9]{2,6}(?:" + CaPatterns.MoreDigits(2, 6, cut) + "){1,3})(?:" + CaPatterns.Sep + "?(?-i:[A-Z]{1,2})(?!" + CaPatterns.Blank + @"[\p{L}\p{N}]))?)";
+        "(?<v>(?:[A-Za-z]{4}[ -]?)?(?:[0-9]{8,12}|[0-9]{2,6}(?:" + CaPatterns.MoreDigits(2, 6, cut) + "){1,3})(?:" + CaPatterns.Sep + "?(?-i:[A-Z]{1,2})(?:(?!" + CaPatterns.Blank + @"[\p{L}\p{N}])|" + NotAWord + "))?)";
 
     private const string Long =
         @"(?:health(?:[ ](?:insurance|care))?[ ](?:card|number|no|num)\b\.?(?:[ ](?:number|no|num)\b\.?)?|medicare[ ](?:card|number|no)\b\.?|personal[ ]health[ ]number|" +
@@ -561,9 +614,9 @@ public static class CaAddress
 
     // What follows a would-be civic number: a month name (the number is a day, 1 to 31), or a count or unit word or a.m./p.m. (the number is a count or a time). A capital word
     // after it (a street named March Road or 5 Items Lane) keeps the reading of an address; so does a day number above 31 and a number glued to anything else.
-    private static readonly Regex DayAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.MonthName + @"(?![ ]{1,2}\p{Lu})");
+    private static readonly Regex DayAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.MonthName + @"(?![ ]{1,2}(?:\p{Lu}|" + CaPatterns.StreetTypeName + "))");
 
-    private static readonly Regex CountAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.CountOrClock + @"(?![ ]{1,2}\p{Lu})");
+    private static readonly Regex CountAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.CountOrClock + @"(?![ ]{1,2}(?:\p{Lu}|" + CaPatterns.StreetTypeName + "))");
 
     private static readonly Regex LastNumber = CaPatterns.Make(@"[0-9]{1,6}$");
 

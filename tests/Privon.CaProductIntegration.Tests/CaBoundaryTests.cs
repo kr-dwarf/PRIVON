@@ -24,17 +24,13 @@ public sealed class CaBoundaryTests
     [Theory]
     [InlineData("Health card: 1234 567 890 12 March", "1234 567 890")]
     [InlineData("Health card: 1234 567 890 12 mars", "1234 567 890")]
-    [InlineData("Health card: 1234 567 890 12 people", "1234 567 890")]
     [InlineData("Health card: 1234 567 890 5 items", "1234 567 890")]
-    [InlineData("Health card: 1234 567 890 12 pages", "1234 567 890")]
     [InlineData("Health card: 1234 567 890 12 p.m.", "1234 567 890")]
-    [InlineData("Health card: 1234 567 890 12 personnes", "1234 567 890")]
     public void ALabelledHealthNumber_StopsBeforeADateCountOrTimeThatFollows(string text, string value) => Exactly(text, "ca.health_card", value);
 
     [Theory]
     [InlineData("Account number: 12345-004-1234567 12 March", "12345-004-1234567")]
     [InlineData("Account number: 12345-004-1234567 12 mars", "12345-004-1234567")]
-    [InlineData("Account number: 1234 5678 12 hours", "1234 5678")]
     [InlineData("Account number: 1234 5678 3 people", "1234 5678")]
     public void ALabelledBankAccount_StopsBeforeADateCountOrTimeThatFollows(string text, string value) => Exactly(text, "ca.bank_account", value);
 
@@ -60,10 +56,10 @@ public sealed class CaBoundaryTests
     [Theory]
     [InlineData("Health card number 1234567890 ON file", "1234567890")]
     [InlineData("Health card number 1234567890 ON the card", "1234567890")]
-    [InlineData("Health card: 1234 567 890 AB Smith", "1234 567 890")]
-    [InlineData("Health card: 1234 567 890 AB 12 March", "1234 567 890")]
-    [InlineData("Health card: 1234 567 890 AB 2026-05-30", "1234 567 890")]
-    public void AVersionCodeIsNotTakenWhenMoreTextFollowsIt(string text, string value) => Exactly(text, "ca.health_card", value);
+    [InlineData("Health card: 1234 567 890 QC Smith", "1234 567 890 QC")]
+    [InlineData("Health card: 1234 567 890 AB 12 March", "1234 567 890 AB")]
+    [InlineData("Health card: 1234 567 890 AB 2026-05-30", "1234 567 890 AB")]
+    public void AVersionCodeStaysPartOfTheNumberWhenTextFollowsItUnlessItIsAnOrdinaryWord_Earlier(string text, string value) => Exactly(text, "ca.health_card", value);
 
     [Theory]
     [InlineData("OHIP: 1234 567 890 AB", "1234 567 890 AB")]
@@ -149,4 +145,50 @@ public sealed class CaBoundaryTests
     [InlineData("Order 12 Main St, Toronto ON M5V 2T6", "12 Main St, Toronto ON M5V 2T6")]
     [InlineData("Invoice 5 Rue Principale, Montr\u00E9al QC H3B 1A1", "5 Rue Principale, Montr\u00E9al QC H3B 1A1")]
     public void ANumberAfterAnOrderWordFollowedByACapitalStreetWord_IsStillAnAddress(string text, string address) => Exactly(text, "ca.address", address);
+
+    // ---- QA ca2 follow-up (Controller): a lower-case street named like a month or a count is a street; the tail of a licence and a version code are protected when the input is ambiguous ----
+
+    [Theory]
+    [InlineData("5 may street, toronto on m5v 2t6")]
+    [InlineData("12 may st, Toronto ON M5V 2T6")]
+    [InlineData("5 days road, Toronto ON M5V 2T6")]
+    [InlineData("30 avril street, Montr\u00E9al QC H2X 1K4")]
+    [InlineData("12 mars rue, Montr\u00E9al QC H3B 1A1")]
+    [InlineData("5 march avenue, Ottawa ON K2K 1X1")]
+    [InlineData("5 items lane, Toronto ON M5V 2T6")]
+    public void ALowerCaseStreetNamedLikeAMonthOrACount_IsStillAnAddress(string address) => Exactly(address, "ca.address", address);
+
+    [Theory]
+    [InlineData("On 12 may we shipped to Toronto ON M5V 2T6")]
+    [InlineData("On 12 march, shipped Toronto ON M5V 2T6")]
+    [InlineData("5 days later Toronto ON M5V 2T6")]
+    public void ALowerCaseDateOrCountThatIsNoStreet_StillDoesNotStartAnAddress(string text) => Assert.Equal(["M5V 2T6"], Found(text, "ca.address"));
+
+    // Two digits after a blank-separated number may be its last group or a count ("67 days"): ambiguous, so protected (the UK rule). A group set apart by another separator style
+    // ("A1234-56789-01234 12 people"), or one the value cannot hold, is the next information. Dates and times are never part of a value.
+    [Theory]
+    [InlineData("DL: 12 345 67 days", "ca.driver_licence", "12 345 67")]
+    [InlineData("Driver's licence: 12 345 67 people", "ca.driver_licence", "12 345 67")]
+    [InlineData("Health card: 1234 567 890 12 people", "ca.health_card", "1234 567 890 12")]
+    [InlineData("Account number: 1234 5678 12 hours", "ca.bank_account", "1234 5678 12")]
+    [InlineData("Driver's licence: A1234-56789-01234 12 people", "ca.driver_licence", "A1234-56789-01234")]
+    [InlineData("Health card: 1234-567-890 12 people", "ca.health_card", "1234-567-890")]
+    [InlineData("Account number: 12345-004-1234567 12 hours", "ca.bank_account", "12345-004-1234567")]
+    [InlineData("Driver's licence: 1234 56789 01234 12 people", "ca.driver_licence", "1234 56789 01234")]
+    [InlineData("DL: 12 345 67 12 March", "ca.driver_licence", "12 345 67")]
+    [InlineData("Health card: 1234 567 890 12 p.m.", "ca.health_card", "1234 567 890")]
+    public void ATrailingTwoDigitGroupBeforeACountWord_IsProtectedWhenAmbiguous_AndCutWhenClear(string text, string detectorId, string value) => Exactly(text, detectorId, value);
+
+    // A version code of one or two capitals is part of the number unless the letters are an ordinary word that goes on with text (ON file, IN stock, AT the door).
+    [Theory]
+    [InlineData("OHIP: 1234 567 890 AB is on file", "1234 567 890 AB")]
+    [InlineData("OHIP: 1234 567 890 AB Smith", "1234 567 890 AB")]
+    [InlineData("Health card: 1234 567 890 QC valid until 2027", "1234 567 890 QC")]
+    [InlineData("Health card number 1234567890 ON file", "1234567890")]
+    [InlineData("Health card number 1234567890 IN stock", "1234567890")]
+    [InlineData("Health card number 1234567890 AT the door", "1234567890")]
+    [InlineData("Health card number 1234567890 OR later", "1234567890")]
+    [InlineData("Health card number 1234567890 ON", "1234567890 ON")]
+    [InlineData("OHIP: 1234 567 890 AB", "1234 567 890 AB")]
+    public void AVersionCodeFollowedByMoreText_IsPartOfTheNumberUnlessItIsAnOrdinaryWord(string text, string value) => Exactly(text, "ca.health_card", value);
 }
