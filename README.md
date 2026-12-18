@@ -835,7 +835,7 @@ mean "works perfectly in every environment."
 
 - [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — published versions, ZIP files and SHA-256 checksums
 - [Release gate](docs/release-gate.md) — what is and is not verified, open risks
-- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) · [India pack](docs/in-pack.md)
+- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) · [India pack](docs/in-pack.md) · [Canada pack (0.4.5 candidate, not released)](docs/ca-pack.md)
 - [GitHub release manual](docs/github-release-manual.md) — how a version is built, verified and published
 - [QA environment](docs/qa-environment.md) — how real-device QA is run safely
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
