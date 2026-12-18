@@ -212,6 +212,11 @@ internal sealed class SettingsCoordinator : IDisposable
             surface.InToggleRequested += (_, desired) => HandleInToggle(surface, desired);
         }
 
+        if (_countryChoices is { CaOffered: true })
+        {
+            surface.CaToggleRequested += (_, desired) => HandleCaToggle(surface, desired);
+        }
+
         surface.ResetProtectionScopeRequested += (_, _) => HandleMutation(surface, () => _categoryService.Reset());
         surface.ResetExceptionsRequested += (_, _) => HandleMutation(surface, () => _exceptionService.Reset());
         surface.DeleteExceptionRequested += (_, value) =>
@@ -375,6 +380,40 @@ internal sealed class SettingsCoordinator : IDisposable
         }
 
         // Same discipline as HandleJapanToggle: the failure is announced once, after the redraw, and the failure path never throws.
+        if (!stored)
+        {
+            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
+            RaiseCountryChoiceSaveFailed();
+            return;
+        }
+
+        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
+        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
+        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
+    }
+
+    private static readonly CaChoiceView UnreadableCaView = new(
+        Enabled: false, Basis: Privon.Storage.CountryChoiceState.Unauthenticated, Editable: false, Gate: Privon.CaProductIntegration.CaOptInGate.Unverifiable);
+
+    // PRIVON 0.4.5 -- the ONE path from a user's Canada ON/OFF input to the store; the same discipline as HandleInToggle (synchronous, ordered, re-rendered
+    // from what the store reads back, with a message when the save failed). It never writes another country's entry, but a save over a missing, damaged or stale
+    // shared file replaces that file as a whole.
+    private void HandleCaToggle(ISettingsSurface surface, bool desired)
+    {
+        if (_disposed || _countryChoices is null) return;
+
+        string? statusMessage = null;
+        bool stored = false;
+        try
+        {
+            _countryChoices.SetCa(desired);
+            stored = true;
+        }
+        catch
+        {
+            statusMessage = CountryChoiceFailureMessage;
+        }
+
         if (!stored)
         {
             RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
@@ -583,7 +622,8 @@ internal sealed class SettingsCoordinator : IDisposable
             JapanChoice: countryChoiceUnreadable ? (_countryChoices?.JapanOffered == true ? UnreadableJapanView : null) : _countryChoices?.ViewJapan(unavailable),
             UkChoice: countryChoiceUnreadable ? (_countryChoices?.UkOffered == true ? UnreadableUkView : null) : _countryChoices?.ViewUk(unavailable),
             BrChoice: countryChoiceUnreadable ? (_countryChoices?.BrOffered == true ? UnreadableBrView : null) : _countryChoices?.ViewBr(unavailable),
-            InChoice: countryChoiceUnreadable ? (_countryChoices?.InOffered == true ? UnreadableInView : null) : _countryChoices?.ViewIn(unavailable)));
+            InChoice: countryChoiceUnreadable ? (_countryChoices?.InOffered == true ? UnreadableInView : null) : _countryChoices?.ViewIn(unavailable),
+            CaChoice: countryChoiceUnreadable ? (_countryChoices?.CaOffered == true ? UnreadableCaView : null) : _countryChoices?.ViewCa(unavailable)));
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- CHROME_PROVISIONING: the verified Chrome identity is resolved

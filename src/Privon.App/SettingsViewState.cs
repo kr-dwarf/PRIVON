@@ -38,6 +38,9 @@ internal sealed record BrChoiceView(
 internal sealed record InChoiceView(
     bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.InProductIntegration.InOptInGate Gate);
 
+internal sealed record CaChoiceView(
+    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.CaProductIntegration.CaOptInGate Gate);
+
 internal sealed record SettingsViewState(
     bool PhoneEnabled,
     bool EmailEnabled,
@@ -50,4 +53,5 @@ internal sealed record SettingsViewState(
     JapanChoiceView? JapanChoice = null,
     UkChoiceView? UkChoice = null,
     BrChoiceView? BrChoice = null,
-    InChoiceView? InChoice = null);
+    InChoiceView? InChoice = null,
+    CaChoiceView? CaChoice = null);

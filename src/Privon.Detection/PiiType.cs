@@ -85,4 +85,10 @@ public enum PiiType
     InPassport,
     InDrivingLicence,
     InUpiId,
+
+    // ---- appended by PRIVON 0.4.5 (Canada pack); ordinals 47..50. Ordinals 0..46 are untouched. ----
+    CaSocialInsurance,
+    CaPassport,
+    CaHealthCard,
+    CaDrivingLicence,
 }

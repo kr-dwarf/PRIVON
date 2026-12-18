@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Privon.App;
 using Privon.BrProductIntegration;
+using Privon.CaProductIntegration;
 using Privon.Core;
 using Privon.Detection;
 using Privon.Detection.Scope;
@@ -194,7 +195,7 @@ public sealed class LongInputCoordinatorTests
     // faster than the number of candidates (0.4.4: made near-linear, results identical); at 400,000 characters the scan took 17 seconds (34 with the country packs on) and exit failed on
     // the worker stop timeout. The same contract holds as for a long run: a copy made while it is scanned is protected promptly, a result for an older copy is refused and never shown as
     // verified, and exit completes inside the worker stop timeout.
-    private sealed class On : ICountrySettingSource, IUsActivationSource, IJpActivationSource, IUkActivationSource, IBrActivationSource, IInActivationSource
+    private sealed class On : ICountrySettingSource, IUsActivationSource, IJpActivationSource, IUkActivationSource, IBrActivationSource, IInActivationSource, ICaActivationSource
     {
         CountrySettingObservation ICountrySettingSource.Read() => CountrySettingObservation.AuthenticatedOn;
         CountryChoiceState IUsActivationSource.Read() => CountryChoiceState.On;
@@ -202,6 +203,7 @@ public sealed class LongInputCoordinatorTests
         CountryChoiceState IUkActivationSource.Read() => CountryChoiceState.On;
         CountryChoiceState IBrActivationSource.Read() => CountryChoiceState.On;
         CountryChoiceState IInActivationSource.Read() => CountryChoiceState.On;
+        CountryChoiceState ICaActivationSource.Read() => CountryChoiceState.On;
     }
 
     // The product's own composition with every country pack on (the opt-in family resolver path), as opposed to the default pipeline.
@@ -212,7 +214,8 @@ public sealed class LongInputCoordinatorTests
         var jp = JpGatedOptInOwner.Create(us, on, on, on);
         var uk = UkGatedOptInOwner.Create(us, jp, on, on, on, on);
         var br = BrGatedOptInOwner.Create(us, jp, uk, on, on, on, on, on);
-        return InGatedOptInOwner.Create(us, jp, uk, br, on, on, on, on, on, on).CurrentPipeline();
+        var india = InGatedOptInOwner.Create(us, jp, uk, br, on, on, on, on, on, on);
+        return CaGatedOptInOwner.Create(us, jp, uk, br, india, on, on, on, on, on, on, on).CurrentPipeline();
     }
 
     private static DetectionPipeline PipelineFor(string kind) => kind == "default" ? DetectionPipeline.CreateDefault() : AllPacks();
@@ -290,6 +293,12 @@ public sealed class LongInputCoordinatorTests
     [InlineData("CNPJ: 11.222.333/0001-81@mail.test ")]
     [InlineData("Flat 1, MG Road, Pune 411001@a.in.")]
     [InlineData("Flat 1, MG Road, Pune 411001@a.in.Rua das Flores, 123@a.in.")]
+    [InlineData("123 Main St, Toronto ON M5V 2T6@a.ca.")]
+    [InlineData("SIN: 123 456 782@a.ca ")]
+    [InlineData("Tel: +1 416 555 0199@a.ca ")]
+    [InlineData("Account: 1234567@a.ca ")]
+    [InlineData("Passport: AB123456@a.ca.Full name: Marie Tremblay.mt@a.ca ")]
+    [InlineData("123 Main St, 123 Main St, 123 Main St, 123 Main St, 123 Main St, ")]
     public async Task ExitAskedForDuringADenseGluedInputScan_StillCompletesWithinTheWorkerStopTimeout(string unit)
     {
         using var hold = new ManualResetEventSlim();
@@ -305,5 +314,42 @@ public sealed class LongInputCoordinatorTests
         await exit.WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
+    }
+
+    // Canadian values written densely (candidate-dense input for the Canada cores): a copy made while one is scanned is protected promptly and exit stays within the timeout.
+    [Theory]
+    [InlineData(50_000, "123 Main St, Toronto ON M5V 2T6 ")]
+    [InlineData(100_000, "123 Main St, Toronto ON M5V 2T6 ")]
+    [InlineData(400_000, "123 Main St, Toronto ON M5V 2T6 ")]
+    [InlineData(400_000, "SIN: 123 456 782 ")]
+    [InlineData(400_000, "Tel: 416-555-0199 ")]
+    [InlineData(400_000, "Full name: Marie Tremblay\n")]
+    public async Task ACopyMadeWhileADenseCanadianInputIsBeingScanned_IsProtectedPromptly_AndExitIsWithinTheTimeout(int characters, string unit)
+    {
+        using var hold = new ManualResetEventSlim();
+        using var rig = new Rig(hold, AllPacks());
+
+        rig.Copy(string.Concat(Enumerable.Repeat(unit, characters / unit.Length)));
+        await rig.Processor.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        rig.Copy(Phone);
+        Assert.Equal(ProtectionState.Scanning, rig.Status.Current.State);
+
+        var watch = Stopwatch.StartNew();
+        hold.Set();
+        await Until(() => rig.Status.Current.State == ProtectionState.Verified, seconds: 60);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+        Assert.Equal([false, true], rig.Clipboard.Writes.Select(w => w.Applied).ToArray());
+        Assert.DoesNotContain("010-1234-5678", rig.Clipboard.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADenseCanadianInputIsReplacedInFullAndNothingOfTheOriginalSurvives()
+    {
+        using var rig = new Rig(pipeline: AllPacks());
+        const string unit = "SIN: 123 456 782 ";
+        rig.Copy(string.Concat(Enumerable.Repeat(unit, 100_000 / unit.Length)));
+        await Until(() => rig.Status.Current.State == ProtectionState.Verified, seconds: 60);
+
+        Assert.DoesNotContain("123 456 782", rig.Clipboard.Text, StringComparison.Ordinal);
     }
 }

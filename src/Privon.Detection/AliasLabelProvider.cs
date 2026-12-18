@@ -79,6 +79,11 @@ public static class AliasLabelProvider
         PiiType.InPassport => "IN-PASSPORT",
         PiiType.InDrivingLicence => "IN-DL",
         PiiType.InUpiId => "UPI-ID",
+        // ---- appended by PRIVON 0.4.5 (Canada pack): ASCII stems, distinct from every existing stem. ----
+        PiiType.CaSocialInsurance => "SIN",
+        PiiType.CaPassport => "CA-PASSPORT",
+        PiiType.CaHealthCard => "CA-HEALTH",
+        PiiType.CaDrivingLicence => "CA-LICENCE",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No alias label is defined for this PiiType."),
     };
 }

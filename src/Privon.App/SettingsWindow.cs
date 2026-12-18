@@ -106,6 +106,12 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly System.Windows.Controls.CheckBox _inToggle;
     private readonly TextBlock _inNote;
 
+    // PRIVON 0.4.5 -- the Canada ON/OFF control: same rules as the other country controls, independent of them.
+    internal const string CaNotRetroactiveNote = "Text copied before Canada detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+
+    private readonly System.Windows.Controls.CheckBox _caToggle;
+    private readonly TextBlock _caNote;
+
     // PRIVON 0.3.1 Gate E5G.1C -- the minimum functional Chrome Native Messaging setup surface.
     // _chromeStatusText always reflects the most recent SettingsViewState.ChromeNativeMessagingReadiness
     // (RENDER_ONLY, same discipline as every other control here); the two action buttons are
@@ -236,6 +242,16 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _inToggle.Checked += inChanged;
         _inToggle.Unchecked += inChanged;
         _inNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        _caToggle = new System.Windows.Controls.CheckBox
+        {
+            Content = "Canada personal information detection",
+            Margin = new Thickness(16, 2, 16, 2),
+            Visibility = Visibility.Collapsed,
+        };
+        RoutedEventHandler caChanged = (_, _) => { if (!_suppressToggleEvents) CaToggleRequested?.Invoke(this, _caToggle.IsChecked == true); };
+        _caToggle.Checked += caChanged;
+        _caToggle.Unchecked += caChanged;
+        _caNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
 
         _resetProtectionScopeButton = new System.Windows.Controls.Button { Content = "Reset protection scope", Margin = new Thickness(16, 4, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         _resetProtectionScopeButton.Click += (_, _) => ConfirmThenRaise("Reset the protection scope to its defaults?", () => ResetProtectionScopeRequested?.Invoke(this, EventArgs.Empty));
@@ -299,6 +315,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_brNote);
         panel.Children.Add(_inToggle);
         panel.Children.Add(_inNote);
+        panel.Children.Add(_caToggle);
+        panel.Children.Add(_caNote);
         panel.Children.Add(exceptionsHeader);
         panel.Children.Add(typePanel);
         panel.Children.Add(_valueBox);
@@ -330,6 +348,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     public event EventHandler<bool>? BrToggleRequested;
 
     public event EventHandler<bool>? InToggleRequested;
+
+    public event EventHandler<bool>? CaToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -373,7 +393,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             RenderUk(state.UkChoice, countryUnreadable);
             RenderBr(state.BrChoice, countryUnreadable);
             RenderIn(state.InChoice, countryUnreadable);
-            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null || state.BrChoice is not null || state.InChoice is not null ? Visibility.Visible : Visibility.Collapsed;
+            RenderCa(state.CaChoice, countryUnreadable);
+            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null || state.BrChoice is not null || state.InChoice is not null || state.CaChoice is not null ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
@@ -636,6 +657,49 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         };
         _inNote.Text = note is null ? InNotRetroactiveNote : note + " " + InNotRetroactiveNote;
         _inNote.Visibility = Visibility.Visible;
+    }
+
+    // PRIVON 0.4.5 -- the Canada control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
+    private void RenderCa(CaChoiceView? view, bool countryUnreadable = false)
+    {
+        if (view is null)
+        {
+            _caToggle.Visibility = Visibility.Collapsed;
+            _caNote.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _caToggle.Visibility = Visibility.Visible;
+        _caToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
+        _caToggle.IsEnabled = view.Editable;
+
+        if (countryUnreadable)
+        {
+            _caNote.Text = "The current Canada detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
+            _caNote.Visibility = Visibility.Visible;
+            return;
+        }
+
+        string? note = view.Gate switch
+        {
+            Privon.CaProductIntegration.CaOptInGate.NotSelected =>
+                "Canada detection has not been enabled, or no verified enablement record was found. Canada detectors remain inactive until you enable this feature.",
+            Privon.CaProductIntegration.CaOptInGate.Unverifiable when view.Editable =>
+                "The Canada detection enablement record could not be verified, so Canada detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
+            Privon.CaProductIntegration.CaOptInGate.Unverifiable =>
+                "The Canada detection enablement record could not be verified or was written by a newer version, so it cannot be changed. Canada detection is off.",
+            _ => null,
+        } ?? view.Basis switch
+        {
+            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
+            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
+                "Canada detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. Canada detection is Off by default until you enable it.",
+            Privon.Storage.CountryChoiceState.UnknownVersion =>
+                "An Canada on/off setting saved by a newer version exists and cannot be changed. Because Canada detection was enabled earlier, it stays on as a protective fallback.",
+            _ => null,
+        };
+        _caNote.Text = note is null ? CaNotRetroactiveNote : note + " " + CaNotRetroactiveNote;
+        _caNote.Visibility = Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics

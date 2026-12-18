@@ -1,4 +1,5 @@
 using Privon.BrProductIntegration;
+using Privon.CaProductIntegration;
 using Privon.InProductIntegration;
 using Privon.JpProductIntegration;
 using Privon.Storage;
@@ -61,6 +62,7 @@ internal sealed class CountryChoiceService
     public const string UnitedKingdomId = "UnitedKingdom";
     public const string BrazilId = "Brazil";
     public const string IndiaId = "India";
+    public const string CanadaId = "Canada";
 
     private readonly ICountryChoiceStore _store;
     private readonly ICountryActivationStore? _activation;
@@ -69,6 +71,7 @@ internal sealed class CountryChoiceService
     private readonly bool _offerUk;
     private readonly bool _offerBr;
     private readonly bool _offerIn;
+    private readonly bool _offerCa;
 
     public CountryChoiceService(PrivonLocalStore store)
         : this(new PrivonLocalCountryChoiceStore(store ?? throw new ArgumentNullException(nameof(store))))
@@ -82,7 +85,7 @@ internal sealed class CountryChoiceService
     }
 
     // The shipped opt-in (P1): the service also owns the activation record, and the control shows the effective state under the gate.
-    internal CountryChoiceService(ICountryChoiceStore store, ICountryActivationStore activation, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false, bool offerBr = false, bool offerIn = false)
+    internal CountryChoiceService(ICountryChoiceStore store, ICountryActivationStore activation, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false, bool offerBr = false, bool offerIn = false, bool offerCa = false)
         : this(store)
     {
         ArgumentNullException.ThrowIfNull(activation);
@@ -93,13 +96,14 @@ internal sealed class CountryChoiceService
         _offerUk = offerUk;
         _offerBr = offerBr;
         _offerIn = offerIn;
+        _offerCa = offerCa;
     }
 
     /// <summary>The shipped configuration: the real store for both records, and the owner's statement of whether the production authority is usable.</summary>
-    internal static CountryChoiceService ForShippedOptIn(PrivonLocalStore store, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false, bool offerBr = false, bool offerIn = false)
+    internal static CountryChoiceService ForShippedOptIn(PrivonLocalStore store, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false, bool offerBr = false, bool offerIn = false, bool offerCa = false)
     {
         ArgumentNullException.ThrowIfNull(store);
-        return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable, offerJapan, offerUk, offerBr, offerIn);
+        return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable, offerJapan, offerUk, offerBr, offerIn, offerCa);
     }
 
     /// <summary>The stored United States choice as the store can verify it right now.</summary>
@@ -398,5 +402,59 @@ internal sealed class CountryChoiceService
         var gate = InOptInGateRules.Resolve(activation);
         CountryChoiceState? choice = gate == InOptInGate.OptedIn ? _store.Load(IndiaId).State : null;
         return new InReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ Canada (0.4.5)
+    // The Canada control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("Canada"): turning it ON records the country choice On and
+    // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
+    // A Canada request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
+    // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
+
+    public bool CaOffered => _offerCa && _activation is not null;
+
+    public CountryChoiceRead SetCa(bool enabled)
+    {
+        if (!CaOffered)
+        {
+            throw new InvalidOperationException("Canada detection is not offered by this composition.");
+        }
+
+        var read = SetChoice(CanadaId, enabled);
+        if (enabled && _activation!.Load(CanadaId).State != CountryChoiceState.On)
+        {
+            _activation.Save(CanadaId, CountryChoiceOrigin.SettingsUserAction);
+            if (_activation.Load(CanadaId).State != CountryChoiceState.On)
+            {
+                throw new InvalidOperationException("The Canada activation was not read back as the user's activation.");
+            }
+        }
+
+        return read;
+    }
+
+    public CaChoiceView? ViewCa(bool masterKeyUnavailable)
+    {
+        if (!CaOffered) return null;
+
+        var read = _store.Load(CanadaId);
+        bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
+        var activation = _activation!.Load(CanadaId);
+        var gate = CaOptInGateRules.Resolve(activation.State);
+        return gate switch
+        {
+            CaOptInGate.OptedIn => new CaChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
+            CaOptInGate.Unverifiable => new CaChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
+            _ => new CaChoiceView(false, read.State, choiceEditable, gate),
+        };
+    }
+
+    public CaReadinessSnapshot? ReadCaReadiness(bool masterKeyUnavailable)
+    {
+        if (!CaOffered) return null;
+
+        var activation = _activation!.Load(CanadaId).State;
+        var gate = CaOptInGateRules.Resolve(activation);
+        CountryChoiceState? choice = gate == CaOptInGate.OptedIn ? _store.Load(CanadaId).State : null;
+        return new CaReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
     }
 }
