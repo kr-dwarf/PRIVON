@@ -120,6 +120,8 @@ Only the list of 58 Canadian geographic area codes read from CNAC (official) is 
 
 ## Decisions submitted to the Controller
 
+**Status (2026-12-18):** the Controller accepted the six decisions below (before the isolated QA) and the isolated QA result for candidate `ca1` (see *0.4.5* in [release-gate.md](release-gate.md)).
+
 These follow the pattern the Controller approved for the earlier packs; they are listed so that none is taken silently.
 
 1. **Unlabelled grouped SIN as a question (Level 1)** with the second-hand Luhn check, as for the Aadhaar number in 0.4.4.
