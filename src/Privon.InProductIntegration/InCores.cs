@@ -586,7 +586,8 @@ public static class InName
     // A name token never ends inside an identifier that goes on with letters and a digit ("ABCPD1234E": a PAN that follows a name has its own reading and must not lose its front to the
     // name). A hyphen or a dot before a number ("Sharma-2") does not make an identifier.
     // The look-ahead is bounded (30 characters) so that a long run of capitals stays linear.
-    private const string Token = @"\p{Lu}[\p{L}\p{M}.'’\-]{0,24}(?![\p{L}\p{M}]{0,30}\p{N})";
+    // A full stop is part of a token inside it (R.K.) or after a one- or two-letter abbreviation (R., Jr., Dr.). After a longer word it ends the sentence, not the name.
+    private const string Token = @"\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:(?:\p{L}\p{M}*){1,2}|(?i:Mohd|Moh|Smt|Geo|Chas|Thos|Jas|Robt|Benj|Jno|Ste|Mme|Mlle|Mrs|Prof)))\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
     private const string Tokens = Token + "(?:[ \u00A0/]" + Token + "){0,4}";
 
