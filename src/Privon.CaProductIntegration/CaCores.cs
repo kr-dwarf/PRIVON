@@ -64,7 +64,27 @@ internal static class CaPatterns
     /// by a date or time separator and more digits ("/05", ":30", ".30") belongs to the next token, not to the value.
     /// </summary>
     public static string MoreDigits(int min, int max) =>
-        "(?:" + Hy + "[0-9]{" + min + "," + max + "}(?![0-9])|" + Blank + @"(?!(?:19|20)[0-9]{2}[\-/.:][0-9]{1,2})[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9]))";
+        "(?:" + Hy + "[0-9]{" + min + "," + max + "}(?![0-9])|" + Blank + @"(?!(?:19|20)[0-9]{2}[\-/.:][0-9]{1,2})(?![0-9]{1,2}" + Blank + AdjacentInfoWord + ")[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9]))";
+
+    // Adjacent information that is NOT part of a number or an address (the contract fixed for the UK pack: a replaced span is the value and nothing else). Closed lists, no data
+    // set: the months in English and French (written out), the common count and unit words, and a.m./p.m. A one- or two-digit group (or a civic number) followed by one of these
+    // is a day, a count or a time, not a group of the value. A capital word after it (a street named March Road, 5 Items Lane) keeps the reading of an address.
+    private const string MonthWord =
+        @"(?:january|february|march|april|may|june|july|august|september|october|november|december|janvier|f(?:é|e\p{M}?)vrier|mars|avril|mai|juin|juillet|ao(?:û|u\p{M}?)t|" +
+        @"septembre|octobre|novembre|d(?:é|e\p{M}?)cembre)";
+
+    private const string CountOrClockWord =
+        @"(?:items?|people|persons?|pieces?|pcs|units?|boxes|box|pages?|copies|orders?|days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|yrs?|kg|lbs?|km|times|articles?|" +
+        @"personnes?|pi(?:è|e\p{M}?)ces?|jours?|heures?|semaines?|mois|ans|exemplaires?|unit(?:é|e\p{M}?)s?|a\.?m\.?|p\.?m\.?)";
+
+    /// <summary>A month name (case-insensitive, whole word).</summary>
+    public const string MonthName = "(?i:" + MonthWord + @")(?![\p{L}\p{M}])";
+
+    /// <summary>A count or unit word, or a.m. / p.m. (case-insensitive, whole word).</summary>
+    public const string CountOrClock = "(?i:" + CountOrClockWord + @")(?![\p{L}\p{M}])";
+
+    /// <summary>A month name, a count or unit word, or a.m. / p.m.: the words that make a small number before them a day, a count or a time.</summary>
+    public const string AdjacentInfoWord = "(?:" + MonthName + "|" + CountOrClock + ")";
 
     public static Regex Make(string pattern, bool ignoreCase = false) =>
         new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
@@ -284,7 +304,7 @@ public static class CaPassport
 public static class CaHealthCard
 {
     private static readonly string Value =
-        "(?<v>(?:[A-Za-z]{4}[ -]?)?(?:[0-9]{8,12}|[0-9]{2,6}(?:" + CaPatterns.MoreDigits(2, 6) + "){1,3})(?:" + CaPatterns.Sep + "?(?-i:[A-Z]{1,2}))?)";
+        "(?<v>(?:[A-Za-z]{4}[ -]?)?(?:[0-9]{8,12}|[0-9]{2,6}(?:" + CaPatterns.MoreDigits(2, 6) + "){1,3})(?:" + CaPatterns.Sep + "?(?-i:[A-Z]{1,2})(?!" + CaPatterns.Blank + @"[\p{L}\p{N}]))?)";
 
     private const string Long =
         @"(?:health(?:[ ](?:insurance|care))?[ ](?:card|number|no|num)\b\.?(?:[ ](?:number|no|num)\b\.?)?|medicare[ ](?:card|number|no)\b\.?|personal[ ]health[ ]number|" +
@@ -464,8 +484,12 @@ public static class CaAddress
     // A civic number (also "5-123", "12A") with an optional unit prefix ("Apt 5 - ", "Unit 5, ", "Bureau 200 - "); a postal box; a rural route; general delivery.
     private const string Civic = @"[0-9]{1,6}[A-Za-z]?(?:[ ]?[\-–][ ]?[0-9]{1,6}[A-Za-z]?)?";
 
+    // A number written after the word order, invoice, reference, ticket, quantity or page is not a civic number.
+    private const string NumberLabelBefore =
+        @"(?<!(?<![\p{L}\p{M}])(?i:order|invoice|ref|reference|ticket|qty|quantity|page|commande|facture|billet|r(?:é|e\p{M}?)f(?:é|e\p{M}?)rence|quantit(?:é|e\p{M}?))[ ]{1,2}#?)";
+
     private static readonly Regex Start = CaPatterns.Make(
-        @"(?<![\p{L}\p{N}_\p{Sc}#/\\])(?<!\p{N}[:.,\-])(?:" +
+        @"(?<![\p{L}\p{N}_\p{Sc}#/\\])(?<!\p{N}[:.,\-])" + NumberLabelBefore + "(?:" +
         @"(?:(?:(?i:apt|apartment|app|appt|suite|ste|unit|bureau)\.?[ ]?#?|#)[A-Za-z0-9]{1,5}[ ]{0,2}[\-–,][ ]{0,2})?" + Civic + @"(?=[ ]{1,2}\p{L}|,[ ]{0,2}\p{L}|[ ]{1,2}[0-9]{1,6}[ ]{1,2}\p{L})" +
         @"|(?i:p\.?[ ]?o\.?[ ]?box|postal[ ]box|c\.?[ ]?p\.?|bo[iî]te[ ]postale)[ ]{0,2}[0-9]{1,6}(?![\p{L}\p{N}])" +
         @"|(?i:r\.?r\.?|rural[ ]route)[ ]{0,2}#?[0-9]{1,3}(?![\p{L}\p{N}])" +
@@ -488,11 +512,30 @@ public static class CaAddress
 
     private const int MaxParts = 10;
 
+    // What follows a would-be civic number: a month name (the number is a day, 1 to 31), or a count or unit word or a.m./p.m. (the number is a count or a time). A capital word
+    // after it (a street named March Road or 5 Items Lane) keeps the reading of an address; so does a day number above 31 and a number glued to anything else.
+    private static readonly Regex DayAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.MonthName + @"(?![ ]{1,2}\p{Lu})");
+
+    private static readonly Regex CountAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.CountOrClock + @"(?![ ]{1,2}\p{Lu})");
+
+    private static readonly Regex LastNumber = CaPatterns.Make(@"[0-9]{1,6}$");
+
+    /// <summary>True when the civic-number-like start is really a date ("12 March"), a count ("5 items") or a time ("5 p.m."): it never begins an address.</summary>
+    private static bool IsDateCountOrTime(string text, Match start)
+    {
+        int after = start.Index + start.Length;
+        if (CountAfter.IsMatch(text, after)) return true;
+        if (!DayAfter.IsMatch(text, after)) return false;
+        var number = LastNumber.Match(start.Value);
+        return number.Success && int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) is >= 1 and <= 31;
+    }
+
     internal static IReadOnlyList<CaHit> Scan(string text)
     {
         var hits = new List<CaHit>();
         foreach (Match m in Start.Matches(text))
         {
+            if (IsDateCountOrTime(text, m)) continue;
             int at = m.Index + m.Length;
             int end = -1;
             for (int parts = 0; parts <= MaxParts; parts++)
@@ -528,7 +571,8 @@ public static class CaAddress
 public static class CaName
 {
     // A name token never ends inside an identifier that goes on with letters and a digit; the look-ahead is bounded (30 characters) so that a long run of capitals stays linear.
-    private const string Token = @"(?:d['’])?\p{Lu}[\p{L}\p{M}.'’\-]{0,24}(?![\p{L}\p{M}]{0,30}\p{N})";
+    // A full stop is part of a token inside it (J.R.) or after a one- or two-letter abbreviation (J., Jr., Dr., St.). After a longer word it ends the sentence, not the name.
+    private const string Token = @"(?:d['’])?\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])\p{L}{1,2})\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
     private const string Tokens = Token + "(?:[  ](?:(?:de[ ]la|de|du|des|la|le|van|von|di|da)[ ])?" + Token + "){0,4}";
 

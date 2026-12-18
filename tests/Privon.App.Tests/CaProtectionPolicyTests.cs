@@ -240,4 +240,28 @@ public sealed class CaProtectionPolicyTests
             Assert.DoesNotContain("M5V", replaced, StringComparison.Ordinal);
         }
     }
+
+    // ---- adjacent information (the contract fixed for the UK pack): the rewritten text keeps the date, count, time, order number and sentence next to a value ----
+
+    [Theory]
+    [InlineData("Hello team, On 12 March, 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, On 12 March, [주소1] Thanks!")]
+    [InlineData("Hello team, Qty 5 items, 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, Qty 5 items, [주소1] Thanks!")]
+    [InlineData("Hello team, Order 66 shipped 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, Order 66 shipped [주소1] Thanks!")]
+    [InlineData("Hello team, Health card number 1234567890 ON file Thanks!", "Hello team, Health card number [CA-HEALTH1] ON file Thanks!")]
+    [InlineData("Hello team, Health card: 1234 567 890 12 March Thanks!", "Hello team, Health card: [CA-HEALTH1] 12 March Thanks!")]
+    [InlineData("Hello team, Driver's licence: A1234-56789-01234 12 March Thanks!", "Hello team, Driver's licence: [CA-LICENCE1] 12 March Thanks!")]
+    [InlineData("Hello team, Account number: 12345-004-1234567 12 March Thanks!", "Hello team, Account number: [계좌1] 12 March Thanks!")]
+    [InlineData("Hello team, Full name: Marie Tremblay. Thanks!", "Hello team, Full name: [이름1]. Thanks!")]
+    public void TheTextNextToAValueIsKeptCharacterForCharacter(string text, string expected) =>
+        Assert.Equal(expected, Process(text).WritePlan!.ReplacementText);
+
+    [Fact]
+    public void ADateThatCannotStartAnAddress_LeavesOnlyThePostalCodeAsAQuestion()
+    {
+        var outcome = Process("Hello team, On 12 March we shipped to Toronto ON M5V 2T6 Thanks!");
+
+        Assert.Null(outcome.WritePlan);
+        var item = Assert.Single(outcome.DecisionPlan!.Items);
+        Assert.Equal(RiskLevel.Level1, item.RiskLevel);
+    }
 }

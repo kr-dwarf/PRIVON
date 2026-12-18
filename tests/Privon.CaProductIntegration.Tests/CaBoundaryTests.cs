@@ -1,0 +1,129 @@
+using Privon.Core;
+using Privon.Detection;
+using Privon.CaProductIntegration;
+
+namespace Privon.CaProductIntegration.Tests;
+
+// PRIVON 0.4.5 fix (adjacent-information boundary, docs/release-gate.md "Residual UK telephone forms" and docs/ca-pack.md "Boundary rules"). SYNTHETIC values only.
+// The contract applied here is the one fixed for the UK pack: a replaced span is the value and nothing else. A date, a time, a quantity, an order number or an ordinary word
+// next to a value is information the product has no way to restore, so it must never be swallowed. A span that fits the documented shape of the value (a labelled digit run,
+// a civic number with words and a postal code) is not cut when the input is ambiguous. Expected spans come from that contract, not from what the code returned.
+public sealed class CaBoundaryTests
+{
+    private static List<DetectionCandidate> Run(string text) =>
+        CaIntegrationCandidates.CreateDetectors().SelectMany(d => d.Detect(new DetectionContext(NormalizedView.Build(text)))).ToList();
+
+    private static List<string> Found(string text, string detectorId) =>
+        Run(text).Where(c => c.DetectorId!.Value == detectorId).OrderBy(c => c.Span.Start)
+            .Select(c => text.Substring(c.Span.Start, c.Span.Length)).ToList();
+
+    private static void Exactly(string text, string detectorId, string value) => Assert.Equal([value], Found(text, detectorId));
+
+    // ---- a day number, a count or a time after a labelled value belongs to the next information, not to the value ----
+
+    [Theory]
+    [InlineData("Health card: 1234 567 890 12 March", "1234 567 890")]
+    [InlineData("Health card: 1234 567 890 12 mars", "1234 567 890")]
+    [InlineData("Health card: 1234 567 890 12 people", "1234 567 890")]
+    [InlineData("Health card: 1234 567 890 5 items", "1234 567 890")]
+    [InlineData("Health card: 1234 567 890 12 pages", "1234 567 890")]
+    [InlineData("Health card: 1234 567 890 12 p.m.", "1234 567 890")]
+    [InlineData("Health card: 1234 567 890 12 personnes", "1234 567 890")]
+    public void ALabelledHealthNumber_StopsBeforeADateCountOrTimeThatFollows(string text, string value) => Exactly(text, "ca.health_card", value);
+
+    [Theory]
+    [InlineData("Account number: 12345-004-1234567 12 March", "12345-004-1234567")]
+    [InlineData("Account number: 12345-004-1234567 12 mars", "12345-004-1234567")]
+    [InlineData("Account number: 1234 5678 12 hours", "1234 5678")]
+    [InlineData("Account number: 1234 5678 3 people", "1234 5678")]
+    public void ALabelledBankAccount_StopsBeforeADateCountOrTimeThatFollows(string text, string value) => Exactly(text, "ca.bank_account", value);
+
+    [Theory]
+    [InlineData("Driver's licence: A1234-56789-01234 12 March", "A1234-56789-01234")]
+    [InlineData("Driver's licence: A1234-56789-01234 12 mars", "A1234-56789-01234")]
+    [InlineData("Driver's licence: 1234 56789 01234 12 people", "1234 56789 01234")]
+    [InlineData("Driver's licence: 1234 56789 01234 9 a.m.", "1234 56789 01234")]
+    public void ALabelledLicence_IsStillReadWhole_AndStopsBeforeADateCountOrTimeThatFollows(string text, string value) => Exactly(text, "ca.driver_licence", value);
+
+    // the same groups with nothing after them, or with a group that is part of the number, are unchanged
+    [Theory]
+    [InlineData("Health card: 1234 567 890 12", "ca.health_card", "1234 567 890 12")]
+    [InlineData("Health card: 1234 567 890 AB", "ca.health_card", "1234 567 890 AB")]
+    [InlineData("Account number: 1234 5678 12", "ca.bank_account", "1234 5678 12")]
+    [InlineData("Account number: 1234 5678 12.", "ca.bank_account", "1234 5678 12")]
+    [InlineData("Driver's licence: 1234 56789 0123 12", "ca.driver_licence", "1234 56789 0123 12")]
+    [InlineData("Health card: 1234-2012-34", "ca.health_card", "1234-2012-34")]
+    public void TheGroupsOfTheNumberItselfAreStillRead(string text, string detectorId, string value) => Exactly(text, detectorId, value);
+
+    // ---- the optional version code is a code only when the number ends there; a word that goes on is not part of the number ----
+
+    [Theory]
+    [InlineData("Health card number 1234567890 ON file", "1234567890")]
+    [InlineData("Health card number 1234567890 ON the card", "1234567890")]
+    [InlineData("Health card: 1234 567 890 AB Smith", "1234 567 890")]
+    [InlineData("Health card: 1234 567 890 AB 12 March", "1234 567 890")]
+    [InlineData("Health card: 1234 567 890 AB 2026-05-30", "1234 567 890")]
+    public void AVersionCodeIsNotTakenWhenMoreTextFollowsIt(string text, string value) => Exactly(text, "ca.health_card", value);
+
+    [Theory]
+    [InlineData("OHIP: 1234 567 890 AB", "1234 567 890 AB")]
+    [InlineData("OHIP: 1234 567 890 AB.", "1234 567 890 AB")]
+    [InlineData("OHIP: 1234 567 890 AB, DOB 1990", "1234 567 890 AB")]
+    [InlineData("OHIP: 1234 567 890 AB\nDOB", "1234 567 890 AB")]
+    [InlineData("Health card number 1234567890 ON", "1234567890 ON")]
+    public void AVersionCodeAtTheEndOfTheNumberIsStillPartOfIt(string text, string value) => Exactly(text, "ca.health_card", value);
+
+    // ---- an address starts at its own civic number, not at a date, a time, a count or an order number before it ----
+
+    [Theory]
+    [InlineData("On 12 March, 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("On 12 March we shipped to 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("12 mars, 1 rue Sainte-Catherine Ouest, Montréal QC H3B 1A1", "1 rue Sainte-Catherine Ouest, Montréal QC H3B 1A1")]
+    [InlineData("Le 15 mai, 123 rue Principale, Montréal QC H3B 1A1", "123 rue Principale, Montréal QC H3B 1A1")]
+    [InlineData("Qty 5 items, 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("Ship 2 people, 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("Order 66 shipped 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("Invoice 4521 sent to 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("At 5 p.m. 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("Deliver 3 pages 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    public void AnAddress_DoesNotSwallowADateCountTimeOrOrderNumberBeforeIt(string text, string address) => Exactly(text, "ca.address", address);
+
+    [Theory]
+    [InlineData("On 12 March we shipped to Toronto ON M5V 2T6")]
+    [InlineData("#12 - 5 items in box, Toronto ON M5V 2T6")]
+    [InlineData("On 12 March we shipped Toronto ON M5V 2T6")]
+    public void WithNoCivicNumberOfItsOwn_OnlyThePostalCodeIsAQuestion(string text)
+    {
+        Assert.Equal(["M5V 2T6"], Found(text, "ca.address"));
+        Assert.Equal(RiskLevel.Level1, Run(text).Single(c => c.DetectorId!.Value == "ca.address").RiskLevel);
+    }
+
+    // a street, a box or a route whose name looks like a month or a count is still an address (an ambiguous input is protected, not cut)
+    [Theory]
+    [InlineData("123 March Road, Ottawa ON K2K 1X1")]
+    [InlineData("12 March Road, Ottawa ON K2K 1X1")]
+    [InlineData("31 May Street, Toronto ON M5V 2T6")]
+    [InlineData("5 Items Lane, Toronto ON M5V 2T6")]
+    [InlineData("1 rue Sainte-Catherine Ouest, Montréal QC H3B 1A1")]
+    [InlineData("Apt 5 - 123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("123 Main St, Unit 5, Toronto ON M5V 2T6")]
+    [InlineData("5-123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("PO Box 12, Toronto ON M5V 2T6")]
+    public void AnAddressThatLooksLikeADateOrCountButIsAStreet_IsStillReadWhole(string address) => Exactly(address, "ca.address", address);
+
+    // ---- a name ends at the end of the name; the sentence that follows is not part of it ----
+
+    [Theory]
+    [InlineData("Full name: Marie Tremblay. Thanks", "Marie Tremblay")]
+    [InlineData("Full name: Marie Tremblay. Please call", "Marie Tremblay")]
+    [InlineData("Nom complet : Jean-François Gagnon. Merci", "Jean-François Gagnon")]
+    [InlineData("Full name: Marie Tremblay.", "Marie Tremblay")]
+    public void ANameEndsBeforeTheSentenceThatFollowsIt(string text, string name) => Exactly(text, "ca.name", name);
+
+    [Theory]
+    [InlineData("Full name: Marie J. Tremblay", "Marie J. Tremblay")]
+    [InlineData("Full name: J.R. Smith", "J.R. Smith")]
+    [InlineData("Full name: Marie Tremblay Jr. thanks", "Marie Tremblay Jr.")]
+    [InlineData("Full name: Dr. Marie Tremblay", "Dr. Marie Tremblay")]
+    public void InitialsAndShortAbbreviationsInsideOrAfterANameStayPartOfIt(string text, string name) => Exactly(text, "ca.name", name);
+}
