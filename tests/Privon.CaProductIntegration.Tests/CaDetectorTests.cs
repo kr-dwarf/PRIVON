@@ -104,10 +104,28 @@ public sealed class CaDetectorTests
     }
 
     [Theory]
-    [InlineData("SIN {0}")]            // the short labels need a real separator ("SIN" is an English word, "NAS" a storage device)
+    [InlineData("SIN {0}")]            // upper-case SIN / NAS may be followed by a blank alone
     [InlineData("NAS {0}")]
+    [InlineData("S.I.N. {0}")]
+    [InlineData("My SIN  {0}")]
+    public void An_upper_case_short_label_followed_by_a_blank_labels_a_number(string template)
+    {
+        foreach (string nine in new[] { SinA, Invalid(SinA) })
+        {
+            foreach (string written in new[] { nine, Grouped(nine), Grouped(nine, '-') })
+            {
+                One(string.Format(template, written), "ca.sin", written, RiskLevel.Level3);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("sin {0}")]            // "sin" is an English word and "nas" is not an upper-case label
+    [InlineData("Sin {0}")]
+    [InlineData("nas {0}")]
     [InlineData("The sin of {0}")]
-    public void A_short_label_without_a_separator_does_not_label_a_number(string template)
+    [InlineData("SINCE {0}")]
+    public void A_lower_case_or_glued_short_label_without_a_separator_does_not_label_a_number(string template)
     {
         string text = string.Format(template, SinA);
         None(text, "ca.sin");
@@ -243,6 +261,19 @@ public sealed class CaDetectorTests
     [InlineData("Health: 1234567890")]
     public void A_health_number_without_the_label_or_with_the_wrong_size_is_not_read(string text) => None(text, "ca.health_card");
 
+    [Theory]
+    [InlineData("Driver's licence: A1234-56789-01234 2026/05/30", "ca.driver_licence", "A1234-56789-01234")]
+    [InlineData("Driver's licence: A1234-56789-01234 2026-05-30", "ca.driver_licence", "A1234-56789-01234")]
+    [InlineData("Driver's licence: A123-456789-01 2026.05.30", "ca.driver_licence", "A123-456789-01")]
+    [InlineData("Health card: 1234-567-890 2026/05/30", "ca.health_card", "1234-567-890")]
+    [InlineData("Health card: 1234 567 890 2026-05-30", "ca.health_card", "1234 567 890")]
+    [InlineData("OHIP 1234567890 2026/05/30", "ca.health_card", "1234567890")]
+    [InlineData("Account number: 12345-003-1234567 2026/05/30", "ca.bank_account", "12345-003-1234567")]
+    [InlineData("Account number: 1234567 2026/05/30", "ca.bank_account", "1234567")]
+    [InlineData("Account number: 1234567 10:30:00", "ca.bank_account", "1234567")]
+    [InlineData("SIN: 123 456 782 2026/05/30", "ca.sin", "123 456 782")]
+    public void A_labelled_value_followed_by_a_date_or_a_time_is_read_without_the_date(string text, string detector, string value) => One(text, detector, value, RiskLevel.Level3);
+
     [Fact]
     public void A_lower_case_word_after_a_health_number_is_not_taken_into_it()
     {
@@ -260,12 +291,19 @@ public sealed class CaDetectorTests
     [InlineData("DL: 123456", "123456")]
     [InlineData("DL # 12345678", "12345678")]
     [InlineData("Permis de conduire : T123-456789-01", "T123-456789-01")]
+    [InlineData("Driver's licence: A12345678901234", "A12345678901234")]           // compact: the same number written without hyphens
+    [InlineData("DL: A1234567890123", "A1234567890123")]
+    [InlineData("Permis de conduire : T1234567890123", "T1234567890123")]
+    [InlineData("Driver's licence number: 1234567890", "1234567890")]
+    [InlineData("Licence number: 2024123100", "2024123100")]
+    [InlineData("Licence number: 123456789012345", "123456789012345")]
     [InlineData("Numéro de permis : 1234567", "1234567")]
     public void A_labelled_licence_number_is_level_3(string text, string value) => One(text, "ca.driver_licence", value, RiskLevel.Level3);
 
     [Theory]
     [InlineData("A1234-56789-01234")]
     [InlineData("Licence number: 1234")]             // four digits
+    [InlineData("Licence number: 1234567890123456")] // sixteen digits
     [InlineData("Driver's licence valid 12345678")]  // a word between the label and the number
     [InlineData("DL 123456")]                        // the short label needs a real separator
     [InlineData("Driver's licence expires")]
@@ -325,6 +363,10 @@ public sealed class CaDetectorTests
     [InlineData("Call 416-555-0199 x345", "416-555-0199 x345")]
     [InlineData("Call 416-555-0199 poste 12", "416-555-0199 poste 12")]
     [InlineData("(Cell 905-555-0199)", "905-555-0199")]
+    [InlineData("Call 416 555-0199 now", "416 555-0199")]
+    [InlineData("Tél. : 514 555-0199", "514 555-0199")]
+    [InlineData("Call +1 604 555-0199 now", "+1 604 555-0199")]
+    [InlineData("Call 514 555-0199 poste 123", "514 555-0199 poste 123")]
     public void A_number_in_a_canadian_area_code_is_a_level_2_phone(string text, string value) => One(text, "ca.phone", value, RiskLevel.Level2);
 
     [Theory]
@@ -350,6 +392,9 @@ public sealed class CaDetectorTests
     [InlineData("Time 10:30 and 12:45:00 now")]
     [InlineData("Total $1,416,555.0199 now")]
     [InlineData("Call 416-555 now")]
+    [InlineData("Call 212 555-0199 now")]                  // a U.S. area code, mixed separators
+    [InlineData("Call 416 - 555 - 0199 now")]              // spaced hyphens are not a telephone form of this pack
+    [InlineData("Call 416-555 0199 now")]                  // hyphen then blank is not read; only blank then hyphen is
     [InlineData("Call +44 416 555 0199 now")]
     public void Other_numbers_are_not_a_canadian_phone(string text) => None(text, "ca.phone");
 
@@ -404,6 +449,8 @@ public sealed class CaDetectorTests
     [InlineData("123 Main St Toronto ON M5V 2T6")]
     [InlineData("5-123 Main St, Toronto, ON M5V 2T6")]
     [InlineData("Apt 5 - 123 Rue Sainte-Catherine Ouest, Montréal (Québec) H3B 1A7")]
+    [InlineData("#5 - 123 Main St, Toronto, ON M5V 2T6")]
+    [InlineData("#12, 123 Main St, Toronto, ON M5V 2T6")]
     [InlineData("Unit 12, 4500 Boulevard de Maisonneuve, Montréal QC H3Z 1K7")]
     [InlineData("1 Yonge St., Toronto, Ontario M5E 1W7")]
     [InlineData("200 Elm Ave\nCalgary AB T2P 1J9")]

@@ -58,6 +58,13 @@ internal static class CaPatterns
         @"(?:" + NumberWordRequired + @"[ \t ]{0,6}(?:" + Separator + @")?[ \t ]{0,6}" + Line +
         @"|[ \t ]{0,6}" + Separator + @"[ \t ]{0,6}" + Line + @"|[ ]{0,6}\t[ \t]{0,6}" + Line + @"|[ \t]{0,6}\r?\n[ \t|]{0,6})";
 
+    /// <summary>
+    /// One more group of digits after a separator inside a labelled value (a licence, a health number, an account number). A group that starts a date ("2026/05/30", "2026-05-30",
+    /// "2026.05.30") or is followed by a date or time separator and more digits ("/05", ":30", ".30") belongs to the next token, not to the value.
+    /// </summary>
+    public static string MoreDigits(int min, int max) =>
+        Sep + @"(?!(?:19|20)[0-9]{2}[\-/.:][0-9]{1,2})[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9])";
+
     public static Regex Make(string pattern, bool ignoreCase = false) =>
         new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
 
@@ -200,7 +207,7 @@ public static class CaSin
     private const string LongLabel =
         @"(?:social[ ]insurance(?:[ ](?:number|no\.?|num\.?))?|num(?:é|e\p{M}?)ro[ ]d['’]assurance[ ]sociale|no\.?[ ]d['’]assurance[ ]sociale|n°[ ]d['’]assurance[ ]sociale)";
 
-    // "SIN" is also an English word and "NAS" a storage device: the short labels need a real separator.
+    // "SIN" is also an English word and "NAS" a storage device: the short labels need a real separator, except in upper case (see LabelledUpper).
     private const string ShortLabel = @"(?:S\.I\.N\.?|SIN|NAS)";
 
     private static readonly Regex LabelledLong = CaPatterns.Make(
@@ -208,6 +215,10 @@ public static class CaSin
 
     private static readonly Regex LabelledShort = CaPatterns.Make(
         @"(?<![\p{L}\p{N}_])" + ShortLabel + CaPatterns.GapReq + CaPatterns.Start + "(?<v>" + Grouped + "|[0-9]{9})" + CaPatterns.End, ignoreCase: true);
+
+    // Upper case only ("sin" is an English word): the label followed by blanks alone is enough.
+    private static readonly Regex LabelledUpper = CaPatterns.Make(
+        @"(?<![\p{L}\p{N}_])" + ShortLabel + @"[ ]{1,2}" + CaPatterns.Start + "(?<v>" + Grouped + "|[0-9]{9})" + CaPatterns.End);
 
     // Nine digits in groups of three with ONE separator style. Not part of a longer grouped run, a path, an address, a currency amount.
     private static readonly Regex Unlabelled = CaPatterns.Make(
@@ -243,6 +254,7 @@ public static class CaSin
         var hits = new List<CaHit>();
         CaHits.Add(hits, LabelledLong, text, CaPatterns.Digits, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
         CaHits.Add(hits, LabelledShort, text, CaPatterns.Digits, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
+        CaHits.Add(hits, LabelledUpper, text, CaPatterns.Digits, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
         CaHits.Repeat(hits, text, AnyNine, v => CaPatterns.Digits(v) is { Length: 9 } d ? d : null, h => h.Level == RiskLevel.Level3);
         CaHits.Add(hits, Unlabelled, text, v => CaPatterns.Digits(v) is { } d && d != "000000000" && IsValid(d) ? d : null, RiskLevel.Level1, DetectionConfidence.Medium, ResolutionEvidence.S);
         return CaHits.Merge(hits);
@@ -270,8 +282,8 @@ public static class CaPassport
 /// </summary>
 public static class CaHealthCard
 {
-    private const string Value =
-        "(?<v>(?:[A-Za-z]{4}[ -]?)?(?:[0-9]{8,12}|[0-9]{2,6}(?:" + CaPatterns.Sep + "[0-9]{2,6}){1,3})(?:" + CaPatterns.Sep + "?(?-i:[A-Z]{1,2}))?)";
+    private static readonly string Value =
+        "(?<v>(?:[A-Za-z]{4}[ -]?)?(?:[0-9]{8,12}|[0-9]{2,6}(?:" + CaPatterns.MoreDigits(2, 6) + "){1,3})(?:" + CaPatterns.Sep + "?(?-i:[A-Z]{1,2}))?)";
 
     private const string Long =
         @"(?:health(?:[ ](?:insurance|care))?[ ](?:card|number|no|num)\b\.?(?:[ ](?:number|no|num)\b\.?)?|medicare[ ](?:card|number|no)\b\.?|personal[ ]health[ ]number|" +
@@ -306,7 +318,7 @@ public static class CaHealthCard
 /// </summary>
 public static class CaDrivingLicence
 {
-    private const string Value = "(?<v>[A-Za-z]{0,5}-?[0-9]{2,9}(?:" + CaPatterns.Sep + "[0-9]{2,9}){0,4})";
+    private static readonly string Value = "(?<v>[A-Za-z]{0,5}-?(?:[0-9]{2,9}(?:" + CaPatterns.MoreDigits(2, 9) + "){1,4}|[0-9]{5,15}))";
 
     private const string Long =
         @"(?:(?:driver(?:['’]s|s)?|driving)[ ]licen[cs]e(?:[ ](?:card|no\.?|number|num\.?))?|licen[cs]e[ ](?:no\.?|number|num\.?)|" +
@@ -339,7 +351,7 @@ public static class CaDrivingLicence
 /// </summary>
 public static class CaBankAccount
 {
-    private const string Value = "(?<v>[0-9]{5,20}|[0-9]{2,12}(?:" + CaPatterns.Sep + "[0-9]{2,12}){1,3})";
+    private static readonly string Value = "(?<v>[0-9]{5,20}|[0-9]{2,12}(?:" + CaPatterns.MoreDigits(2, 12) + "){1,3})";
 
     private static readonly Regex Strong = CaPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?:a/c|acct\.?|(?:chequing|checking|cheque|savings|current|bank|deposit)[ ]account|account[ ](?:no|number|num)\b\.?|" +
@@ -383,7 +395,7 @@ public static class CaPhone
     };
 
     private static string Grouped(string group) =>
-        @"(?:\([0-9]{3}\)[ ]?[0-9]{3}[ \-.]?[0-9]{4}|[0-9]{3}(?<" + group + @">[ \-.])[0-9]{3}\k<" + group + @">[0-9]{4})";
+        @"(?:\([0-9]{3}\)[ ]?[0-9]{3}[ \-.]?[0-9]{4}|[0-9]{3}[ ][0-9]{3}-[0-9]{4}|[0-9]{3}(?<" + group + @">[ \-.])[0-9]{3}\k<" + group + @">[0-9]{4})";
 
     private const string Ext = @"(?:[ ]?(?i:ext\.?|extension|poste|x|#)[ ]?[0-9]{1,6})?";
 
@@ -453,7 +465,7 @@ public static class CaAddress
 
     private static readonly Regex Start = CaPatterns.Make(
         @"(?<![\p{L}\p{N}_\p{Sc}#/\\])(?<!\p{N}[:.,\-])(?:" +
-        @"(?:(?i:apt|apartment|app|appt|suite|ste|unit|bureau)\.?[ ]?#?[A-Za-z0-9]{1,5}[ ]{0,2}[\-–,][ ]{0,2})?" + Civic + @"(?=[ ]{1,2}\p{L}|,[ ]{0,2}\p{L}|[ ]{1,2}[0-9]{1,6}[ ]{1,2}\p{L})" +
+        @"(?:(?:(?i:apt|apartment|app|appt|suite|ste|unit|bureau)\.?[ ]?#?|#)[A-Za-z0-9]{1,5}[ ]{0,2}[\-–,][ ]{0,2})?" + Civic + @"(?=[ ]{1,2}\p{L}|,[ ]{0,2}\p{L}|[ ]{1,2}[0-9]{1,6}[ ]{1,2}\p{L})" +
         @"|(?i:p\.?[ ]?o\.?[ ]?box|postal[ ]box|c\.?[ ]?p\.?|bo[iî]te[ ]postale)[ ]{0,2}[0-9]{1,6}(?![\p{L}\p{N}])" +
         @"|(?i:r\.?r\.?|rural[ ]route)[ ]{0,2}#?[0-9]{1,3}(?![\p{L}\p{N}])" +
         @"|(?i:general[ ]delivery|poste[ ]restante)(?![\p{L}\p{N}]))");
