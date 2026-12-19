@@ -322,11 +322,11 @@ internal sealed class PrivonAppComposition : IDisposable
     // serves until the user has explicitly activated India detection. Independent of the other choices. Disposed with the composition.
     private readonly InGatedOptInOwner? _inGatedOwner;
 
-    // SHIPPED CANADA OPT-IN (0.4.5; null when the composition has no Canada pack): layered over the India owner above, it serves exactly what that owner
+    // SHIPPED CANADA OPT-IN (0.4.5; null when the composition has no Canada pack): layered over the Canada owner above, it serves exactly what that owner
     // serves until the user has explicitly activated Canada detection. Independent of the other choices. Disposed with the composition.
     private readonly CaGatedOptInOwner? _caGatedOwner;
 
-    // SHIPPED AUSTRALIA OPT-IN (0.4.6; null when the composition has no Australia pack): layered over the India owner above, it serves exactly what that owner
+    // SHIPPED AUSTRALIA OPT-IN (0.4.6; null when the composition has no Australia pack): layered over the Canada owner above, it serves exactly what that owner
     // serves until the user has explicitly activated Australia detection. Independent of the other choices. Disposed with the composition.
     private readonly AuGatedOptInOwner? _auGatedOwner;
 
@@ -506,7 +506,7 @@ internal sealed class PrivonAppComposition : IDisposable
 
         if (caGatedOwner is not null)
         {
-            // Canada is layered over the India owner (itself over the Brazil, UK, Japan and U.S. owners).
+            // Canada is layered over the Canada owner (itself over the Brazil, UK, Japan and U.S. owners).
             if (usGatedOwner is null || jpGatedOwner is null || ukGatedOwner is null || brGatedOwner is null || inGatedOwner is null)
                 throw new ArgumentException("A gated Canada owner is layered over the gated India, Brazil, United Kingdom, Japan and U.S. owners.", nameof(caGatedOwner));
             _caGatedOwner = caGatedOwner;

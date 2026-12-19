@@ -112,15 +112,22 @@ These are the results the product must give; every row is a test. **Notation:** 
 |---|---|---|
 | `123 456 782` (passes both the Canada SIN check and the TFN check) | question (`au.tfn`) | **one** question; the shared resolver keeps the lower rank (`ca.sin` 46 before `au.tfn` 47); text unchanged until the answer |
 | `TFN: 123 456 782` | `[TFN1]` | `[TFN1]` (Canada needs its SIN label) |
-| `SIN: 123 456 782` | unchanged | `SIN: [SIN1]` |
+| `SIN: 123 456 782` | one Level 1 question (`au.tfn`: the unlabelled grouped TFN reading; the word SIN is not a label that stops it, and a question is the safe side) | `SIN: [SIN1]` |
 | `Tel: 0412 345 678` | `[전화번호1]` | `[전화번호1]` (UK, India, Brazil, Canada, U.S. do not read it) |
 | `Tel: 020 7946 0123` (UK London) | unchanged | `[전화번호1]` by the UK pack only |
 | `Tel: (416) 555-0199` (Canada) | unchanged | `[전화번호1]` by the Canada pack only |
 | `Account number: 12345678` | `[계좌1]` | `[계좌1]` (Canada also reads it; same type, one placeholder) |
-| `Passport: N1234567` | `[AU-PASSPORT1]` | `[AU-PASSPORT1]` or the Brazil passport stem when the Brazil pack reads the same shape first (the original is covered either way) |
+| `Passport: N1234567` | `[AU-PASSPORT1]` | the passport stem of the pack that reads the same shape first (`in.passport`, rank 170, wins; the Brazil stem is also possible); the original is covered either way |
 | `Full name: Jane Citizen. Thanks!` | `Full name: [이름1]. Thanks!` | **same** (the India name token must not take `. Thanks`) |
 | `45 George St, Sydney NSW 2000` | `[주소1]` | `[주소1]` (no other pack reads a state + four-digit postcode as an address) |
 | `Full name: Marie Tremblay. Thanks!`, `On 12 March, 123 Main St, Toronto ON M5V 2T6` with Australia on | as with Canada alone | unchanged (the 0.4.5 Canada boundary results must not change when Australia is on) |
+
+### Amendments after the independent review (Opus, 2026-12-20)
+
+First findings kept in the record (reproduced as failing tests before the fix):
+- **French months and count words.** The Australian month and count lists were English only, so with every pack on the longer Australian candidate beat Canada's correctly cut one (`Account no: 12345-678 12 pièces`, `... 12 mars`, `Driver licence: 12-345-678 12 mars`). The Australian lists now contain the same English and French words as Canada; the 0.4.5 Canada results are unchanged with Australia on.
+- **Medicare IRN.** The blank-separated individual reference number no longer takes a digit that is followed by a month word or a.m./p.m. (`Medicare: 2123456701 5 p.m.` → `2123456701`). The slash form and a digit before a count word are kept (two-digit-count rule: ambiguous means protect).
+- **Known limits recorded, not changed:** `Full name: Jane van der Berg` replaces only `Jane` (the closed particle list has single particles only); `Driver licence: AB 12 345` (a blank after the letters) is not read while `AB12 345` is; `TFN: 12 345 678` (groups 2-3-3) is not read, groups of three only.
 
 ## E-mail addresses
 

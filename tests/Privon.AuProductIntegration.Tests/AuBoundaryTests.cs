@@ -88,4 +88,29 @@ public sealed class AuBoundaryTests
     public void ANameEndsBeforeTheSentenceThatFollowsIt(string text, string name) => Exactly(text, "au.name", name);
 
     // ---- the text around a value survives the replacement character for character: the processor-level cases are in the App tests ----
+    // ---- AU-WP01 independent review (Opus), first failures kept in the record: written before the fix ----
+
+    // Opus important 1: the French day or count that the Canada pack cuts off must be cut off by Australia as well, or the longer Australian candidate wins the shared resolver.
+    [Theory]
+    [InlineData("Account no: 12345-678 12 pièces", "au.bank_account", "12345-678")]
+    [InlineData("Account no: 12345-678 12 mars", "au.bank_account", "12345-678")]
+    [InlineData("Account no: 12345-678 3 jours", "au.bank_account", "12345-678")]
+    [InlineData("Driver licence: 12-345-678 12 mars", "au.driver_licence", "12-345-678")]
+    public void AFrenchDayOrCountAfterALabelledNumber_IsNotPartOfIt(string text, string detectorId, string value) => Exactly(text, detectorId, value);
+
+    // Opus important 2: the blank-separated individual reference number is a digit of the card, not a time, a month day or a clock hour.
+    [Theory]
+    [InlineData("Medicare: 2123456701 5 p.m.", "2123456701")]
+    [InlineData("Medicare: 2123456701 2 a.m.", "2123456701")]
+    [InlineData("Medicare: 2123456701 1 March", "2123456701")]
+    [InlineData("Medicare: 2123 45670 1 3 mars", "2123 45670 1")]
+    [InlineData("Medicare: 2123456701 5 p.m. tomorrow", "2123456701")]
+    public void AMedicareIrnAfterABlank_DoesNotTakeATimeOrADay(string text, string value) => Exactly(text, "au.medicare", value);
+
+    // The two readings that stay (an IRN is a card digit; a digit before a count word is kept, the two-digit-count rule), so the fix removes nothing else.
+    [Theory]
+    [InlineData("Medicare: 2123456701 2", "2123456701 2")]
+    [InlineData("Medicare: 2123456701/2", "2123456701/2")]
+    [InlineData("Medicare: 2123 45670 1 2", "2123 45670 1 2")]
+    public void AMedicareIrn_IsStillReadWhenNothingAdjacentIsATimeOrADay(string text, string value) => Exactly(text, "au.medicare", value);
 }

@@ -587,3 +587,16 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - 트리: `main` 트리는 PR head `771fa5c`와 같고, `src`·`tests`·`extension`·`tools`·`.github`·`third-party`·`LICENSE`는 QA 후보 `ca3`(`d64185c`)와 같다(문서 2개만 다름). 패키지 파일 목록·네이티브 DLL·`licenses\\` 파일은 `ca3` 후보 ZIP과 같고 `PRIVON.exe`(버전 표기·commit)만 다르다.
 - 첫 Draft 이후의 변경: G1-3 판정 철회와 인접 정보 경계 수정, 인도 이름 토큰 수정(공개 v0.4.4-beta 동작 변경), ca2·ca3 QA 반영. 릴리스 노트는 이 변경, 모호할 때 보호하는 비용, QA 계정 확인의 한계를 그대로 적었다.
 - 판정: 전체 release gate 통과로 표시하지 않았다. 열린 항목: O-3(캐나다 Level 3 포함), W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 실기기 처리 중 종료 미측정, 첫 보호 지연 G2 조사(켠 직후·재시작 직후 최대 약 3.0 s), US/UK Level 3 주소 전체 확장 이월, 교차팩 호스트 조각 한계(0.5 이전 공통 보호 구조 개선 대상), T1 필수 검사 승격 보류, 기록된 모호성(공백만으로 이어진 번호 뒤 `12 people`, 이름 뒤 구분 기호 없는 대문자 단어, 닫힌 단어 목록의 한계). QA 최초 불일치·실패 기록(ca1·ca2·ca3)은 `RESULT-ca*.md`와 위 표에 보존한다.
+
+## 0.4.6 (호주 팩) 후보 상태 (2026-12-20, 진행 중, 미공개)
+
+**0.4.6-beta는 공개되지 않았다.** 이 절은 후보 단계 기록이며 release gate 통과 판정이 아니다. 범위와 근거는 [au-pack.md](au-pack.md). 위의 0.4.5-beta 판정과 기록은 그대로 보존한다.
+
+| 항목 | 상태 |
+|---|---|
+| 지원 계약 | 구현 전에 `au-pack.md`로 확정(정상·미탐·오탐·과보호·인접 문장·교차팩 기대 결과 표 포함). 읽은 자료: AusPayNet HVCS(BSB 6자리), ACMA 번호체계 2025(지리 번호 10자리, 지역번호 02/03/07/08), Australia Post 1999 주소 표기 표준과 우편번호 범위. **읽지 못한 것**: ATO TFN 알고리즘(비공개, 요청 시 제공), Services Australia·Digital Health의 Medicare 규칙, Home Affairs 여권, 주별 운전면허 형식(해당 사이트가 자동 조회에 HTTP 403). 읽지 못한 규칙은 라벨 없는 Level 1 질문에만 쓰고 2차 근거로 표시했다 |
+| 변경 범위 | 공유 해결기·`GlobalEmailAddressSpans`·다른 팩 코드는 변경하지 않았다. 추가만: `CountryPack.Australia = 6`, `au.*` 8개 id(순위 47·154·174·175·192·321·341·361), `PiiType` 51–54(어간 `TFN`·`AU-MEDICARE`·`AU-PASSPORT`·`AU-LICENCE`), 새 어셈블리 `Privon.AuProductIntegration`, App의 설정·트레이·구성 연결(소유자 층 Us→Jp→Uk→Br→In→Ca→Au) |
+| 개발 계정 T0 | Au 223 + Detection 1,164 + Ca 484 + In 443 + Br 408 + Uk 387 통과, 실패 0. 가짜 소스 App 시험(`AuProtectionPolicyTests`·`CaProtectionPolicyTests`·`LongInputCoordinatorTests` 등) 163 통과 |
+| 독립 검토 | Opus 1차(`110dc97`): **변경 필요** — 중요 2건: ① 호주 월·개수 단어 목록이 영어뿐이라 모든 팩 ON에서 프랑스어 날짜·개수(`12 mars`, `12 pièces`)가 캐나다 값에서 잘려 있던 것을 호주가 더 긴 후보로 되가져옴(캐나다 경계 회귀) ② Medicare 개인 참조번호 앞 공백 자리가 `5 p.m.`·`1 March`의 숫자를 삼킴. **재현 시험을 먼저 만들었고(8건 실패) 수정 후 통과.** 사소한 항목은 문서 정정·한계로 기록 |
+| 미검증 | GitHub CI·CodeQL·T1, 격리 QA는 아직 실행하지 않았다. 호주 형식 중 비공개·미조회 규칙의 실제 정확도, 실기기 동작은 미검증 |
+| 열린 항목 | O-3, W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 첫 보호 지연 G2, 처리 중 종료 미측정, US/UK Level 3 이메일 확대 보류, 교차팩 호스트 조각, T1 필수 승격 보류 등 기존 항목은 종결하지 않는다 |

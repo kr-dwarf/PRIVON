@@ -203,6 +203,12 @@ public sealed class AuProtectionPolicyTests
         Assert.Equal("Hello team, Health card number [CA-HEALTH1] ON file Thanks!", Replaced(all, "Hello team, Health card number 1234567890 ON file Thanks!"));
         Assert.Equal("Hello team, Driver's licence: [CA-LICENCE1] 12 March Thanks!", Replaced(all, "Hello team, Driver's licence: A1234-56789-01234 12 March Thanks!"));
         Assert.Equal("Hello team, Full name: [이름1]. Thanks!", Replaced(all, "Hello team, Full name: Marie Tremblay. Thanks!"));
+
+        // AU-WP01 review (Opus) important 1: a French day or count after a labelled number stays outside the value with Australia on, exactly as with Canada alone.
+        Assert.Equal("Account no: [계좌1] 12 pièces", Replaced(all, "Account no: 12345-678 12 pièces"));
+        Assert.Equal("Account no: [계좌1] 12 mars", Replaced(all, "Account no: 12345-678 12 mars"));
+        Assert.Equal("Driver licence: [CA-LICENCE1] 12 mars", Replaced(all, "Driver licence: 12-345-678 12 mars"));
+
         Assert.Equal("Hello team, Name: Mohd. Rafi Thanks!", Replaced(all, "Hello team, Name: Mohd. Rafi Thanks!") ?? "Hello team, Name: Mohd. Rafi Thanks!");   // a bare Name label is a question (nothing rewritten)
     }
 }

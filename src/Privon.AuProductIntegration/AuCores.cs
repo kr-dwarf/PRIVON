@@ -71,10 +71,12 @@ internal static class AuPatterns
     // set: the months in English and French (written out), the common count and unit words, and a.m./p.m. A one- or two-digit group (or a civic number) followed by one of these
     // is a day, a count or a time, not a group of the value. A capital word after it (a street named March Road, 5 Items Lane) keeps the reading of an address.
     private const string MonthWord =
-        @"(?:january|february|march|april|may|june|july|august|september|october|november|december)";
+        @"(?:january|february|march|april|may|june|july|august|september|october|november|december|janvier|f(?:é|e\p{M}?)vrier|mars|avril|mai|juin|juillet|ao(?:û|u\p{M}?)t|" +
+        @"septembre|octobre|novembre|d(?:é|e\p{M}?)cembre)";
 
     private const string CountWordList =
-        @"(?:items?|people|persons?|pieces?|pcs|units?|boxes|box|pages?|copies|orders?|days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|yrs?|kg|lbs?|km|times|articles?)";
+        @"(?:items?|people|persons?|pieces?|pcs|units?|boxes|box|pages?|copies|orders?|days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|yrs?|kg|lbs?|km|times|articles?|" +
+        @"personnes?|pi(?:è|e\p{M}?)ces?|jours?|heures?|semaines?|mois|ans|exemplaires?|unit(?:é|e\p{M}?)s?)";
 
     private const string ClockWordList = @"(?:a\.?m\.?|p\.?m\.?)";
 
@@ -379,7 +381,7 @@ public static class AuPassport
 public static class AuMedicare
 {
     private const string Value =
-        "(?<v>(?:[0-9]{4}" + AuPatterns.Sep + "[0-9]{5}" + AuPatterns.Sep + "[0-9]|[0-9]{10})(?:(?:[ ]?/[ ]?|" + AuPatterns.Blank + ")[0-9])?)";
+        "(?<v>(?:[0-9]{4}" + AuPatterns.Sep + "[0-9]{5}" + AuPatterns.Sep + "[0-9]|[0-9]{10})(?:[ ]?/[ ]?[0-9]|" + AuPatterns.Blank + "(?![0-9]{1,2}" + AuPatterns.Blank + AuPatterns.MonthOrClock + ")[0-9])?)";
 
     private const string Label = @"medicare(?:[ ](?:card|number|no\.?|num\.?)){0,2}";
 
