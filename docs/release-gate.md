@@ -570,7 +570,7 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 
 **최초 불일치 1건 — 여섯 팩 ON `Full Name: Mohd. Rafi Thanks!` → `Full Name: [이름1]!`(`Thanks` 소실):** 지시서 서술("`Thanks!`는 남아야 한다")은 **개발 쪽의 잘못된 기대**였다(합성 처리기로 산출하지 않은 참고 문장). 공개 v0.4.4-beta(`56218b6`)의 인도 탐지기와 ca3의 탐지기를 같은 문장으로 비교했다(개발 계정, 합성 문장, T0):
 
-| 문장 | v0.4.4 `in.name` | ca3 `in.name` / UK / Canada |
+| 문장 | v0.4.4 `in.name`(공개 v0.4.4-beta에는 캐나다 팩이 없다) | ca3 `in.name` / UK / Canada(0.4.5 신규) |
 |---|---|---|
 | `Full Name: Mohd. Rafi Thanks!` | `Mohd. Rafi Thanks` | 같음 / `Mohd`(UK 토큰은 마침표 없음) / `Mohd. Rafi Thanks` |
 | `Full Name: Rafi Thanks!` | `Rafi Thanks` | 같음 / `Rafi Thanks` / `Rafi Thanks` |
@@ -578,4 +578,4 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 | `Full Name: Mohd. Rafi, Thanks!` | `Mohd. Rafi` | 같음 |
 | `Full Name: Mohd. Rafi. Thanks!` | `Mohd. Rafi. Thanks`(문장 꼬리 포함) | `Mohd. Rafi`(**ca3에서 개선**) |
 
-결론: `Mohd. Rafi Thanks`와 `Rafi Thanks`의 `Thanks` 소실은 **공개 v0.4.4-beta와 같은 기존 동작**이며(인도·UK·캐나다 이름 토큰이 구분 기호 없이 이어진 대문자 단어를 한 이름으로 읽음) ca3이 만든 변화가 아니다. 구분 기호가 없으면 이어진 대문자 단어가 두 번째 이름인지 문장 단어인지 구별할 수 없는 본질적 모호성이므로 **알려진 모호성으로 기록하고 종결**한다(보호 우선: 값은 원문으로 남지 않고 한 단어가 더 치환될 뿐, 쉼표·마침표가 있으면 보존됨). 추가 제품 수정·ca4 제작·전체 QA 반복은 하지 않는다.
+결론: `Mohd. Rafi Thanks`와 `Rafi Thanks`의 `Thanks` 소실은 **공개 v0.4.4-beta의 인도·UK 이름 읽기와 같은 기존 동작**이다(두 팩의 이름 토큰이 구분 기호 없이 이어진 대문자 단어를 한 이름으로 읽음; 캐나다 팩은 0.4.5에서 새로 추가되어 v0.4.4에는 없으며 같은 모호성을 가진다) ca3이 만든 변화가 아니다. 구분 기호가 없으면 이어진 대문자 단어가 두 번째 이름인지 문장 단어인지 구별할 수 없는 본질적 모호성이므로 **알려진 모호성으로 기록하고 종결**한다(보호 우선: 값은 원문으로 남지 않고 한 단어가 더 치환될 뿐, 쉼표·마침표가 있으면 보존됨). 추가 제품 수정·ca4 제작·전체 QA 반복은 하지 않는다.
