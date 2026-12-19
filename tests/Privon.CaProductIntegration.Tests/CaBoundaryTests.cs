@@ -207,4 +207,24 @@ public sealed class CaBoundaryTests
         Assert.Equal(["H2X 1K4"], Found("Livr\u00E9 5 pi\u00E8ces \u00E0 Montr\u00E9al QC H2X 1K4", "ca.address"));
         Assert.Equal(["H2X 1K4"], Found("Livre\u0301 5 pie\u0300ces a\u0300 Montre\u0301al QC H2X 1K4", "ca.address"));
     }
+
+    // Controller (2026-12-19): the documented over-inclusion "On 12 March street fair at 123 Main St" is a clear date in front of an address and is fixed. When a month or count word is
+    // made a street by a following word (a capital word or a street-type word) that does not close the street phrase, and a later civic number of its own (not a unit) still starts an
+    // address before the same postal code, the earlier number is the date or count. A street phrase closed by a comma or a line break stays an address (ambiguous: protected).
+    [Theory]
+    [InlineData("On 12 March street fair at 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("On 12 March Thanks 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("Meet 5 may place the order at 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("Le 12 mars rue ferm\u00E9e, 15 rue Principale, Montr\u00E9al QC H3B 1A1", "15 rue Principale, Montr\u00E9al QC H3B 1A1")]
+    public void AMonthOrCountMadeAStreetByALooseWord_YieldsToALaterAddressStart(string text, string address) => Exactly(text, "ca.address", address);
+
+    [Theory]
+    [InlineData("12 may st, unit 5, Toronto ON M5V 2T6")]
+    [InlineData("12 may st, Apt 5, Toronto ON M5V 2T6")]
+    [InlineData("12 may st, Suite 200, Toronto ON M5V 2T6")]
+    [InlineData("5 Items Lane Unit 7 Toronto ON M5V 2T6")]
+    [InlineData("5 may street, toronto on m5v 2t6")]
+    [InlineData("12 March Road, Ottawa ON K2K 1X1")]
+    [InlineData("5 may street, 15 Rue Principale, Montr\u00E9al QC H3B 1A1")]
+    public void AStreetNamedLikeAMonthOrACount_StaysWhole_WhenNoOtherAddressStartsAfterIt(string address) => Exactly(address, "ca.address", address);
 }

@@ -612,30 +612,62 @@ public static class CaAddress
 
     private const int MaxParts = 10;
 
-    // What follows a would-be civic number: a month name (the number is a day, 1 to 31), or a count or unit word or a.m./p.m. (the number is a count or a time). A capital word
-    // after it (a street named March Road or 5 Items Lane) keeps the reading of an address; so does a day number above 31 and a number glued to anything else.
-    private static readonly Regex DayAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.MonthName + @"(?![ ]{1,2}(?:\p{Lu}|" + CaPatterns.StreetTypeName + "))");
+    // What follows a would-be civic number: a month name (the number is a day, 1 to 31), or a count or unit word or a.m./p.m. (the number is a count or a time). That reading holds
+    // unless the next word makes it a street: a capital word (March Road, 5 Items Lane) or a street-type word (5 may street). A street phrase closed by a comma, a semicolon or a line
+    // break stays an address. When it is not closed ("12 March street fair at 123 Main St") and another civic number of its own (not a unit) starts an address before the same postal
+    // code, the first number is the date or count. A day number above 31 and a number glued to anything else are not read as dates.
+    private const string StreetTail =
+        @"(?<street>[ ]{1,2}(?:\p{Lu}[\p{L}\p{M}'’\-]*|" + "StreetTypeName" + @")(?<closed>[ ]{0,2}(?:[,;]|\r?\n|\z))?)?";
 
-    private static readonly Regex CountAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.CountOrClock + @"(?![ ]{1,2}(?:\p{Lu}|" + CaPatterns.StreetTypeName + "))");
+    private static readonly Regex MonthAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.MonthName + StreetTail.Replace("StreetTypeName", CaPatterns.StreetTypeName));
+
+    private static readonly Regex CountAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.CountOrClock + StreetTail.Replace("StreetTypeName", CaPatterns.StreetTypeName));
 
     private static readonly Regex LastNumber = CaPatterns.Make(@"[0-9]{1,6}$");
 
-    /// <summary>True when the civic-number-like start is really a date ("12 March"), a count ("5 items") or a time ("5 p.m."): it never begins an address.</summary>
-    private static bool IsDateCountOrTime(string text, Match start)
+    // A number written after one of these words is a unit or a box, not the civic number of another address.
+    private static readonly Regex UnitLabelBefore = CaPatterns.Make(@"(?:(?<![\p{L}\p{M}])(?i:apt|apartment|app|appt|suite|ste|unit|bureau|no|n°)\.?[ ]?#?|#)$");
+
+    private enum StartKind { Address, DateCountOrTime, DateCountMadeAStreetByALooseWord }
+
+    private static StartKind KindOf(Match after) =>
+        !after.Groups["street"].Success ? StartKind.DateCountOrTime : after.Groups["closed"].Success ? StartKind.Address : StartKind.DateCountMadeAStreetByALooseWord;
+
+    private static StartKind Classify(string text, Match start)
     {
-        int after = start.Index + start.Length;
-        if (CountAfter.IsMatch(text, after)) return true;
-        if (!DayAfter.IsMatch(text, after)) return false;
+        int at = start.Index + start.Length;
+        var count = CountAfter.Match(text, at);
+        if (count.Success) return KindOf(count);
+        var month = MonthAfter.Match(text, at);
+        if (!month.Success) return StartKind.Address;
         var number = LastNumber.Match(start.Value);
-        return number.Success && int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) is >= 1 and <= 31;
+        if (!number.Success || int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) is < 1 or > 31) return StartKind.Address;
+        return KindOf(month);
+    }
+
+    private static bool IsUnitNumber(string text, int index) =>
+        UnitLabelBefore.IsMatch(text.Substring(Math.Max(0, index - 14), Math.Min(14, index)));
+
+    /// <summary>True when a civic number of its own (not a unit or box number) starts an address between <paramref name="after"/> and <paramref name="end"/>.</summary>
+    private static bool AnotherAddressStartsBefore(string text, List<Match> starts, int from, int end)
+    {
+        for (int j = from + 1; j < starts.Count && starts[j].Index < end; j++)
+        {
+            if (Classify(text, starts[j]) != StartKind.DateCountOrTime && !IsUnitNumber(text, starts[j].Index)) return true;
+        }
+
+        return false;
     }
 
     internal static IReadOnlyList<CaHit> Scan(string text)
     {
         var hits = new List<CaHit>();
-        foreach (Match m in Start.Matches(text))
+        var starts = Start.Matches(text).Cast<Match>().ToList();
+        for (int si = 0; si < starts.Count; si++)
         {
-            if (IsDateCountOrTime(text, m)) continue;
+            var m = starts[si];
+            var kind = Classify(text, m);
+            if (kind == StartKind.DateCountOrTime) continue;
             int at = m.Index + m.Length;
             int end = -1;
             for (int parts = 0; parts <= MaxParts; parts++)
@@ -653,6 +685,7 @@ public static class CaAddress
             }
 
             if (end < 0) continue;
+            if (kind == StartKind.DateCountMadeAStreetByALooseWord && AnotherAddressStartsBefore(text, starts, si, end)) continue;
             hits.Add(new CaHit(m.Index, end - m.Index, text.Substring(m.Index, end - m.Index).ToUpperInvariant(), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
 

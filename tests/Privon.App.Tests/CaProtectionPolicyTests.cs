@@ -247,6 +247,7 @@ public sealed class CaProtectionPolicyTests
     [InlineData("Hello team, On 12 March, 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, On 12 March, [주소1] Thanks!")]
     [InlineData("Hello team, Qty 5 items, 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, Qty 5 items, [주소1] Thanks!")]
     [InlineData("Hello team, Order 66 shipped 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, Order 66 shipped [주소1] Thanks!")]
+    [InlineData("Hello team, On 12 March street fair at 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, On 12 March street fair at [주소1] Thanks!")]
     [InlineData("Hello team, Health card number 1234567890 ON file Thanks!", "Hello team, Health card number [CA-HEALTH1] ON file Thanks!")]
     [InlineData("Hello team, Health card: 1234 567 890 12 March Thanks!", "Hello team, Health card: [CA-HEALTH1] 12 March Thanks!")]
     [InlineData("Hello team, Driver's licence: A1234-56789-01234 12 March Thanks!", "Hello team, Driver's licence: [CA-LICENCE1] 12 March Thanks!")]
