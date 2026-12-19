@@ -626,34 +626,55 @@ public static class CaAddress
     private static readonly Regex LastNumber = CaPatterns.Make(@"[0-9]{1,6}$");
 
     // A number written after one of these words is a unit or a box, not the civic number of another address.
-    private static readonly Regex UnitLabelBefore = CaPatterns.Make(@"(?:(?<![\p{L}\p{M}])(?i:apt|apartment|app|appt|suite|ste|unit|bureau|no|n°)\.?[ ]?#?|#)$");
+    private static readonly Regex UnitLabelBefore = CaPatterns.Make(@"(?:(?<![\p{L}\p{M}])(?i:apt|apartment|app|appt|suite|ste|unit|bureau|no|n°|local|floor|fl|étage|etage|bldg|building|room|rm|hwy|highway|route|rte|autoroute)\.?[ ]?#?|#)$");
+
+    // A later start that is a box, a rural route or general delivery is not the civic number of another address.
+    private static readonly Regex BoxStart = CaPatterns.Make(@"^(?i:p\.?[ ]?o\.?[ ]?box|postal[ ]box|c\.?[ ]?p\.?|bo[iî]te[ ]postale|r\.?r\.?|rural[ ]route|general[ ]delivery|poste[ ]restante)");
+
+    // A word of a sentence (a word that starts in lower case) between the word that made the number a street and the later start: "street fair at 123 Main St".
+    private static readonly Regex SentenceWord = CaPatterns.Make(@"(?<![\p{L}\p{M}])\p{Ll}[\p{L}\p{M}]*");
 
     private enum StartKind { Address, DateCountOrTime, DateCountMadeAStreetByALooseWord }
 
     private static StartKind KindOf(Match after) =>
         !after.Groups["street"].Success ? StartKind.DateCountOrTime : after.Groups["closed"].Success ? StartKind.Address : StartKind.DateCountMadeAStreetByALooseWord;
 
-    private static StartKind Classify(string text, Match start)
+    private static StartKind Classify(string text, Match start) => Classify(text, start, out _);
+
+    private static StartKind Classify(string text, Match start, out int streetWordEnd)
     {
+        streetWordEnd = -1;
         int at = start.Index + start.Length;
         var count = CountAfter.Match(text, at);
-        if (count.Success) return KindOf(count);
+        if (count.Success)
+        {
+            streetWordEnd = count.Groups["street"].Success ? count.Groups["street"].Index + count.Groups["street"].Length : -1;
+            return KindOf(count);
+        }
+
         var month = MonthAfter.Match(text, at);
         if (!month.Success) return StartKind.Address;
         var number = LastNumber.Match(start.Value);
         if (!number.Success || int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) is < 1 or > 31) return StartKind.Address;
+        streetWordEnd = month.Groups["street"].Success ? month.Groups["street"].Index + month.Groups["street"].Length : -1;
         return KindOf(month);
     }
 
     private static bool IsUnitNumber(string text, int index) =>
         UnitLabelBefore.IsMatch(text.Substring(Math.Max(0, index - 14), Math.Min(14, index)));
 
-    /// <summary>True when a civic number of its own (not a unit or box number) starts an address between <paramref name="after"/> and <paramref name="end"/>.</summary>
-    private static bool AnotherAddressStartsBefore(string text, List<Match> starts, int from, int end)
+    /// <summary>
+    /// True when a civic number of its own (not a unit, floor, route or box number) starts an address before <paramref name="end"/> AND a sentence word (a word that starts in lower
+    /// case) stands between the word that made the first number a street (<paramref name="streetWordEnd"/>) and that later start. Without a sentence word the input is ambiguous
+    /// ("5 May Street West 100", "12 mars rue Saint-Denis 15") and the whole reading stays.
+    /// </summary>
+    private static bool AnotherAddressStartsBefore(string text, List<Match> starts, int from, int end, int streetWordEnd)
     {
         for (int j = from + 1; j < starts.Count && starts[j].Index < end; j++)
         {
-            if (Classify(text, starts[j]) != StartKind.DateCountOrTime && !IsUnitNumber(text, starts[j].Index)) return true;
+            var later = starts[j];
+            if (Classify(text, later) == StartKind.DateCountOrTime || IsUnitNumber(text, later.Index) || BoxStart.IsMatch(later.Value)) continue;
+            if (later.Index > streetWordEnd && SentenceWord.IsMatch(text.Substring(streetWordEnd, later.Index - streetWordEnd))) return true;
         }
 
         return false;
@@ -666,7 +687,7 @@ public static class CaAddress
         for (int si = 0; si < starts.Count; si++)
         {
             var m = starts[si];
-            var kind = Classify(text, m);
+            var kind = Classify(text, m, out int streetWordEnd);
             if (kind == StartKind.DateCountOrTime) continue;
             int at = m.Index + m.Length;
             int end = -1;
@@ -685,7 +706,7 @@ public static class CaAddress
             }
 
             if (end < 0) continue;
-            if (kind == StartKind.DateCountMadeAStreetByALooseWord && AnotherAddressStartsBefore(text, starts, si, end)) continue;
+            if (kind == StartKind.DateCountMadeAStreetByALooseWord && AnotherAddressStartsBefore(text, starts, si, end, streetWordEnd)) continue;
             hits.Add(new CaHit(m.Index, end - m.Index, text.Substring(m.Index, end - m.Index).ToUpperInvariant(), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
 

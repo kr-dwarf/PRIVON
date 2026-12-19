@@ -213,7 +213,6 @@ public sealed class CaBoundaryTests
     // address before the same postal code, the earlier number is the date or count. A street phrase closed by a comma or a line break stays an address (ambiguous: protected).
     [Theory]
     [InlineData("On 12 March street fair at 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
-    [InlineData("On 12 March Thanks 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
     [InlineData("Meet 5 may place the order at 123 Main St, Toronto ON M5V 2T6", "123 Main St, Toronto ON M5V 2T6")]
     [InlineData("Le 12 mars rue ferm\u00E9e, 15 rue Principale, Montr\u00E9al QC H3B 1A1", "15 rue Principale, Montr\u00E9al QC H3B 1A1")]
     public void AMonthOrCountMadeAStreetByALooseWord_YieldsToALaterAddressStart(string text, string address) => Exactly(text, "ca.address", address);
@@ -227,4 +226,18 @@ public sealed class CaBoundaryTests
     [InlineData("12 March Road, Ottawa ON K2K 1X1")]
     [InlineData("5 may street, 15 Rue Principale, Montr\u00E9al QC H3B 1A1")]
     public void AStreetNamedLikeAMonthOrACount_StaysWhole_WhenNoOtherAddressStartsAfterIt(string address) => Exactly(address, "ca.address", address);
+
+    // Round 5 review (Opus): a street part must not be cut off by a later number that is a unit, floor, route or box number, or when no sentence-like word stands between them.
+    // Ambiguous: protected whole.
+    [Theory]
+    [InlineData("12 mars rue Saint-Denis local 15, Montr\u00E9al QC H2X 1K4")]
+    [InlineData("12 mars rue Saint-Denis 15, Montr\u00E9al QC H2X 1K4")]
+    [InlineData("5 may street Floor 3, Toronto ON M5V 2T6")]
+    [InlineData("5 may street Hwy 7, Toronto ON M5V 2T6")]
+    [InlineData("5 May Street West 100, Toronto ON M5V 2T6")]
+    [InlineData("5 may street PO Box 12, Toronto ON M5V 2T6")]
+    [InlineData("12 March Thanks 123 Main St, Toronto ON M5V 2T6")]
+    [InlineData("5 days road 12 Main St, Toronto ON M5V 2T6")]
+    [InlineData("12 may st \u00E9tage 3, Montr\u00E9al QC H2X 1K4")]
+    public void AStreetWithALaterUnitFloorRouteBoxOrNumberWithoutASentenceBetween_StaysWhole(string address) => Exactly(address, "ca.address", address);
 }
