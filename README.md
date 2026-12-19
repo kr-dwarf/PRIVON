@@ -16,14 +16,14 @@
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
-- **Country packs:** U.S., Japan, United Kingdom, Brazil and India detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none.
-- **Status:** beta. This document describes the v0.4.4-beta line, published as a **pre-release** on December 17, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Country packs:** U.S., Japan, United Kingdom, Brazil, India and Canada detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none.
+- **Status:** beta. This document describes the v0.4.5-beta line, published as a **pre-release** on December 20, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.4-beta release line, published as a
+> 1.0-level stability. This document describes the v0.4.5-beta release line, published as a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
-> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta and v0.4.3-beta have already been published on GitHub (see
+> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta and v0.4.4-beta have already been published on GitHub (see
 > [Release provenance](#release-provenance)). The
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page lists the releases that are
 > actually published, and [Release provenance](#release-provenance) records the verified
@@ -98,9 +98,9 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the QA target for v0.4.4-beta (its release verification
+- Windows 11 (64-bit, win-x64) — the QA target for v0.4.5-beta (its release verification
   is incomplete; see Verification Status). Earlier beta releases documented Windows 10 / 11; no new
-  Windows 10 verification is claimed for v0.4.4-beta.
+  Windows 10 verification is claimed for v0.4.5-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the authenticated **Claude Desktop** application: the
   non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
@@ -108,7 +108,7 @@ not the original phone number.
   package, an unsigned or differently signed build, and name-only lookalikes are not
   accepted, and unrecognized identities are not accepted; copies made while such an app is in
   front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
-  machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta and the v0.4.4-beta candidates (including UK, Brazil and India values); the non-packaged
+  machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta and the v0.4.5-beta candidates (including UK, Brazil, India and Canada values); the non-packaged
   Claude Desktop path is **implemented but not verified on a real device**, with UK or Brazil values or any
   other (no such installation was available for QA).
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
@@ -116,7 +116,7 @@ not the original phone number.
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
   malformed, or other origins are not supported. **Verification state:** the extension and its
   authorization logic are covered by automated tests; the path has **not been verified on a real
-  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta or v0.4.4-beta**, with UK, Brazil or India values or any other — treat it as implemented,
+  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta or v0.4.5-beta**, with UK, Brazil, India or Canada values or any other — treat it as implemented,
   not verified.
 - **How to read the verification states above:** they say what has been verified and what this project claims. They are
   not an on/off switch. The product does not disable the non-packaged Claude Desktop or Chrome web paths: when the
@@ -157,6 +157,8 @@ v0.4.3-beta adds a fourth,
 [Brazil](#brazil-personal-information-detection-optional-off-by-default).
 v0.4.4-beta adds a fifth,
 [India](#india-personal-information-detection-optional-off-by-default).
+v0.4.5-beta adds a sixth,
+[Canada](#canada-personal-information-detection-optional-off-by-default).
 
 > Even for these categories, detection can miss or misjudge values depending on context.
 > PRIVON does not aim for "perfect detection" — please also read
@@ -213,7 +215,7 @@ live:
 - Reset protection scope back to the default (every category on)
 - Reset your exception list
 - Turn U.S., Japan or United Kingdom personal information detection on or off (each is off until
-  you turn it on; see below). v0.4.3-beta adds the same switch for Brazil and v0.4.4-beta for India.
+  you turn it on; see below). v0.4.3-beta adds the same switch for Brazil, v0.4.4-beta for India and v0.4.5-beta for Canada.
 - Your choices are saved locally and persist across restarts
 - If PRIVON's encrypted local storage is currently unavailable, Settings honestly shows
   this degraded state rather than silently pretending your changes were saved
@@ -389,8 +391,35 @@ only: Hindi and other Indian-language labels, digits and names are **not support
 - **Status:** isolated QA on a real machine (QA candidates `in4` and `in5`, synthetic data, ChatGPT Desktop) found the cases above as described; the first protection after switching a country on can take a few seconds (under review).
 - If the copy holds no highest-sensitivity value, **nothing in it is rewritten until you decide** when a question is pending (the existing behaviour, see
   [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)).
-- The five countries' records share files. If a record is damaged, all country packs turn off; **check all five switches**. The tray menu's "India Detection" line reports saved
+- **Changed in v0.4.5-beta:** the India name reading no longer takes the sentence that follows a name after a full stop (v0.4.4-beta did: `Full Name: Rahul Sharma. Thanks` replaced `Rahul Sharma. Thanks`). A full stop belongs to a name inside a token (`R.K.`), after an abbreviation of one or two letters or after a short closed list of name abbreviations (Mohd, Smt, Geo, Chas, Ste, Mme …). Two capitalised words with no separator after a name label are still read as one name.
+- The six countries' records share files. If a record is damaged, all country packs turn off; **check all six switches**. The tray menu's "India Detection" line reports saved
   settings only. What is and is not covered, and the official basis, is in [docs/in-pack.md](docs/in-pack.md).
+
+### Canada personal information detection (optional, off by default)
+
+> **New in v0.4.5-beta** (work package CA-WP01), published as a pre-release. v0.4.4-beta and
+> earlier do not contain it.
+
+Canada detection is **not enabled automatically** -- not on a new installation and not when you update. To enable it, open Settings, find **Country Scope**, and check **Canada
+personal information detection**. It has its own setting, separate from the other countries'. It does not re-check text you copied earlier. English and French labels (with accents) and ASCII
+digits only: labels, digits and names in other scripts are **not supported** (text in those scripts is left unchanged).
+
+| Value | What PRIVON needs to recognize it |
+|---|---|
+| Social Insurance Number (SIN) | a label (SIN, Social Insurance Number, NAS …) and nine digits: protected at once. **Nine digits in groups of three with no label** that pass the (second-hand) check are asked about first |
+| Passport, provincial health card, driver's licence | a label and a wide shape (no provincial format is claimed: no official text with a format could be read) |
+| Bank account | a label and 5 to 20 digits; the public transit, institution and routing numbers are not replaced |
+| Phone number | the North American shape with one of the 58 Canadian geographic area codes (non-geographic and toll-free numbers are not read) |
+| Address | a civic number (or a box, rural route …), the parts after it and a **valid postal code**; a postal code alone is asked about |
+| Name | a name label (English or French) or, as a question, an honorific |
+
+**Things to know:**
+
+- About one in ten random nine-digit numbers written in groups of three passes the SIN check, so such a number is **asked about**, not replaced on that evidence alone; nine digits written together with no label are not read.
+- **The text next to a value is kept.** A date, a time, a count, an order number or a word of the sentence next to a value stays as written (`On 12 March, 123 Main St, Toronto ON M5V 2T6` replaces only the address). When an input is ambiguous it is protected rather than cut, so a little too much can be replaced (for example `12 people` after a blank-written health number); the limits are listed in [docs/ca-pack.md](docs/ca-pack.md).
+- **E-mail addresses** follow the same rules as the India and Brazil packs: a highest-sensitivity value in or touching an address replaces the whole address; the other values follow the E-mail setting.
+- If the copy holds no highest-sensitivity value, **nothing in it is rewritten until you decide** when a question is pending (see [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)).
+- The six countries' records share files. If a record is damaged, all country packs turn off; **check all six switches**. The tray menu's "Canada Detection" line reports saved settings only. What is and is not covered, and the official basis, is in [docs/ca-pack.md](docs/ca-pack.md).
 
 ### Chrome connection and reconnection
 
@@ -471,7 +500,7 @@ PRIVON does not claim or guarantee any of the following:
   cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
   managers); PRIVON does not remove it from those places. This residual exposure (known
   internally as O-3) remains open.
-- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta and v0.4.4-beta the status named
+- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta and v0.4.5-beta the status named
   "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
   that the text in a composer was read back or matched, and a composer-level check is not
   part of the released status.
@@ -578,7 +607,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the intended QA target for v0.4.4-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.4.5-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -618,10 +647,10 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.4.4-beta"
+.\tools\publish-release.ps1 -Version "0.4.5-beta"
 ```
 
-(The command above shows the invocation shape; the published v0.4.4-beta package was made this
+(The command above shows the invocation shape; the published v0.4.5-beta package was made this
 way, see [Release provenance](#release-provenance). The script produces a ZIP and a SHA-256
 checksum only; it performs no code
 signing, and this release line has no automatic updater.)
@@ -659,6 +688,26 @@ signing, and this release line has no automatic updater.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.4.5-beta verification status: partial — published as a pre-release, the release gate is
+> not complete.** The released commit is `5941a662a65f0196d93bc7aaa6419fde0b2a4b0d`; its `src`,
+> `tests`, `extension`, `tools`, `.github` and `third-party` trees and `LICENSE` are identical to the QA candidate `ca3`
+> (`d64185cefd3146ab91d9ac0c418a0dc64c114ece`; only two documents differ). For the pull-request head, the build, safe tests,
+> CodeQL and the managed suites pass in GitHub Actions (disposable runner, 0 failures). Three isolated QA rounds (candidates
+> `ca1`, `ca2`, `ca3`) ran the managed suites on a QA account (the last round: Canada 484, India 443, Detection 1,159, Brazil 408 and App 3,173
+> tests, 0 failures) and the real-machine cases (synthetic values, ChatGPT desktop path) behaved as expected: the Canada
+> cases, the sentence-boundary cases, every country pack on, Canada off, restart, damaged-record recovery and a round trip with
+> v0.4.4-beta, and a 400,007-character input (replaced in 1.0 to 1.4 seconds, the next copy protected in 15 to 28 ms). One first
+> observation (a name followed by a capitalised word with no separator, `Rafi Thanks`) was compared with v0.4.4-beta and is the same existing,
+> known ambiguity. **Not verified:** exit during processing on a real device (the 159 to 205 ms exit was measured after the processing
+> had finished), pasting very long text in the ChatGPT input box, the Chrome web path, non-packaged Claude Desktop, CPU and memory
+> use, and the real-use rate of the unlabelled grouped SIN question. The QA account was treated as a dedicated test account on the
+> Controller's answer; on screen it showed a name and recent conversations and could not be confirmed. The first protection after
+> changing a country setting or restarting took up to about 3.0 seconds in QA (under investigation). **Known defect fixed in this release:**
+> the India name reading of v0.4.4-beta took the sentence that follows a name (`Rahul Sharma. Thanks`). O-3 remains open and also applies to
+> Canada's highest-sensitivity values. Known limits: the U.S. and U.K. packs do not widen a value that overlaps an e-mail address, and a host fragment can
+> stay when two countries' address values are glued to one e-mail-like text (see [release-gate.md](docs/release-gate.md)). The published ZIP
+> itself was not run on a real device (its contents, hash and version stamp were verified).
 
 > **v0.4.4-beta verification status: partial — published as a pre-release, the release gate is
 > not complete.** The released commit is `56218b660756f15c2c29545d064130f19f902e7c`; its `src`,
@@ -828,6 +877,19 @@ mean "works perfectly in every environment."
   processing on a real device, the Chrome web path and non-packaged Claude Desktop, which are implemented but not
   verified on a real device) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
 <!-- PROVENANCE_CHECKED 2026-12-17: the v0.4.4-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 56218b6) and a fresh download of the release ZIP (69,762,986 bytes, SHA-256 78ca70cf...0e42) against the .sha256 asset content. -->
+
+**v0.4.5-beta**
+
+- Published on GitHub Releases as a pre-release on December 20, 2026 (KST) (2026-12-19T15:20:39Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.5-beta>
+- Tagged commit: `5941a662a65f0196d93bc7aaa6419fde0b2a4b0d` (a `main` commit)
+- Release ZIP `PRIVON-0.4.5-beta-win-x64.zip` (69,795,528 bytes) SHA-256:
+  `063ea1f129a21f9efc8f92486cbed48d0305ec9c0f3abd0fafa7c6b7dfbab807`
+- The release was not marked as passing the full release gate. The open and unverified items (including exit during
+  processing on a real device, the Chrome web path and non-packaged Claude Desktop, which are implemented but not
+  verified on a real device) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
+<!-- PROVENANCE_CHECKED 2026-12-20: the v0.4.5-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 5941a66) and a fresh download of the release ZIP (69,795,528 bytes, SHA-256 063ea1f1...b807) against the .sha256 asset content. -->
+
 
 ---
 

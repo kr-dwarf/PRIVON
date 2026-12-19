@@ -1,7 +1,7 @@
 # Canada country pack (PRIVON 0.4.5, work package CA-WP01)
 
 This document records what the Canada pack detects, on what official basis, what it deliberately does **not** detect, what could not be verified against a primary text, and how it is wired into the product.
-It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is **a candidate of 0.4.5 and is not released**; [release-gate.md](release-gate.md) records what is and is not verified.
+It is a scope statement, not a security guarantee: a detector finding a value is not the same as a paste or a send being blocked, and PRIVON still blocks nothing. The pack is **released in v0.4.5-beta** (a pre-release published 2026-12-20 KST, tag on `main` `5941a66`); [release-gate.md](release-gate.md) records what is and is not verified.
 
 The support contract below was fixed **before** the implementation and the tests. The tests take their expected results from this contract, not from the output of the code.
 

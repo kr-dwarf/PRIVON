@@ -502,9 +502,9 @@ G1-4(긴 연속 문자열 결함)는 Controller가 자동 코디네이터 시험
 - 트리: `main` 트리는 PR head `917a098`과 같고, `src`·`tests`·`extension`은 QA 후보 `in5`(`b2e33dc`)와 같다(문서 5개만 다름). `LICENSE`·`third-party`는 이전 출시와 같다. 패키지 파일 목록·네이티브 DLL·`licenses\` 파일은 `in5` 후보 ZIP과 같고 `PRIVON.exe`(버전 표기·commit)만 다르다.
 - 판정: 전체 release gate 통과로 표시하지 않았다. 열린 항목: O-3(인도 Level 3 포함), W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 실기기 처리 중 종료 미측정, 첫 보호 지연 G2 조사(2,565 ms), US/UK Level 3 주소 전체 확장 이월, 교차팩 호스트 조각 한계(0.5 이전 공통 보호 구조 개선 대상), T1 필수 검사 승격 보류.
 
-## 0.4.5 (캐나다 팩) 후보 상태 (2026-12-18)
+## 0.4.5 (캐나다 팩) 후보 상태와 공개 (2026-12-18~20)
 
-**격리 QA 수용, 확인된 G1 위반 없음. 공개 판정은 하지 않았다(공개·태그는 Controller 별도 승인).** 위의 0.4.4-beta 판정과 기록은 그대로 보존한다. 범위와 근거는 [ca-pack.md](ca-pack.md).
+**0.4.5-beta는 2026-12-20(KST)에 pre-release로 공개되었다(전체 release gate 통과로 표시하지 않음; 아래 "0.4.5-beta 공개 provenance").** 아래 후보 단계 표는 그 당시 기록으로 보존한다(공개 전 문구 "공개 판정은 하지 않았다"는 이 공개 이전의 상태다). 위의 0.4.4-beta 판정과 기록은 그대로 보존한다. 범위와 근거는 [ca-pack.md](ca-pack.md).
 
 | 항목 | 상태 |
 |---|---|
@@ -579,3 +579,11 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 | `Full Name: Mohd. Rafi. Thanks!` | `Mohd. Rafi. Thanks`(문장 꼬리 포함) | `Mohd. Rafi`(**ca3에서 개선**) |
 
 결론: `Mohd. Rafi Thanks`와 `Rafi Thanks`의 `Thanks` 소실은 **공개 v0.4.4-beta의 인도·UK 이름 읽기와 같은 기존 동작**이다(두 팩의 이름 토큰이 구분 기호 없이 이어진 대문자 단어를 한 이름으로 읽음; 캐나다 팩은 0.4.5에서 새로 추가되어 v0.4.4에는 없으며 같은 모호성을 가진다) ca3이 만든 변화가 아니다. 구분 기호가 없으면 이어진 대문자 단어가 두 번째 이름인지 문장 단어인지 구별할 수 없는 본질적 모호성이므로 **알려진 모호성으로 기록하고 종결**한다(보호 우선: 값은 원문으로 남지 않고 한 단어가 더 치환될 뿐, 쉼표·마침표가 있으면 보존됨). 추가 제품 수정·ca4 제작·전체 QA 반복은 하지 않는다.
+
+### 0.4.5-beta 공개 provenance
+- 공개: 2026-12-19T15:20:39Z(KST 12월 20일 00:20), GitHub pre-release <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.5-beta> (Controller 승인, Microsoft 구성요소 최종 사용자 약관·면책 의무 고지 유지를 전제로 함. 법적 충분성은 이 프로젝트가 판단하지 않는다).
+- tag `v0.4.5-beta` → `main` commit `5941a662a65f0196d93bc7aaa6419fde0b2a4b0d`(PR #26 squash 병합, 그 앞은 PR #25 → `8b758c2`; 병합 직후 필수 검사·CodeQL 성공). Release ID 487966414(Draft로 생성, 후보 `8b758c2` 기준으로 만든 첫 Draft를 `5941a66` 기준으로 재작성한 뒤 게시 때 태그 생성; 첫 Draft의 상태·노트·ZIP은 로컬에 보존).
+- `PRIVON-0.4.5-beta-win-x64.zip` 69,795,528 bytes, SHA-256 `063ea1f129a21f9efc8f92486cbed48d0305ec9c0f3abd0fafa7c6b7dfbab807`. 공개 주소에서 새 폴더로 내려받아 `.sha256` 자산 값·릴리스 노트·로컬 최종 ZIP과 일치, 압축 해제본의 ProductVersion `0.4.5-beta+5941a662a65f0196d93bc7aaa6419fde0b2a4b0d` 일치, 파일 12개, 금지 파일 0, 네이티브 DLL 5개 `third-party/dotnet/native-dlls.sha256` 일치(패키징 단계 검증).
+- 트리: `main` 트리는 PR head `771fa5c`와 같고, `src`·`tests`·`extension`·`tools`·`.github`·`third-party`·`LICENSE`는 QA 후보 `ca3`(`d64185c`)와 같다(문서 2개만 다름). 패키지 파일 목록·네이티브 DLL·`licenses\\` 파일은 `ca3` 후보 ZIP과 같고 `PRIVON.exe`(버전 표기·commit)만 다르다.
+- 첫 Draft 이후의 변경: G1-3 판정 철회와 인접 정보 경계 수정, 인도 이름 토큰 수정(공개 v0.4.4-beta 동작 변경), ca2·ca3 QA 반영. 릴리스 노트는 이 변경, 모호할 때 보호하는 비용, QA 계정 확인의 한계를 그대로 적었다.
+- 판정: 전체 release gate 통과로 표시하지 않았다. 열린 항목: O-3(캐나다 Level 3 포함), W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 실기기 처리 중 종료 미측정, 첫 보호 지연 G2 조사(켠 직후·재시작 직후 최대 약 3.0 s), US/UK Level 3 주소 전체 확장 이월, 교차팩 호스트 조각 한계(0.5 이전 공통 보호 구조 개선 대상), T1 필수 검사 승격 보류, 기록된 모호성(공백만으로 이어진 번호 뒤 `12 people`, 이름 뒤 구분 기호 없는 대문자 단어, 닫힌 단어 목록의 한계). QA 최초 불일치·실패 기록(ca1·ca2·ca3)은 `RESULT-ca*.md`와 위 표에 보존한다.
