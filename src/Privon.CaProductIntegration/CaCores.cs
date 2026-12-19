@@ -632,7 +632,10 @@ public static class CaAddress
     private static readonly Regex BoxStart = CaPatterns.Make(@"^(?i:p\.?[ ]?o\.?[ ]?box|postal[ ]box|c\.?[ ]?p\.?|bo[iî]te[ ]postale|r\.?r\.?|rural[ ]route|general[ ]delivery|poste[ ]restante)");
 
     // A word of a sentence (a word that starts in lower case) between the word that made the number a street and the later start: "street fair at 123 Main St".
-    private static readonly Regex SentenceWord = CaPatterns.Make(@"(?<![\p{L}\p{M}])\p{Ll}[\p{L}\p{M}]*");
+    // Words that belong to a street name are not sentence words: French particles (de, du, des, la, le, les, l', d'), "of" and "the", directions and the street-type words.
+    private static readonly Regex SentenceWord = CaPatterns.Make(
+        @"(?<![\p{L}\p{M}])(?<!(?<![\p{L}\p{M}])(?i:de|du|des|la|le|les|l|d)(?:['’]|[ ]{1,2}))(?!(?i:(?:de|du|des|la|le|les|l|d|of|the|north|south|east|west|n|s|e|w|nord|sud|est|ouest)(?![\p{L}\p{M}]))|" +
+        CaPatterns.StreetTypeName + @")\p{Ll}[\p{L}\p{M}]*");
 
     private enum StartKind { Address, DateCountOrTime, DateCountMadeAStreetByALooseWord }
 

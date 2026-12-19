@@ -240,4 +240,15 @@ public sealed class CaBoundaryTests
     [InlineData("5 days road 12 Main St, Toronto ON M5V 2T6")]
     [InlineData("12 may st \u00E9tage 3, Montr\u00E9al QC H2X 1K4")]
     public void AStreetWithALaterUnitFloorRouteBoxOrNumberWithoutASentenceBetween_StaysWhole(string address) => Exactly(address, "ca.address", address);
+
+    // Round 6 review (Opus): lower-case words that belong to a street name (French particles, directions, street-type words) are not sentence words.
+    [Theory]
+    [InlineData("12 may st de la Gaucheti\u00E8re 15, Montr\u00E9al QC H2X 1K4")]
+    [InlineData("12 mars rue des \u00C9rables 15, Montr\u00E9al QC H2X 1K4")]
+    [InlineData("12 mars rue du Fort 15, Montr\u00E9al QC H2X 1K4")]
+    [InlineData("12 mars chemin du lac 15, Qu\u00E9bec QC G1R 4P5")]
+    [InlineData("12 mai rue de la gare 15, L\u00E9vis QC G6V 6T3")]
+    [InlineData("5 may street north 15, Toronto ON M5V 2T6")]
+    [InlineData("5 may street west road 15, Toronto ON M5V 2T6")]
+    public void StreetNameWordsAfterAMonthLikeNumber_AreNotSentenceWords(string address) => Exactly(address, "ca.address", address);
 }
