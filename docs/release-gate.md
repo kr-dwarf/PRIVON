@@ -563,3 +563,19 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 **독립 검토(Opus) 5회차 — `12 March street fair` 규칙:** 대상 사례와 선형성(400,000자 1.7–2.6 s) 확인, **중간 1건 반영**: 뒤 번호 판정의 단위 단어 목록이 짧아 실제 거리 일부가 원문으로 남는 경우(`12 mars rue Saint-Denis local 15`, `5 may street Floor 3`, `… Hwy 7`, `… West 100`, `… PO Box 12`)가 4ba9036 대비 퇴보였다. 재현 시험 9건 먼저 실패 → 수정: (1) 단위 단어를 local, floor, fl, étage, bldg, building, room, rm, hwy, highway, route, rte, autoroute로 확장하고 사서함·시골 경로·일반 배달 시작은 다른 주소로 세지 않음, (2) 앞 번호를 날짜·수량으로 보려면 거리로 만든 단어와 뒤 시작 사이에 **소문자로 시작하는 문장 단어**가 있어야 한다(`street fair at`, `place the order`, `fermée,`); 없으면 모호하므로 한 주소로 보호(`12 March Thanks 123 Main St`도 포함). 이전 코드 대비 주소 합성 입력 5,950개 차등: 사라진 보호·넓어짐·기타 0, 달라진 1,159건은 모두 날짜·수량·문장을 돌려준 축소. Opus가 기록한 낮은 항목(`5 may street Apt.5`/`#5`에서 `Part`가 `.`·`#` 뒤 공백 없는 숫자를 잇지 못해 4ba9036에도 있던 것)은 이번 수정 범위 밖으로 남긴다(알려진 잔여 한계, 보호 방향의 다음 후보).
 
 **독립 검토(Opus) 6회차:** 5회차 수정의 여섯 행과 대상 문장 확인, 선형성(400,000자 1.8–2.8 s) 확인. **중간 1건 반영:** 문장 단어 판정이 거리 이름의 소문자 단어(프랑스어 전치사·관사, 방위, 거리 종류 단어)까지 문장 단어로 세어 `12 mars rue des Érables 15`, `12 may st de la Gauchetière 15`, `5 may street north 15`가 거리를 남기고 잘렸다(4ba9036은 전체 보호). 재현 시험 7건 먼저 실패 → 수정: de·du·des·la·le·les·l'·d'·of·the·방위(north·south·east·west·n·s·e·w·nord·sud·est·ouest)·거리 종류 단어는 문장 단어가 아니고, 프랑스어 전치사·관사 바로 뒤의 소문자 단어(`de la gare`, `du lac`)도 거리 이름의 일부로 본다. 이 수정은 앞 번호를 떨어뜨리는 경우를 줄이기만 하므로(보호 방향) 새 퇴보 경로가 없다. Canada 484/484. 한정 검토 횟수 한도에 따라 이 수정은 추가 재검토 없이 시험으로 닫는다(Controller가 무한한 예외 추가와 감사 반복을 금지).
+
+### 0.4.5 ca3 격리 QA 결과 수용과 `Mohd. Rafi Thanks` 한정 비교 (2026-12-19, Controller 지시)
+
+`ca3`(`d64185c`) 격리 QA(`RESULT-ca3.md`): 테스트 5개 프로젝트 통과(Canada 484, India 443, Detection 1,159, Brazil 408, App 3,173 실패 0 — ca2의 첫 실패 `Red002_…`와 시간 제한 시험 포함 통과), 실기기 E1–E13 13/13, ca2 회귀 5/5, 여섯 팩 ON에서 ca2의 D10(`. Thanks` 소실)이 사라짐, 보호 대상 원문 잔존 0건, 캐나다 OFF·재시작·진단 원문 0건 일치, 장문 1,177 ms·직후 17 ms·종료 193 ms. QA 최초 기록(ca1·ca2의 첫 결과, ca2 App 테스트 1건 실패, D10 소실, ca3의 아래 불일치와 `Busy` 1건, 테스트 계정 확인의 한계)은 그대로 보존한다.
+
+**최초 불일치 1건 — 여섯 팩 ON `Full Name: Mohd. Rafi Thanks!` → `Full Name: [이름1]!`(`Thanks` 소실):** 지시서 서술("`Thanks!`는 남아야 한다")은 **개발 쪽의 잘못된 기대**였다(합성 처리기로 산출하지 않은 참고 문장). 공개 v0.4.4-beta(`56218b6`)의 인도 탐지기와 ca3의 탐지기를 같은 문장으로 비교했다(개발 계정, 합성 문장, T0):
+
+| 문장 | v0.4.4 `in.name` | ca3 `in.name` / UK / Canada |
+|---|---|---|
+| `Full Name: Mohd. Rafi Thanks!` | `Mohd. Rafi Thanks` | 같음 / `Mohd`(UK 토큰은 마침표 없음) / `Mohd. Rafi Thanks` |
+| `Full Name: Rafi Thanks!` | `Rafi Thanks` | 같음 / `Rafi Thanks` / `Rafi Thanks` |
+| `Full Name: Rahul Sharma Thanks!`, `Full name: Marie Tremblay Thanks!` | 이름 뒤 `Thanks`까지 | 모두 같음 |
+| `Full Name: Mohd. Rafi, Thanks!` | `Mohd. Rafi` | 같음 |
+| `Full Name: Mohd. Rafi. Thanks!` | `Mohd. Rafi. Thanks`(문장 꼬리 포함) | `Mohd. Rafi`(**ca3에서 개선**) |
+
+결론: `Mohd. Rafi Thanks`와 `Rafi Thanks`의 `Thanks` 소실은 **공개 v0.4.4-beta와 같은 기존 동작**이며(인도·UK·캐나다 이름 토큰이 구분 기호 없이 이어진 대문자 단어를 한 이름으로 읽음) ca3이 만든 변화가 아니다. 구분 기호가 없으면 이어진 대문자 단어가 두 번째 이름인지 문장 단어인지 구별할 수 없는 본질적 모호성이므로 **알려진 모호성으로 기록하고 종결**한다(보호 우선: 값은 원문으로 남지 않고 한 단어가 더 치환될 뿐, 쉼표·마침표가 있으면 보존됨). 추가 제품 수정·ca4 제작·전체 QA 반복은 하지 않는다.
