@@ -531,13 +531,14 @@ public sealed class AuShippedOptInTests : IDisposable
 
         var plan = Assert.IsType<ClipboardWritePlan>(outcome.WritePlan);
         string replaced = plan.ReplacementText;
-        foreach (var raw in new[] { "123 456 782", "AB123456", "416 555 0199", "Marie Tremblay", "M5V 2T6", "123 Main St" })
+        foreach (var raw in new[] { "123 456 782", "N1234567", "0412 345 678", "Jane Citizen", "2123 45670", "45 George St" })
         {
             Assert.DoesNotContain(raw, replaced, StringComparison.Ordinal);
         }
 
-        Assert.Contains("[SIN1]", replaced);
-        Assert.Contains("[CA-PASSPORT1]", replaced);
+        Assert.Contains("[TFN1]", replaced);
+        Assert.Contains("[AU-MEDICARE1]", replaced);
+        Assert.Contains("[AU-PASSPORT1]", replaced);
     }
 
     [Fact]
@@ -545,7 +546,7 @@ public sealed class AuShippedOptInTests : IDisposable
     {
         var rig = Open();
 
-        var outcome = Process(rig, "SIN: 123 456 782 " + Korean);
+        var outcome = Process(rig, "TFN: 123 456 782 " + Korean);
         string replaced = Assert.IsType<ClipboardWritePlan>(outcome.WritePlan).ReplacementText;
 
         Assert.Contains("123 456 782", replaced, StringComparison.Ordinal);                     // the Australia pack was never turned on
@@ -558,14 +559,14 @@ public sealed class AuShippedOptInTests : IDisposable
         var rig = Open();
         rig.Service.SetAu(true);
 
-        var outcome = Process(rig, "Postal code: M5V 2T6");
+        var outcome = Process(rig, "Postcode: 2000");
 
         Assert.Null(outcome.WritePlan);
         Assert.NotNull(outcome.DecisionPlan);
     }
 
     [Fact]
-    public void AnUnlabelledGroupedSin_IsOnlyAQuestion_AndALabelledOneIsRewrittenAtOnce()
+    public void AnUnlabelledGroupedTfn_IsOnlyAQuestion_AndALabelledOneIsRewrittenAtOnce()
     {
         var rig = Open();
         rig.Service.SetAu(true);
@@ -574,7 +575,7 @@ public sealed class AuShippedOptInTests : IDisposable
         Assert.Null(question.WritePlan);
         Assert.NotNull(question.DecisionPlan);
 
-        var protectedAtOnce = Process(rig, "SIN: 123 456 782 and ref 987 654 321");
+        var protectedAtOnce = Process(rig, "TFN: 123 456 782 and ref 987 654 321");
         string replaced = Assert.IsType<ClipboardWritePlan>(protectedAtOnce.WritePlan).ReplacementText;
         Assert.DoesNotContain("123 456 782", replaced, StringComparison.Ordinal);
     }
