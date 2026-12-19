@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Privon.AuProductIntegration</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The Australia pack composes ON TOP of the Canada, India, Brazil, United Kingdom, Japan and U.S. opt-in owners: the shipped pipeline composer (UsOptInPipeline) lives in the U.S.
+         integration assembly and the Japan owner in the Japan one. Product contracts (IDetector, DetectionCandidate, DetectorId, the country scope)
+         are referenced read-only. Nothing here registers a detector globally or touches DetectorRegistry state. -->
+    <ProjectReference Include="..\Privon.Detection\Privon.Detection.csproj" />
+    <ProjectReference Include="..\Privon.Storage\Privon.Storage.csproj" />
+    <ProjectReference Include="..\Privon.UsProductIntegration\Privon.UsProductIntegration.csproj" />
+    <ProjectReference Include="..\Privon.JpProductIntegration\Privon.JpProductIntegration.csproj" />
+    <ProjectReference Include="..\Privon.UkProductIntegration\Privon.UkProductIntegration.csproj" />
+    <ProjectReference Include="..\Privon.BrProductIntegration\Privon.BrProductIntegration.csproj" />
+    <ProjectReference Include="..\Privon.InProductIntegration\Privon.InProductIntegration.csproj" />
+    <ProjectReference Include="..\Privon.CaProductIntegration\Privon.CaProductIntegration.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Privon.AuProductIntegration.Tests" />
+  </ItemGroup>
+
+</Project>

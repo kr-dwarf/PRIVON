@@ -114,6 +114,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
     private bool _brReadinessSubscribed;
     private bool _inReadinessSubscribed;
     private bool _caReadinessSubscribed;
+    private bool _auReadinessSubscribed;
     private readonly WindowsAutoStartCoordinator _autoStartCoordinator;
     private readonly NativeMessagingHostRegistrationCoordinator _registrationCoordinator;
     private readonly object _gate = new();
@@ -183,6 +184,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForBr;
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForIn;
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForCa;
+        _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForAu;
         _settingsCoordinator.CountryChoiceSaveFailed += OnCountryChoiceSaveFailed;
     }
 
@@ -271,6 +273,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
             StartBrReadinessDisplay();
             StartInReadinessDisplay();
             StartCaReadinessDisplay();
+            StartAuReadinessDisplay();
         }
         catch
         {
@@ -342,6 +345,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(StopBrReadinessDisplay);
         Safe(StopInReadinessDisplay);
         Safe(StopCaReadinessDisplay);
+        Safe(StopAuReadinessDisplay);
         Safe(UnsubscribeCountryChoiceHandlers);
         Safe(() => _promptCoordinator.Dispose());
         Safe(() => _settingsCoordinator.Dispose());
@@ -553,6 +557,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForBr;
         _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForIn;
         _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForCa;
+        _settingsCoordinator.CountryChoiceChanged -= OnCountryChoiceChangedForAu;
         _settingsCoordinator.CountryChoiceSaveFailed -= OnCountryChoiceSaveFailed;
     }
 
@@ -569,6 +574,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
 
     private void OnCountryChoiceChangedForCa(object? sender, EventArgs e) => NotifyCaReadinessChanged();
 
+    private void OnCountryChoiceChangedForAu(object? sender, EventArgs e) => NotifyAuReadinessChanged();
+
     private void OnCountryChoiceSaveFailed(object? sender, EventArgs e)
     {
         InvalidateUsReadinessAfterFailedSave();
@@ -577,6 +584,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         NotifyBrReadinessChanged();
         NotifyInReadinessChanged();
         NotifyCaReadinessChanged();
+        NotifyAuReadinessChanged();
     }
 
     /// <summary>Something the Japan line states may have changed -- show the current state. Safe from any thread; a no-op without Japan or after Dispose.</summary>
@@ -852,6 +860,61 @@ internal sealed class PrivonAppUiBridge : IDisposable
         }
     }
 
+    // AUSTRALIA SAVED-STATE DISPLAY (0.4.6; exists only when the composition offers the Australia pack and the tray surface implements IAuReadinessSurface). Same discipline as
+    // the Japan line above: it shows what the two Australia records say right now (CountryChoiceService.ReadAuReadiness -> AuReadinessPresenter), never that detectors are
+    // running; it is re-read on start, when the menu is about to open, after a stored Settings choice and after a failed Settings save; a read that throws is shown as
+    // "cannot be determined", never as an earlier state. It builds no pipeline, resolves no key, writes nothing and raises no balloon.
+    private void StartAuReadinessDisplay()
+    {
+        if (_countryChoices is not { AuOffered: true } || _traySurface is not IAuReadinessSurface surface) return;
+
+        surface.AuReadinessRefreshRequested += OnAuReadinessRefreshRequested;
+        _auReadinessSubscribed = true;
+        _scheduler.Post(RenderAuReadiness);
+    }
+
+    private void StopAuReadinessDisplay()
+    {
+        if (!_auReadinessSubscribed) return;
+        if (_traySurface is IAuReadinessSurface surface) surface.AuReadinessRefreshRequested -= OnAuReadinessRefreshRequested;
+        _auReadinessSubscribed = false;
+    }
+
+    private void OnAuReadinessRefreshRequested(object? sender, EventArgs e) => RenderAuReadiness();
+
+    /// <summary>Something the Australia line states may have changed -- show the current state. Safe from any thread; a no-op without the Australia pack or after Dispose.</summary>
+    internal void NotifyAuReadinessChanged()
+    {
+        if (_disposed || _countryChoices is null) return;
+        _scheduler.Post(RenderAuReadiness);
+    }
+
+    private void RenderAuReadiness()
+    {
+        if (_disposed || _countryChoices is null || _traySurface is not IAuReadinessSurface surface) return;
+
+        AuReadinessPresentation presentation;
+        try
+        {
+            var snapshot = _countryChoices.ReadAuReadiness(_isMasterKeyUnavailable());
+            if (snapshot is not { } read) return;   // the Australia pack is not offered: no line
+            presentation = AuReadinessPresenter.Present(read);
+        }
+        catch
+        {
+            presentation = AuReadinessPresenter.Unknown();
+        }
+
+        try
+        {
+            surface.SetAuReadiness(presentation);
+        }
+        catch
+        {
+            // A tray that cannot display the line must not affect clipboard protection or the rest of this bridge.
+        }
+    }
+
     // EXIT (Phase 3C STEP40 instruction, frozen): the tray's own Exit request is routed through
     // the SAME dispatcher scheduler used for decision-prompt hand-off (uniformly non-blocking,
     // even though a real WinForms tray click already runs on the shared UI thread) and calls
@@ -912,6 +975,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(StopBrReadinessDisplay);
         Safe(StopInReadinessDisplay);
         Safe(StopCaReadinessDisplay);
+        Safe(StopAuReadinessDisplay);
         Safe(UnsubscribeCountryChoiceHandlers);
         _promptCoordinator.Dispose();
         _settingsCoordinator.Dispose();

@@ -21,6 +21,7 @@
     <ProjectReference Include="..\Privon.BrProductIntegration\Privon.BrProductIntegration.csproj" />
     <ProjectReference Include="..\Privon.InProductIntegration\Privon.InProductIntegration.csproj" />
     <ProjectReference Include="..\Privon.CaProductIntegration\Privon.CaProductIntegration.csproj" />
+    <ProjectReference Include="..\Privon.AuProductIntegration\Privon.AuProductIntegration.csproj" />
     <ProjectReference Include="..\Privon.Detection\Privon.Detection.csproj" />
     <ProjectReference Include="..\Privon.Storage\Privon.Storage.csproj" />
     <ProjectReference Include="..\Privon.JpProductIntegration\Privon.JpProductIntegration.csproj" />

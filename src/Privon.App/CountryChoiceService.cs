@@ -1,5 +1,6 @@
 using Privon.BrProductIntegration;
 using Privon.CaProductIntegration;
+using Privon.AuProductIntegration;
 using Privon.InProductIntegration;
 using Privon.JpProductIntegration;
 using Privon.Storage;
@@ -63,6 +64,7 @@ internal sealed class CountryChoiceService
     public const string BrazilId = "Brazil";
     public const string IndiaId = "India";
     public const string CanadaId = "Canada";
+    public const string AustraliaId = "Australia";
 
     private readonly ICountryChoiceStore _store;
     private readonly ICountryActivationStore? _activation;
@@ -72,6 +74,7 @@ internal sealed class CountryChoiceService
     private readonly bool _offerBr;
     private readonly bool _offerIn;
     private readonly bool _offerCa;
+    private readonly bool _offerAu;
 
     public CountryChoiceService(PrivonLocalStore store)
         : this(new PrivonLocalCountryChoiceStore(store ?? throw new ArgumentNullException(nameof(store))))
@@ -85,7 +88,7 @@ internal sealed class CountryChoiceService
     }
 
     // The shipped opt-in (P1): the service also owns the activation record, and the control shows the effective state under the gate.
-    internal CountryChoiceService(ICountryChoiceStore store, ICountryActivationStore activation, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false, bool offerBr = false, bool offerIn = false, bool offerCa = false)
+    internal CountryChoiceService(ICountryChoiceStore store, ICountryActivationStore activation, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false, bool offerBr = false, bool offerIn = false, bool offerCa = false, bool offerAu = false)
         : this(store)
     {
         ArgumentNullException.ThrowIfNull(activation);
@@ -97,13 +100,14 @@ internal sealed class CountryChoiceService
         _offerBr = offerBr;
         _offerIn = offerIn;
         _offerCa = offerCa;
+        _offerAu = offerAu;
     }
 
     /// <summary>The shipped configuration: the real store for both records, and the owner's statement of whether the production authority is usable.</summary>
-    internal static CountryChoiceService ForShippedOptIn(PrivonLocalStore store, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false, bool offerBr = false, bool offerIn = false, bool offerCa = false)
+    internal static CountryChoiceService ForShippedOptIn(PrivonLocalStore store, Func<bool> authorityUsable, bool offerJapan = false, bool offerUk = false, bool offerBr = false, bool offerIn = false, bool offerCa = false, bool offerAu = false)
     {
         ArgumentNullException.ThrowIfNull(store);
-        return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable, offerJapan, offerUk, offerBr, offerIn, offerCa);
+        return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable, offerJapan, offerUk, offerBr, offerIn, offerCa, offerAu);
     }
 
     /// <summary>The stored United States choice as the store can verify it right now.</summary>
@@ -456,5 +460,59 @@ internal sealed class CountryChoiceService
         var gate = CaOptInGateRules.Resolve(activation);
         CountryChoiceState? choice = gate == CaOptInGate.OptedIn ? _store.Load(CanadaId).State : null;
         return new CaReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ Australia (0.4.6)
+    // The Australia control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("Australia"): turning it ON records the country choice On and
+    // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
+    // An Australia request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
+    // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
+
+    public bool AuOffered => _offerAu && _activation is not null;
+
+    public CountryChoiceRead SetAu(bool enabled)
+    {
+        if (!AuOffered)
+        {
+            throw new InvalidOperationException("Australia detection is not offered by this composition.");
+        }
+
+        var read = SetChoice(AustraliaId, enabled);
+        if (enabled && _activation!.Load(AustraliaId).State != CountryChoiceState.On)
+        {
+            _activation.Save(AustraliaId, CountryChoiceOrigin.SettingsUserAction);
+            if (_activation.Load(AustraliaId).State != CountryChoiceState.On)
+            {
+                throw new InvalidOperationException("The Australia activation was not read back as the user's activation.");
+            }
+        }
+
+        return read;
+    }
+
+    public AuChoiceView? ViewAu(bool masterKeyUnavailable)
+    {
+        if (!AuOffered) return null;
+
+        var read = _store.Load(AustraliaId);
+        bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
+        var activation = _activation!.Load(AustraliaId);
+        var gate = AuOptInGateRules.Resolve(activation.State);
+        return gate switch
+        {
+            AuOptInGate.OptedIn => new AuChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
+            AuOptInGate.Unverifiable => new AuChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
+            _ => new AuChoiceView(false, read.State, choiceEditable, gate),
+        };
+    }
+
+    public AuReadinessSnapshot? ReadAuReadiness(bool masterKeyUnavailable)
+    {
+        if (!AuOffered) return null;
+
+        var activation = _activation!.Load(AustraliaId).State;
+        var gate = AuOptInGateRules.Resolve(activation);
+        CountryChoiceState? choice = gate == AuOptInGate.OptedIn ? _store.Load(AustraliaId).State : null;
+        return new AuReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
     }
 }

@@ -112,7 +112,7 @@ public sealed class CanadaPackAppendTests
         Assert.Equal(46, (int)PiiType.InUpiId);
         Assert.Equal(47, (int)PiiType.CaSocialInsurance);
         Assert.Equal(50, (int)PiiType.CaDrivingLicence);
-        Assert.Equal(51, Enum.GetValues<PiiType>().Length);
+        Assert.Equal(55, Enum.GetValues<PiiType>().Length);   // 0.4.6 appends four more (AustraliaPackAppendTests)
 
         (PiiType, string, string)[] types =
         [

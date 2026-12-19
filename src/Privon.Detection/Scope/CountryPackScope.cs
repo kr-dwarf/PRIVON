@@ -23,6 +23,9 @@ public enum CountryPack
 
     // PRIVON 0.4.5 (CA-WP01): appended with its own ownership table entries; ordinals 0..4 are untouched.
     Canada = 5,
+
+    // PRIVON 0.4.6 (AU-WP01): appended with its own ownership table entries; ordinals 0..5 are untouched.
+    Australia = 6,
 }
 
 /// <summary>

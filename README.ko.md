@@ -761,7 +761,7 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
 
 - [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — 공개된 버전, ZIP, SHA-256 체크섬
 - [Release gate](docs/release-gate.md) — 검증된 것과 아닌 것, 열린 위험
-- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) · [India pack](docs/in-pack.md) · [Canada pack (0.4.5 후보, 미공개)](docs/ca-pack.md)
+- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) · [India pack](docs/in-pack.md) · [Canada pack](docs/ca-pack.md) · [Australia pack (0.4.6 후보, 미공개)](docs/au-pack.md)
 - [GitHub 릴리스 매뉴얼](docs/github-release-manual.md) — 버전을 만들고 검증하고 공개하는 절차
 - [QA 환경](docs/qa-environment.md) — 실기기 QA를 안전하게 수행하는 방법
 - [기여 안내](CONTRIBUTING.md) · [보안 정책](SECURITY.md)

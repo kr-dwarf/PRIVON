@@ -91,4 +91,10 @@ public enum PiiType
     CaPassport,
     CaHealthCard,
     CaDrivingLicence,
+
+    // ---- appended by PRIVON 0.4.6 (Australia pack); ordinals 51..54. Ordinals 0..50 are untouched. ----
+    AuTaxFileNumber,
+    AuMedicare,
+    AuPassport,
+    AuDrivingLicence,
 }

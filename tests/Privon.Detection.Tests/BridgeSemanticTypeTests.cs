@@ -88,7 +88,7 @@ public sealed class BridgeSemanticTypeTests
     }
 
     [Fact]
-    public void SemanticTypeDomain_IsExactlyFiftyOne_AndCodecIsTotalBothDirections()
+    public void SemanticTypeDomain_IsExactlyFiftyFive_AndCodecIsTotalBothDirections()
     {
         // 0.4.1 (041-JP-WP01) amendment: the closed domain was 21; the Japan pack appends exactly four (JpMyNumber, JpPassport, JpDriverLicense,
         // JpResidenceCard) at ordinals 21..24. Ordinals 0..20 are pinned unchanged by PreExistingOrdinals_AreUnchangedByTheAppend.
@@ -98,7 +98,7 @@ public sealed class BridgeSemanticTypeTests
         // 0.4.3 (BR-WP01) amendment: the domain was 30; the Brazil pack appends exactly eight at ordinals 30..37.
         // 0.4.4 (IN-WP01) amendment: the domain was 38; the India pack appends exactly nine at ordinals 38..46.
         // 0.4.5 (CA-WP01) amendment: the domain was 47; the Canada pack appends exactly four at ordinals 47..50.
-        Assert.Equal(51, all.Length);
+        Assert.Equal(55, all.Length);   // 0.4.6 (AU-WP01): the Australia pack appends exactly four more, at ordinals 51..54
 
         foreach (var type in all)
         {
@@ -147,8 +147,8 @@ public sealed class BridgeSemanticTypeTests
             Assert.False(string.IsNullOrEmpty(stem));
             Assert.True(stems.Add(stem), "stem not injective: " + stem);
         }
-        Assert.Equal(51, families.Count);
-        Assert.Equal(51, stems.Count);
+        Assert.Equal(55, families.Count);
+        Assert.Equal(55, stems.Count);
     }
 
     [Fact]
