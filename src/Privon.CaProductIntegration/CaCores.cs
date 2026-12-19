@@ -63,8 +63,45 @@ internal static class CaPatterns
     /// (a group such as "-2012-" inside a hyphenated number is not a year). After a BLANK a group that starts a date ("2026/05/30", "2026-05-30", "2026.05.30") or is followed
     /// by a date or time separator and more digits ("/05", ":30", ".30") belongs to the next token, not to the value.
     /// </summary>
-    public static string MoreDigits(int min, int max) =>
-        "(?:" + Hy + "[0-9]{" + min + "," + max + "}(?![0-9])|" + Blank + @"(?!(?:19|20)[0-9]{2}[\-/.:][0-9]{1,2})[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9]))";
+    public static string MoreDigits(int min, int max, bool refuseDayOrCount = true) =>
+        "(?:" + Hy + "[0-9]{" + min + "," + max + "}(?![0-9])|" + Blank + @"(?!(?:19|20)[0-9]{2}[\-/.:][0-9]{1,2})" +
+        (refuseDayOrCount ? "(?![0-9]{1,2}" + Blank + MonthOrClock + ")" : string.Empty) + "[0-9]{" + min + "," + max + @"}(?![0-9]|[/:.][0-9]))";
+
+    // Adjacent information that is NOT part of a number or an address (the contract fixed for the UK pack: a replaced span is the value and nothing else). Closed lists, no data
+    // set: the months in English and French (written out), the common count and unit words, and a.m./p.m. A one- or two-digit group (or a civic number) followed by one of these
+    // is a day, a count or a time, not a group of the value. A capital word after it (a street named March Road, 5 Items Lane) keeps the reading of an address.
+    private const string MonthWord =
+        @"(?:january|february|march|april|may|june|july|august|september|october|november|december|janvier|f(?:é|e\p{M}?)vrier|mars|avril|mai|juin|juillet|ao(?:û|u\p{M}?)t|" +
+        @"septembre|octobre|novembre|d(?:é|e\p{M}?)cembre)";
+
+    private const string CountWordList =
+        @"(?:items?|people|persons?|pieces?|pcs|units?|boxes|box|pages?|copies|orders?|days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|yrs?|kg|lbs?|km|times|articles?|" +
+        @"personnes?|pi(?:è|e\p{M}?)ces?|jours?|heures?|semaines?|mois|ans|exemplaires?|unit(?:é|e\p{M}?)s?)";
+
+    private const string ClockWordList = @"(?:a\.?m\.?|p\.?m\.?)";
+
+    // A street-type word after a month or count word makes it the NAME of a street ("5 may street", "12 mars rue"): an address, not a date or a count. A closed list.
+    private const string StreetTypeWordList =
+        @"(?:street|st|avenue|ave|av|road|rd|boulevard|blvd|boul|drive|dr|lane|ln|court|ct|crescent|cres|way|place|pl|terrace|trail|circle|highway|hwy|parkway|pkwy|square|sq|" +
+        @"rue|chemin|route|rang|impasse|promenade|sentier|mont(?:é|e\p{M}?)e|c(?:ô|o\p{M}?)te|all(?:é|e\p{M}?)e)";
+
+    /// <summary>A month name (case-insensitive, whole word).</summary>
+    public const string MonthName = "(?i:" + MonthWord + @")(?![\p{L}\p{M}])";
+
+    /// <summary>A count or unit word (case-insensitive, whole word).</summary>
+    public const string CountName = "(?i:" + CountWordList + @")(?![\p{L}\p{M}])";
+
+    /// <summary>a.m. or p.m. (case-insensitive, whole word).</summary>
+    public const string ClockName = "(?i:" + ClockWordList + @")(?![\p{L}\p{M}])";
+
+    /// <summary>A count or unit word, or a.m. / p.m.</summary>
+    public const string CountOrClock = "(?:" + CountName + "|" + ClockName + ")";
+
+    /// <summary>A month name or a.m. / p.m.: a day or an hour, never the last group of an identifier.</summary>
+    public const string MonthOrClock = "(?:" + MonthName + "|" + ClockName + ")";
+
+    /// <summary>A street-type word (whole word, case-insensitive).</summary>
+    public const string StreetTypeName = "(?i:" + StreetTypeWordList + @")(?![\p{L}\p{M}])";
 
     public static Regex Make(string pattern, bool ignoreCase = false) =>
         new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
@@ -169,6 +206,65 @@ internal static class CaHits
         {
             var v = m.Groups["v"];
             if (v.Success && canonical(v.Value) is { } c) hits.Add(new CaHit(v.Index, v.Length, c, level, confidence, evidence));
+        }
+    }
+
+    private static readonly Regex TrailingGroup = new(@"[ \u00A0\u202F][0-9]{1,2}$", RegexOptions.CultureInvariant, CaPatterns.Timeout);
+
+    private static readonly Regex CountWordAfter = new(@"\G[ \u00A0\u202F]{1,2}" + CaPatterns.CountName, RegexOptions.CultureInvariant, CaPatterns.Timeout);
+
+    private static bool HasHyphen(string value)
+    {
+        foreach (char c in value)
+        {
+            if (c == '-' || (c >= '\u2010' && c <= '\u2015') || c == '\u2212') return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The reading of one labelled value (the "v" group of a match). A last group of one or two digits followed by a count or unit word ("12 people") may be the last group of the
+    /// value or a count: the input is ambiguous, so it stays in the value (it is protected, not cut, as for the UK pack), unless the value cannot hold it (<paramref name="canonical"/>
+    /// rejects the whole) or the groups before it are written with a hyphen (a blank after a hyphenated number starts something else). Then the group is the next information.
+    /// </summary>
+    private static CaHit? Read(Group v, string text, Func<string, string?> canonical, RiskLevel level, DetectionConfidence confidence, ResolutionEvidence evidence)
+    {
+        string value = v.Value;
+        string? whole = canonical(value);
+        var tail = TrailingGroup.Match(value);
+        if (tail.Success && CountWordAfter.IsMatch(text, v.Index + v.Length))
+        {
+            string cut = value[..tail.Index];
+            if ((whole is null || HasHyphen(cut)) && canonical(cut) is { } c) return new CaHit(v.Index, cut.Length, c, level, confidence, evidence);
+        }
+
+        return whole is { } w ? new CaHit(v.Index, v.Length, w, level, confidence, evidence) : null;
+    }
+
+    /// <summary>
+    /// Like <see cref="Add"/> for a labelled value whose last group may be refused because a day or an hour follows it (<paramref name="pattern"/>, see
+    /// <see cref="CaPatterns.MoreDigits"/>). When that refusal leaves a value <paramref name="canonical"/> does not accept (too few digits), the input is ambiguous and is protected,
+    /// not cut and not dropped: <paramref name="plain"/> (the same pattern without the refusal) is used for that label only. The two-digit count rule is in <see cref="Read"/>.
+    /// </summary>
+    public static void AddCutOrWhole(
+        List<CaHit> hits, Regex pattern, Regex plain, string text, Func<string, string?> canonical, RiskLevel level, DetectionConfidence confidence, ResolutionEvidence evidence)
+    {
+        var cutAt = new HashSet<int>();
+        foreach (Match m in pattern.Matches(text))
+        {
+            var v = m.Groups["v"];
+            if (v.Success && Read(v, text, canonical, level, confidence, evidence) is { } hit)
+            {
+                hits.Add(hit);
+                cutAt.Add(m.Index);
+            }
+        }
+
+        foreach (Match m in plain.Matches(text))
+        {
+            var v = m.Groups["v"];
+            if (!cutAt.Contains(m.Index) && v.Success && Read(v, text, canonical, level, confidence, evidence) is { } hit) hits.Add(hit);
         }
     }
 
@@ -283,8 +379,12 @@ public static class CaPassport
 /// </summary>
 public static class CaHealthCard
 {
-    private static readonly string Value =
-        "(?<v>(?:[A-Za-z]{4}[ -]?)?(?:[0-9]{8,12}|[0-9]{2,6}(?:" + CaPatterns.MoreDigits(2, 6) + "){1,3})(?:" + CaPatterns.Sep + "?(?-i:[A-Z]{1,2}))?)";
+    // Capital letters that are an ordinary English or French word ("ON file", "IN stock", "AT the door") are the next word, not a version code, when text follows them.
+    private const string NotAWord =
+        @"(?<!(?<![A-Za-z])(?:A|I|ON|IN|AT|OF|TO|IS|AS|BY|OR|IF|NO|SO|AN|DO|GO|UP|US|WE|BE|MY|ME|HE|IT|AM|DE|DU|LE|LA|EN|ET|OU|AU|UN))";
+
+    private static string Value(bool cut) =>
+        "(?<v>(?:[A-Za-z]{4}[ -]?)?(?:[0-9]{8,12}|[0-9]{2,6}(?:" + CaPatterns.MoreDigits(2, 6, cut) + "){1,3})(?:" + CaPatterns.Sep + "?(?-i:[A-Z]{1,2})(?:(?!" + CaPatterns.Blank + @"[\p{L}\p{N}])|" + NotAWord + "))?)";
 
     private const string Long =
         @"(?:health(?:[ ](?:insurance|care))?[ ](?:card|number|no|num)\b\.?(?:[ ](?:number|no|num)\b\.?)?|medicare[ ](?:card|number|no)\b\.?|personal[ ]health[ ]number|" +
@@ -293,10 +393,16 @@ public static class CaHealthCard
     private const string Short = @"(?:MSP|NAM)";
 
     private static readonly Regex LabelledLong = CaPatterns.Make(
-        @"(?<![\p{L}\p{N}_])" + Long + CaPatterns.GapOpt + CaPatterns.Start + Value + CaPatterns.End, ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])" + Long + CaPatterns.GapOpt + CaPatterns.Start + Value(true) + CaPatterns.End, ignoreCase: true);
+
+    private static readonly Regex LabelledLongWhole = CaPatterns.Make(
+        @"(?<![\p{L}\p{N}_])" + Long + CaPatterns.GapOpt + CaPatterns.Start + Value(false) + CaPatterns.End, ignoreCase: true);
 
     private static readonly Regex LabelledShort = CaPatterns.Make(
-        @"(?<![\p{L}\p{N}_])" + Short + CaPatterns.GapReq + CaPatterns.Start + Value + CaPatterns.End, ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])" + Short + CaPatterns.GapReq + CaPatterns.Start + Value(true) + CaPatterns.End, ignoreCase: true);
+
+    private static readonly Regex LabelledShortWhole = CaPatterns.Make(
+        @"(?<![\p{L}\p{N}_])" + Short + CaPatterns.GapReq + CaPatterns.Start + Value(false) + CaPatterns.End, ignoreCase: true);
 
     private static string? Accepted(string written)
     {
@@ -307,8 +413,8 @@ public static class CaHealthCard
     internal static IReadOnlyList<CaHit> Scan(string text)
     {
         var hits = new List<CaHit>();
-        CaHits.Add(hits, LabelledLong, text, Accepted, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
-        CaHits.Add(hits, LabelledShort, text, Accepted, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
+        CaHits.AddCutOrWhole(hits, LabelledLong, LabelledLongWhole, text, Accepted, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
+        CaHits.AddCutOrWhole(hits, LabelledShort, LabelledShortWhole, text, Accepted, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
         return CaHits.Merge(hits);
     }
 }
@@ -319,17 +425,23 @@ public static class CaHealthCard
 /// </summary>
 public static class CaDrivingLicence
 {
-    private static readonly string Value = "(?<v>[A-Za-z]{0,5}-?(?:[0-9]{2,9}(?:" + CaPatterns.MoreDigits(2, 9) + "){1,4}|[0-9]{5,15}))";
+    private static string Value(bool cut) => "(?<v>[A-Za-z]{0,5}-?(?:[0-9]{2,9}(?:" + CaPatterns.MoreDigits(2, 9, cut) + "){1,4}|[0-9]{5,15}))";
 
     private const string Long =
         @"(?:(?:driver(?:['’]s|s)?|driving)[ ]licen[cs]e(?:[ ](?:card|no\.?|number|num\.?))?|licen[cs]e[ ](?:no\.?|number|num\.?)|" +
         @"permis[ ]de[ ]conduire(?:[ ](?:no\.?|num(?:é|e\p{M}?)ro))?|num(?:é|e\p{M}?)ro[ ]de[ ]permis)";
 
     private static readonly Regex LabelledLong = CaPatterns.Make(
-        @"(?<![\p{L}\p{N}_])" + Long + CaPatterns.GapOpt + CaPatterns.Start + Value + CaPatterns.End, ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])" + Long + CaPatterns.GapOpt + CaPatterns.Start + Value(true) + CaPatterns.End, ignoreCase: true);
+
+    private static readonly Regex LabelledLongWhole = CaPatterns.Make(
+        @"(?<![\p{L}\p{N}_])" + Long + CaPatterns.GapOpt + CaPatterns.Start + Value(false) + CaPatterns.End, ignoreCase: true);
 
     private static readonly Regex LabelledShort = CaPatterns.Make(
-        @"(?<![\p{L}\p{N}_])(?:DL|D/L)" + CaPatterns.GapReq + CaPatterns.Start + Value + CaPatterns.End, ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])(?:DL|D/L)" + CaPatterns.GapReq + CaPatterns.Start + Value(true) + CaPatterns.End, ignoreCase: true);
+
+    private static readonly Regex LabelledShortWhole = CaPatterns.Make(
+        @"(?<![\p{L}\p{N}_])(?:DL|D/L)" + CaPatterns.GapReq + CaPatterns.Start + Value(false) + CaPatterns.End, ignoreCase: true);
 
     private static string? Accepted(string written)
     {
@@ -340,8 +452,8 @@ public static class CaDrivingLicence
     internal static IReadOnlyList<CaHit> Scan(string text)
     {
         var hits = new List<CaHit>();
-        CaHits.Add(hits, LabelledLong, text, Accepted, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
-        CaHits.Add(hits, LabelledShort, text, Accepted, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
+        CaHits.AddCutOrWhole(hits, LabelledLong, LabelledLongWhole, text, Accepted, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
+        CaHits.AddCutOrWhole(hits, LabelledShort, LabelledShortWhole, text, Accepted, RiskLevel.Level3, DetectionConfidence.Medium, ResolutionEvidence.SC);
         return CaHits.Merge(hits);
     }
 }
@@ -352,15 +464,23 @@ public static class CaDrivingLicence
 /// </summary>
 public static class CaBankAccount
 {
-    private static readonly string Value = "(?<v>[0-9]{5,20}|[0-9]{2,12}(?:" + CaPatterns.MoreDigits(2, 12) + "){1,3})";
+    private static string Value(bool cut) => "(?<v>[0-9]{5,20}|[0-9]{2,12}(?:" + CaPatterns.MoreDigits(2, 12, cut) + "){1,3})";
 
     private static readonly Regex Strong = CaPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?:a/c|acct\.?|(?:chequing|checking|cheque|savings|current|bank|deposit)[ ]account|account[ ](?:no|number|num)\b\.?|" +
         @"num(?:é|e\p{M}?)ro[ ]de[ ]compte|no\.?[ ]de[ ]compte|n°[ ]de[ ]compte|compte[ ](?:ch(?:è|e\p{M}?)ques?|d['’](?:é|e\p{M}?)pargne|bancaire))" + CaPatterns.GapOpt +
-        CaPatterns.Start + Value + CaPatterns.End + @"(?!,\p{N})", ignoreCase: true);
+        CaPatterns.Start + Value(true) + CaPatterns.End + @"(?!,\p{N})", ignoreCase: true);
+
+    private static readonly Regex StrongWhole = CaPatterns.Make(
+        @"(?<![\p{L}\p{N}_])(?:a/c|acct\.?|(?:chequing|checking|cheque|savings|current|bank|deposit)[ ]account|account[ ](?:no|number|num)\b\.?|" +
+        @"num(?:é|e\p{M}?)ro[ ]de[ ]compte|no\.?[ ]de[ ]compte|n°[ ]de[ ]compte|compte[ ](?:ch(?:è|e\p{M}?)ques?|d['’](?:é|e\p{M}?)pargne|bancaire))" + CaPatterns.GapOpt +
+        CaPatterns.Start + Value(false) + CaPatterns.End + @"(?!,\p{N})", ignoreCase: true);
 
     private static readonly Regex Bare = CaPatterns.Make(
-        @"(?<![\p{L}\p{N}_])(?:account|compte)" + CaPatterns.GapReq + CaPatterns.Start + Value + CaPatterns.End + @"(?!,\p{N})", ignoreCase: true);
+        @"(?<![\p{L}\p{N}_])(?:account|compte)" + CaPatterns.GapReq + CaPatterns.Start + Value(true) + CaPatterns.End + @"(?!,\p{N})", ignoreCase: true);
+
+    private static readonly Regex BareWhole = CaPatterns.Make(
+        @"(?<![\p{L}\p{N}_])(?:account|compte)" + CaPatterns.GapReq + CaPatterns.Start + Value(false) + CaPatterns.End + @"(?!,\p{N})", ignoreCase: true);
 
     private static readonly Regex DateShape = CaPatterns.Make(@"^(?:19|20)[0-9]{2}" + CaPatterns.Sep + "(?:0[1-9]|1[0-2])" + CaPatterns.Sep + @"(?:0[1-9]|[12][0-9]|3[01])$");
 
@@ -374,8 +494,8 @@ public static class CaBankAccount
     internal static IReadOnlyList<CaHit> Scan(string text)
     {
         var hits = new List<CaHit>();
-        CaHits.Add(hits, Strong, text, Accepted, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
-        CaHits.Add(hits, Bare, text, Accepted, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
+        CaHits.AddCutOrWhole(hits, Strong, StrongWhole, text, Accepted, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
+        CaHits.AddCutOrWhole(hits, Bare, BareWhole, text, Accepted, RiskLevel.Level3, DetectionConfidence.High, ResolutionEvidence.SC);
         return CaHits.Merge(hits);
     }
 }
@@ -464,8 +584,12 @@ public static class CaAddress
     // A civic number (also "5-123", "12A") with an optional unit prefix ("Apt 5 - ", "Unit 5, ", "Bureau 200 - "); a postal box; a rural route; general delivery.
     private const string Civic = @"[0-9]{1,6}[A-Za-z]?(?:[ ]?[\-–][ ]?[0-9]{1,6}[A-Za-z]?)?";
 
+    // A number written after the word order, invoice, reference, ticket, quantity or page is not a civic number, unless a capital word follows it (Order 12 Main St: ambiguous, protected).
+    private const string NumberLabelBefore =
+        @"(?:(?<!(?<![\p{L}\p{M}])(?i:order|invoice|ref|reference|ticket|qty|quantity|page|commande|facture|billet|r(?:é|e\p{M}?)f(?:é|e\p{M}?)rence|quantit(?:é|e\p{M}?))[ ]{1,2}#?)|(?=[0-9]{1,6}[A-Za-z]?[ ]{1,2}\p{Lu}))";
+
     private static readonly Regex Start = CaPatterns.Make(
-        @"(?<![\p{L}\p{N}_\p{Sc}#/\\])(?<!\p{N}[:.,\-])(?:" +
+        @"(?<![\p{L}\p{N}_\p{Sc}#/\\])(?<!\p{N}[:.,\-])" + NumberLabelBefore + "(?:" +
         @"(?:(?:(?i:apt|apartment|app|appt|suite|ste|unit|bureau)\.?[ ]?#?|#)[A-Za-z0-9]{1,5}[ ]{0,2}[\-–,][ ]{0,2})?" + Civic + @"(?=[ ]{1,2}\p{L}|,[ ]{0,2}\p{L}|[ ]{1,2}[0-9]{1,6}[ ]{1,2}\p{L})" +
         @"|(?i:p\.?[ ]?o\.?[ ]?box|postal[ ]box|c\.?[ ]?p\.?|bo[iî]te[ ]postale)[ ]{0,2}[0-9]{1,6}(?![\p{L}\p{N}])" +
         @"|(?i:r\.?r\.?|rural[ ]route)[ ]{0,2}#?[0-9]{1,3}(?![\p{L}\p{N}])" +
@@ -488,11 +612,86 @@ public static class CaAddress
 
     private const int MaxParts = 10;
 
+    // What follows a would-be civic number: a month name (the number is a day, 1 to 31), or a count or unit word or a.m./p.m. (the number is a count or a time). That reading holds
+    // unless the next word makes it a street: a capital word (March Road, 5 Items Lane) or a street-type word (5 may street). A street phrase closed by a comma, a semicolon or a line
+    // break stays an address. When it is not closed ("12 March street fair at 123 Main St") and another civic number of its own (not a unit) starts an address before the same postal
+    // code, the first number is the date or count. A day number above 31 and a number glued to anything else are not read as dates.
+    private const string StreetTail =
+        @"(?<street>[ ]{1,2}(?:\p{Lu}[\p{L}\p{M}'’\-]*|" + "StreetTypeName" + @")(?<closed>[ ]{0,2}(?:[,;]|\r?\n|\z))?)?";
+
+    private static readonly Regex MonthAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.MonthName + StreetTail.Replace("StreetTypeName", CaPatterns.StreetTypeName));
+
+    private static readonly Regex CountAfter = CaPatterns.Make(@"\G[ ]{1,2}" + CaPatterns.CountOrClock + StreetTail.Replace("StreetTypeName", CaPatterns.StreetTypeName));
+
+    private static readonly Regex LastNumber = CaPatterns.Make(@"[0-9]{1,6}$");
+
+    // A number written after one of these words is a unit or a box, not the civic number of another address.
+    private static readonly Regex UnitLabelBefore = CaPatterns.Make(@"(?:(?<![\p{L}\p{M}])(?i:apt|apartment|app|appt|suite|ste|unit|bureau|no|n°|local|floor|fl|étage|etage|bldg|building|room|rm|hwy|highway|route|rte|autoroute)\.?[ ]?#?|#)$");
+
+    // A later start that is a box, a rural route or general delivery is not the civic number of another address.
+    private static readonly Regex BoxStart = CaPatterns.Make(@"^(?i:p\.?[ ]?o\.?[ ]?box|postal[ ]box|c\.?[ ]?p\.?|bo[iî]te[ ]postale|r\.?r\.?|rural[ ]route|general[ ]delivery|poste[ ]restante)");
+
+    // A word of a sentence (a word that starts in lower case) between the word that made the number a street and the later start: "street fair at 123 Main St".
+    // Words that belong to a street name are not sentence words: French particles (de, du, des, la, le, les, l', d'), "of" and "the", directions and the street-type words.
+    private static readonly Regex SentenceWord = CaPatterns.Make(
+        @"(?<![\p{L}\p{M}])(?<!(?<![\p{L}\p{M}])(?i:de|du|des|la|le|les|l|d)(?:['’]|[ ]{1,2}))(?!(?i:(?:de|du|des|la|le|les|l|d|of|the|north|south|east|west|n|s|e|w|nord|sud|est|ouest)(?![\p{L}\p{M}]))|" +
+        CaPatterns.StreetTypeName + @")\p{Ll}[\p{L}\p{M}]*");
+
+    private enum StartKind { Address, DateCountOrTime, DateCountMadeAStreetByALooseWord }
+
+    private static StartKind KindOf(Match after) =>
+        !after.Groups["street"].Success ? StartKind.DateCountOrTime : after.Groups["closed"].Success ? StartKind.Address : StartKind.DateCountMadeAStreetByALooseWord;
+
+    private static StartKind Classify(string text, Match start) => Classify(text, start, out _);
+
+    private static StartKind Classify(string text, Match start, out int streetWordEnd)
+    {
+        streetWordEnd = -1;
+        int at = start.Index + start.Length;
+        var count = CountAfter.Match(text, at);
+        if (count.Success)
+        {
+            streetWordEnd = count.Groups["street"].Success ? count.Groups["street"].Index + count.Groups["street"].Length : -1;
+            return KindOf(count);
+        }
+
+        var month = MonthAfter.Match(text, at);
+        if (!month.Success) return StartKind.Address;
+        var number = LastNumber.Match(start.Value);
+        if (!number.Success || int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) is < 1 or > 31) return StartKind.Address;
+        streetWordEnd = month.Groups["street"].Success ? month.Groups["street"].Index + month.Groups["street"].Length : -1;
+        return KindOf(month);
+    }
+
+    private static bool IsUnitNumber(string text, int index) =>
+        UnitLabelBefore.IsMatch(text.Substring(Math.Max(0, index - 14), Math.Min(14, index)));
+
+    /// <summary>
+    /// True when a civic number of its own (not a unit, floor, route or box number) starts an address before <paramref name="end"/> AND a sentence word (a word that starts in lower
+    /// case) stands between the word that made the first number a street (<paramref name="streetWordEnd"/>) and that later start. Without a sentence word the input is ambiguous
+    /// ("5 May Street West 100", "12 mars rue Saint-Denis 15") and the whole reading stays.
+    /// </summary>
+    private static bool AnotherAddressStartsBefore(string text, List<Match> starts, int from, int end, int streetWordEnd)
+    {
+        for (int j = from + 1; j < starts.Count && starts[j].Index < end; j++)
+        {
+            var later = starts[j];
+            if (Classify(text, later) == StartKind.DateCountOrTime || IsUnitNumber(text, later.Index) || BoxStart.IsMatch(later.Value)) continue;
+            if (later.Index > streetWordEnd && SentenceWord.IsMatch(text.Substring(streetWordEnd, later.Index - streetWordEnd))) return true;
+        }
+
+        return false;
+    }
+
     internal static IReadOnlyList<CaHit> Scan(string text)
     {
         var hits = new List<CaHit>();
-        foreach (Match m in Start.Matches(text))
+        var starts = Start.Matches(text).Cast<Match>().ToList();
+        for (int si = 0; si < starts.Count; si++)
         {
+            var m = starts[si];
+            var kind = Classify(text, m, out int streetWordEnd);
+            if (kind == StartKind.DateCountOrTime) continue;
             int at = m.Index + m.Length;
             int end = -1;
             for (int parts = 0; parts <= MaxParts; parts++)
@@ -510,6 +709,7 @@ public static class CaAddress
             }
 
             if (end < 0) continue;
+            if (kind == StartKind.DateCountMadeAStreetByALooseWord && AnotherAddressStartsBefore(text, starts, si, end, streetWordEnd)) continue;
             hits.Add(new CaHit(m.Index, end - m.Index, text.Substring(m.Index, end - m.Index).ToUpperInvariant(), RiskLevel.Level2, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
 
@@ -528,7 +728,8 @@ public static class CaAddress
 public static class CaName
 {
     // A name token never ends inside an identifier that goes on with letters and a digit; the look-ahead is bounded (30 characters) so that a long run of capitals stays linear.
-    private const string Token = @"(?:d['’])?\p{Lu}[\p{L}\p{M}.'’\-]{0,24}(?![\p{L}\p{M}]{0,30}\p{N})";
+    // A full stop is part of a token inside it (J.R.) or after a one- or two-letter abbreviation (J., Jr., Dr., St.). After a longer word it ends the sentence, not the name.
+    private const string Token = @"(?:d['’])?\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:(?:\p{L}\p{M}*){1,2}|(?i:Mohd|Moh|Smt|Geo|Chas|Thos|Jas|Robt|Benj|Jno|Ste|Mme|Mlle|Mrs|Prof)))\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
     private const string Tokens = Token + "(?:[  ](?:(?:de[ ]la|de|du|des|la|le|van|von|di|da)[ ])?" + Token + "){0,4}";
 

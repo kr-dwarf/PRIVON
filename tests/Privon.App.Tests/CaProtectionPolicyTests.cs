@@ -240,4 +240,55 @@ public sealed class CaProtectionPolicyTests
             Assert.DoesNotContain("M5V", replaced, StringComparison.Ordinal);
         }
     }
+
+    // ---- adjacent information (the contract fixed for the UK pack): the rewritten text keeps the date, count, time, order number and sentence next to a value ----
+
+    [Theory]
+    [InlineData("Hello team, On 12 March, 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, On 12 March, [주소1] Thanks!")]
+    [InlineData("Hello team, Qty 5 items, 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, Qty 5 items, [주소1] Thanks!")]
+    [InlineData("Hello team, Order 66 shipped 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, Order 66 shipped [주소1] Thanks!")]
+    [InlineData("Hello team, On 12 March street fair at 123 Main St, Toronto ON M5V 2T6 Thanks!", "Hello team, On 12 March street fair at [주소1] Thanks!")]
+    [InlineData("Hello team, Health card number 1234567890 ON file Thanks!", "Hello team, Health card number [CA-HEALTH1] ON file Thanks!")]
+    [InlineData("Hello team, Health card: 1234 567 890 12 March Thanks!", "Hello team, Health card: [CA-HEALTH1] 12 March Thanks!")]
+    [InlineData("Hello team, Driver's licence: A1234-56789-01234 12 March Thanks!", "Hello team, Driver's licence: [CA-LICENCE1] 12 March Thanks!")]
+    [InlineData("Hello team, Account number: 12345-004-1234567 12 March Thanks!", "Hello team, Account number: [계좌1] 12 March Thanks!")]
+    [InlineData("Hello team, Full name: Marie Tremblay. Thanks!", "Hello team, Full name: [이름1]. Thanks!")]
+    public void TheTextNextToAValueIsKeptCharacterForCharacter(string text, string expected) =>
+        Assert.Equal(expected, Process(text).WritePlan!.ReplacementText);
+
+    [Fact]
+    public void ADateThatCannotStartAnAddress_LeavesOnlyThePostalCodeAsAQuestion()
+    {
+        var outcome = Process("Hello team, On 12 March we shipped to Toronto ON M5V 2T6 Thanks!");
+
+        Assert.Null(outcome.WritePlan);
+        var item = Assert.Single(outcome.DecisionPlan!.Items);
+        Assert.Equal(RiskLevel.Level1, item.RiskLevel);
+    }
+
+    // QA ca2 case D10: with every country pack on, the sentence after a name must survive. The India name reading used to take ". Thanks" (equal level and evidence, longer span won).
+    private static DetectionPipeline AllPacksPipeline()
+    {
+        var on = new On();
+        var us = UsGatedOptInOwner.Create(on, on, UsAuthoritySet.Production);
+        var jp = JpGatedOptInOwner.Create(us, on, on, on);
+        var uk = UkGatedOptInOwner.Create(us, jp, on, on, on, on);
+        var br = BrGatedOptInOwner.Create(us, jp, uk, on, on, on, on, on);
+        var india = InGatedOptInOwner.Create(us, jp, uk, br, on, on, on, on, on, on);
+        return CaGatedOptInOwner.Create(us, jp, uk, br, india, on, on, on, on, on, on, on).CurrentPipeline();
+    }
+
+    [Theory]
+    [InlineData("Hello team, Full name: Marie Tremblay. Thanks!", "Hello team, Full name: [이름1]. Thanks!")]
+    [InlineData("Hello team, Full name: Rahul Sharma. Thanks!", "Hello team, Full name: [이름1]. Thanks!")]
+    [InlineData("Hello team, Full name: R. K. Sharma. Thanks!", "Hello team, Full name: [이름1]. Thanks!")]
+    public void WithEveryPackOn_TheSentenceAfterANameIsKept(string text, string expected)
+    {
+        var pipeline = AllPacksPipeline();
+        var outcome = new ClipboardPrivacyProcessor(
+                () => pipeline, new FakeTrustExceptionProvider(), new FakeProtectionCategorySettingsProvider(ProtectionCategorySettings.AllOn), new FakeUserExceptionProvider([]))
+            .ProcessWithAutoProtect(ChatGpt, new ClipboardTextSnapshot(SequenceNumber: 7, HasReliableSequence: true, Text: text));
+
+        Assert.Equal(expected, outcome.WritePlan!.ReplacementText);
+    }
 }

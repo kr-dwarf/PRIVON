@@ -191,10 +191,14 @@ public class Bug002AutonomousRetryTests
     // ==================================================================
 
     // RED-001: transient read Busy, then Success -- with NO external clipboard/foreground event.
-    [Fact]
-    public async Task Red001_BusyThenSuccess_RetriesAutonomouslyAndProtects()
+    // The completion report of the real coordinator comes AFTER the write and the hand-off: a slow completion must not make the assertions below race it (QA ca2 first failure).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(150)]
+    public async Task Red001_BusyThenSuccess_RetriesAutonomouslyAndProtects(int completeDelayMs)
     {
         using var h = CreateStarted();
+        h.Lifecycle.CompleteDelay = TimeSpan.FromMilliseconds(completeDelayMs);
         h.Transport.ScriptReadResults(
             ClipboardTextReadResult.Failure(ClipboardReadOutcome.Busy),
             RawRead());
@@ -209,6 +213,9 @@ public class Bug002AutonomousRetryTests
             "retried -- the guarded write was never reached even though the generation, target and " +
             "clipboard were all still valid, and no external clipboard/foreground event occurred.");
 
+        // The coordinator reports the terminal fact (CompleteEvaluation) after the write and the hand-off: wait for it instead of reading the counters in between.
+        Assert.True(await WaitUntilAsync(() => h.Lifecycle.CompleteEvaluationCallCount >= 1), "The attempt that protected the clipboard never reported its completion.");
+
         Assert.Equal(2, h.Transport.ReadCallCount);
         Assert.Equal(1, h.RetryDelay.CallCount);
         Assert.Equal(ContractRetryDelay, Assert.Single(h.RetryDelay.RequestedDurations));
@@ -221,10 +228,14 @@ public class Bug002AutonomousRetryTests
     }
 
     // RED-002: transient read NativeFailure, then Success.
-    [Fact]
-    public async Task Red002_NativeFailureThenSuccess_RetriesAutonomouslyAndProtects()
+    // The completion report of the real coordinator comes AFTER the write and the hand-off: a slow completion must not make the assertions below race it (QA ca2 first failure).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(150)]
+    public async Task Red002_NativeFailureThenSuccess_RetriesAutonomouslyAndProtects(int completeDelayMs)
     {
         using var h = CreateStarted();
+        h.Lifecycle.CompleteDelay = TimeSpan.FromMilliseconds(completeDelayMs);
         h.Transport.ScriptReadResults(
             ClipboardTextReadResult.Failure(ClipboardReadOutcome.NativeFailure),
             RawRead());
@@ -238,6 +249,9 @@ public class Bug002AutonomousRetryTests
             "RED-002: after a transient read NativeFailure the coordinator abandoned the evaluation " +
             "and never retried -- no autonomous retry path exists.");
 
+        // The coordinator reports the terminal fact (CompleteEvaluation) after the write and the hand-off: wait for it instead of reading the counters in between.
+        Assert.True(await WaitUntilAsync(() => h.Lifecycle.CompleteEvaluationCallCount >= 1), "The attempt that protected the clipboard never reported its completion.");
+
         Assert.Equal(2, h.Transport.ReadCallCount);
         Assert.Equal(1, h.RetryDelay.CallCount);
         Assert.Equal(1, h.VerificationHandoff.CallCount);
@@ -246,10 +260,14 @@ public class Bug002AutonomousRetryTests
     }
 
     // RED-003: transient TargetUnavailable, then a fresh capture of the SAME supported target.
-    [Fact]
-    public async Task Red003_TargetUnavailableThenFreshSupportedTarget_RetriesAutonomouslyAndProtects()
+    // The completion report of the real coordinator comes AFTER the write and the hand-off: a slow completion must not make the assertions below race it (QA ca2 first failure).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(150)]
+    public async Task Red003_TargetUnavailableThenFreshSupportedTarget_RetriesAutonomouslyAndProtects(int completeDelayMs)
     {
         using var h = CreateStarted();
+        h.Lifecycle.CompleteDelay = TimeSpan.FromMilliseconds(completeDelayMs);
         h.Transport.ScriptReadResults(
             ClipboardTextReadResult.Failure(ClipboardReadOutcome.TargetUnavailable),
             RawRead());
@@ -264,6 +282,8 @@ public class Bug002AutonomousRetryTests
             "confirmed target departure) abandoned the evaluation with no autonomous retry -- the " +
             "still-supported ChatGPT target was never re-captured and the clipboard was never protected.");
 
+        Assert.True(await WaitUntilAsync(() => h.VerificationHandoff.CallCount >= 1), "The protected attempt never published its verification hand-off.");
+
         // The retry must take a FRESH foreground capture rather than reusing attempt 1's snapshot.
         Assert.Equal(2, h.TargetCapture.CaptureCallCount);
         Assert.Equal(2, h.Transport.ReadCallCount);
@@ -274,10 +294,14 @@ public class Bug002AutonomousRetryTests
     // RED-004: VerificationUnavailable -- no false verified-success handoff, then a fresh retry that
     // re-reads the (now protected) clipboard and terminates on real truth rather than on a cached
     // rewrite result.
-    [Fact]
-    public async Task Red004_VerificationUnavailable_RetriesAgainstFreshClipboardTruthWithoutFakingSuccess()
+    // The completion report of the real coordinator comes AFTER the write and the hand-off: a slow completion must not make the assertions below race it (QA ca2 first failure).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(150)]
+    public async Task Red004_VerificationUnavailable_RetriesAgainstFreshClipboardTruthWithoutFakingSuccess(int completeDelayMs)
     {
         using var h = CreateStarted();
+        h.Lifecycle.CompleteDelay = TimeSpan.FromMilliseconds(completeDelayMs);
         h.Transport.ScriptReadResults(RawRead(sequence: 7), ProtectedRead(sequence: 8));
         h.Processor.ScriptOutcomes(
             // Attempt 1 sees RAW PII -> a real write plan.
@@ -300,6 +324,9 @@ public class Bug002AutonomousRetryTests
             "RED-004: a VerificationUnavailable write abandoned the evaluation with no autonomous " +
             "retry -- the clipboard was never re-read, so PRIVON never established what the real " +
             "post-write clipboard truth was.");
+
+        // The coordinator reports the terminal fact (CompleteEvaluation) after the write and the hand-off: wait for it instead of reading the counters in between.
+        Assert.True(await WaitUntilAsync(() => h.Lifecycle.CompleteEvaluationCallCount >= 1), "The attempt that protected the clipboard never reported its completion.");
 
         // The unverified write must never be reported as a protection success.
         Assert.Equal(0, h.VerificationHandoff.CallCount);
