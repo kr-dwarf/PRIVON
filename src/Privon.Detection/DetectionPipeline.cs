@@ -380,8 +380,11 @@ public sealed class DetectionPipeline
             //    duplicates, overlaps); it never reads the order of its input.
             var resolved = CandidateResolver.Resolve(new ResolutionInput(collected, rawText.Length));
 
+            // 3b. PRIVON 0.4.7: where a value of a country pack overlaps an e-mail address, one rule for every pack (see CountryPackEmailCompletion). A scan with no country-pack winner passes through untouched.
+            var completed = CountryPackEmailCompletion.Apply(context, resolved.Winners);
+
             // 4. The same post-resolution stage the legacy path applies.
-            return new DetectionResult(ContextRiskAdjuster.Adjust(view, resolved.Winners));
+            return new DetectionResult(ContextRiskAdjuster.Adjust(view, completed));
         }
     }
 }

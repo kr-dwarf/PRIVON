@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.InProductIntegration;
 
@@ -56,8 +57,9 @@ internal static class InPatterns
         @"(?:" + NumberWordRequired + @"[ \t ]{0,6}(?:" + Separator + @")?[ \t ]{0,6}" + Line +
         @"|[ \t ]{0,6}" + Separator + @"[ \t ]{0,6}" + Line + @"|[ ]{0,6}\t[ \t]{0,6}" + Line + @"|[ \t]{0,6}\r?\n[ \t|]{0,6})";
 
+    // Not RegexOptions.Compiled (0.4.7): compiling every expression of a pack to IL at its first use cost seconds of CPU at the first protection after a country is switched on; the interpreter builds at once and is fast enough for clipboard-sized text.
     public static Regex Make(string pattern, bool ignoreCase = false) =>
-        new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
+        new(pattern, RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
 
     public static string Digits(string s)
     {
@@ -589,7 +591,7 @@ public static class InName
     // A full stop is part of a token inside it (R.K.) or after a one- or two-letter abbreviation (R., Jr., Dr.). After a longer word it ends the sentence, not the name.
     private const string Token = @"\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:(?:\p{L}\p{M}*){1,2}|(?i:Mohd|Moh|Smt|Geo|Chas|Thos|Jas|Robt|Benj|Jno|Ste|Mme|Mlle|Mrs|Prof)))\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
-    private const string Tokens = Token + "(?:[ \u00A0/]" + Token + "){0,4}";
+    private const string Tokens = Token + "(?:[ \u00A0/](?:" + GlobalNameParticles.Alternation + "[ ])?" + Token + "){0,4}";
 
     private static readonly Regex Specific = InPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:full[ ]name|first[ ]name|last[ ]name|middle[ ]name|surname|(?:father|mother|spouse|husband|wife|guardian|parent|applicant|customer|candidate|patient|employee|beneficiary|nominee)(?:'s|’s|s)?[ ]name|name[ ]of[ ](?:the[ ])?(?:applicant|customer|account[ ]holder|patient|beneficiary|candidate|employee|father|mother|spouse|guardian|holder|nominee)|account[ ]holder(?:(?:'s|’s)?[ ]name)?)" +
@@ -636,6 +638,8 @@ public static class InName
                 pos = next + 1;
             }
 
+            end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
+            words -= dropped;
             if (words < minimumWords) continue;
             hits.Add(new InHit(v.Index, end, value[..end], level, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }

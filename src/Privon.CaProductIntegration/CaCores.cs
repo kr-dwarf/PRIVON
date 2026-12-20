@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.CaProductIntegration;
 
@@ -103,8 +104,9 @@ internal static class CaPatterns
     /// <summary>A street-type word (whole word, case-insensitive).</summary>
     public const string StreetTypeName = "(?i:" + StreetTypeWordList + @")(?![\p{L}\p{M}])";
 
+    // Not RegexOptions.Compiled (0.4.7): compiling every expression of a pack to IL at its first use cost seconds of CPU at the first protection after a country is switched on; the interpreter builds at once and is fast enough for clipboard-sized text.
     public static Regex Make(string pattern, bool ignoreCase = false) =>
-        new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
+        new(pattern, RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
 
     public static string Digits(string s)
     {
@@ -731,7 +733,7 @@ public static class CaName
     // A full stop is part of a token inside it (J.R.) or after a one- or two-letter abbreviation (J., Jr., Dr., St.). After a longer word it ends the sentence, not the name.
     private const string Token = @"(?:d['’])?\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:(?:\p{L}\p{M}*){1,2}|(?i:Mohd|Moh|Smt|Geo|Chas|Thos|Jas|Robt|Benj|Jno|Ste|Mme|Mlle|Mrs|Prof)))\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
-    private const string Tokens = Token + "(?:[  ](?:(?:de[ ]la|de|du|des|la|le|van|von|di|da)[ ])?" + Token + "){0,4}";
+    private const string Tokens = Token + "(?:[  ](?:" + GlobalNameParticles.Alternation + "[ ])?" + Token + "){0,4}";
 
     private static readonly Regex Specific = CaPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:full[ ]name|first[ ]name|last[ ]name|middle[ ]name|given[ ]names?|family[ ]name|legal[ ]name|maiden[ ]name|surname|" +
@@ -775,6 +777,8 @@ public static class CaName
                 pos = next + 1;
             }
 
+            end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
+            words -= dropped;
             if (words < minimumWords) continue;
             hits.Add(new CaHit(v.Index, end, value[..end], level, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.UkProductIntegration;
 
@@ -24,7 +25,8 @@ internal static class UkPatterns
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
-    public const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant;
+    // Not RegexOptions.Compiled (0.4.7): compiling every expression of a pack to IL at its first use cost seconds of CPU at the first protection after a country is switched on; the interpreter builds at once and is fast enough for clipboard-sized text.
+    public const RegexOptions Options = RegexOptions.CultureInvariant;
 
     /// <summary>One blank inside a number: a space, a no-break space or a narrow no-break space.</summary>
     public const string Blank = @"[ \u00A0\u202F]";
@@ -50,6 +52,7 @@ internal static class UkPatterns
     public const string GapReq =
         @"(?:[ \t\u00A0]{0,6}" + Colon + @"[ \t\u00A0]{0,6}" + Line + @"|[ ]{0,6}\t[ \t]{0,6}" + Line + @"|[ \t]{0,6}\r?\n[ \t|]{0,6})";
 
+    // Not RegexOptions.Compiled (0.4.7): see the note on Options above.
     public static Regex Make(string pattern, bool ignoreCase = false) =>
         new(pattern, ignoreCase ? Options | RegexOptions.IgnoreCase : Options, Timeout);
 
@@ -801,7 +804,7 @@ public static class UkName
 {
     private const string Token = @"\p{Lu}[\p{L}'\u2019\-]{1,24}";
 
-    private const string Tokens = Token + "(?:[ ]" + Token + "){0,3}";
+    private const string Tokens = Token + "(?:[ ](?:" + GlobalNameParticles.Alternation + "[ ])?" + Token + "){0,3}";
 
     private static readonly Regex Specific = UkPatterns.Make(
         UkPatterns.Before + @"(?i:full[ ]name|first[ ]name|last[ ]name|given[ ]name|family[ ]name|middle[ ]name|forename|surname|patient(?:[ ]name)?|customer[ ]name|account[ ]holder(?:[ ]name)?)" +
@@ -837,6 +840,8 @@ public static class UkName
             pos = next + 1;
         }
 
+        end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
+        tokens -= dropped;
         if (tokens == 0 || end == 0) return null;
         string kept = value[..end];
         return new UkHit(v.Index, kept.Length, kept, level, confidence, ResolutionEvidence.SC);

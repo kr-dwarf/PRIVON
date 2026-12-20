@@ -1,0 +1,34 @@
+namespace Privon.Detection.Detectors;
+
+/// <summary>
+/// The lower-case particles that may stand inside a labelled name between two capitalised words ("Jane van der Berg", "Maria de la Cruz", "Hans von dem Busche"), as ONE list for every
+/// country pack that reads names (United Kingdom, India, Canada, Australia; the U.S. pack reads words of any case). A pack puts it before a name word as
+/// <c>(?:" + Alternation + "[ ])?</c>, so the particle belongs to the name only when a capitalised word follows it, and the rest of that pack's name rules (label, separator, stop words,
+/// sentence end, initials) stay its own. The compound particles come first so that "van der" is never read as "van" followed by a word. Matched case-sensitively.
+/// </summary>
+public static class GlobalNameParticles
+{
+    /// <summary>The regular-expression alternation (a non-capturing group), without a trailing blank.</summary>
+    public const string Alternation = "(?:van[ ]der|van[ ]den|van[ ]de|von[ ]der|von[ ]dem|der|den|de[ ]la|de|du|des|la|le|van|von|di|da)";
+
+    private static readonly HashSet<string> Words = new(StringComparer.Ordinal) { "van", "von", "der", "den", "dem", "de", "la", "le", "du", "des", "di", "da" };
+
+    /// <summary>
+    /// Where a name ends once the particles that END it are dropped: a name is cut before the label of the next field ("Jane van der Address: ..."), and the particles read ahead of that word are not part of
+    /// the name ("a replaced span is the value and nothing else"). <paramref name="end"/> is the end offset of the name read so far in <paramref name="value"/>; <paramref name="dropped"/> is the number of words removed.
+    /// </summary>
+    public static int TrimTrailing(string value, int end, out int dropped)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        dropped = 0;
+        while (end > 0)
+        {
+            int sep = value.LastIndexOfAny([' ', '\u00A0'], end - 1);
+            if (sep <= 0 || !Words.Contains(value[(sep + 1)..end])) break;
+            end = sep;
+            dropped++;
+        }
+
+        return end;
+    }
+}

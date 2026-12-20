@@ -154,3 +154,9 @@ None. The state abbreviations, the postcode ranges (Australia Post, 2017), the a
 6. **Phone:** only `02`, `03`, `07`, `08` and `04` with `0` or `+61`; `+61` is not stated in the numbering-plan text that could be read (international form taken from the country calling code, second-hand); freephone, `13`/`1300`, premium and eight-digit local numbers are not read.
 7. **Address validity from a state/postcode pair** using the 2017 Australia Post ranges (not a current official list); a pair that does not match is not an address. A postcode alone and `NSW 2000` alone are questions.
 8. **Cross-pack:** a grouped number that passes both the Canada SIN check and the TFN check is **one** question; Canada's placeholder wins by rank when both packs are on.
+
+## 0.4.7 changes (COMMON-WP01, development tree; not part of v0.4.6-beta)
+
+- **Names with particles:** the lower-case particle list is shared by the U.K., India, Canada and Australia packs (`GlobalNameParticles`: `van der`, `van den`, `van de`, `von der`, `von dem`, `der`, `den`, `de la`, `de`, `du`, `des`, `la`, `le`, `van`, `von`, `di`, `da`), so `Full name: Jane van der Berg` is one name in every pack; a particle that ends a name cut before the next field's label is dropped from it. The Australia pack's other name rules are unchanged. See [uk-pack.md](uk-pack.md), *0.4.7 changes*.
+- **E-mail overlap:** the rule of *E-mail addresses* above now also holds across packs and for the U.S. and U.K. packs through one step after the shared resolver (`CountryPackEmailCompletion`); this pack's own result is unchanged where it already covered the address. See [uk-pack.md](uk-pack.md).
+- **First protection:** the pack's expressions are not compiled to IL at first use any more (`docs/release-gate.md`, 0.4.7).

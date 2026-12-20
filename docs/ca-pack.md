@@ -143,3 +143,9 @@ These follow the pattern the Controller approved for the earlier packs; they are
 4. **Canadian area-code list** (58 codes from the CNAC status page) as the only embedded data; non-geographic codes are not read.
 5. **A postal code alone as a question (Level 1)**, behind a label or in upper case with its space.
 6. **Telephone grouping `NNN NNN-NNNN`** (blank, then hyphen: the usual Canadian and Québec writing) is read by this pack for Canadian area codes. The same grouping with a U.S. area code is still not read by the U.S. pack (unchanged; a separate decision if wanted). `416 - 555 - 0199` and `416-555 0199` are not read.
+
+## 0.4.7 changes (COMMON-WP01, development tree; not part of v0.4.6-beta)
+
+- **Names with particles:** the lower-case particle list is shared by the U.K., India, Canada and Australia packs (`GlobalNameParticles`: `van der`, `van den`, `van de`, `von der`, `von dem`, `der`, `den`, `de la`, `de`, `du`, `des`, `la`, `le`, `van`, `von`, `di`, `da`), so `Full name: Jane van der Berg` is one name in every pack; a particle that ends a name cut before the next field's label is dropped from it. The Canada pack's other name rules are unchanged. See [uk-pack.md](uk-pack.md), *0.4.7 changes*.
+- **E-mail overlap:** the rule of *E-mail addresses* above now also holds across packs and for the U.S. and U.K. packs through one step after the shared resolver (`CountryPackEmailCompletion`); this pack's own result is unchanged where it already covered the address. See [uk-pack.md](uk-pack.md).
+- **First protection:** the pack's expressions are not compiled to IL at first use any more (`docs/release-gate.md`, 0.4.7).
