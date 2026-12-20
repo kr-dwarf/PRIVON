@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.ExceptionServices;
 using Privon.BrProductIntegration;
 using Privon.CaProductIntegration;
+using Privon.AuProductIntegration;
 using Privon.InProductIntegration;
 using Privon.Browser;
 using Privon.Detection;
@@ -321,9 +322,13 @@ internal sealed class PrivonAppComposition : IDisposable
     // serves until the user has explicitly activated India detection. Independent of the other choices. Disposed with the composition.
     private readonly InGatedOptInOwner? _inGatedOwner;
 
-    // SHIPPED CANADA OPT-IN (0.4.5; null when the composition has no Canada pack): layered over the India owner above, it serves exactly what that owner
+    // SHIPPED CANADA OPT-IN (0.4.5; null when the composition has no Canada pack): layered over the Canada owner above, it serves exactly what that owner
     // serves until the user has explicitly activated Canada detection. Independent of the other choices. Disposed with the composition.
     private readonly CaGatedOptInOwner? _caGatedOwner;
+
+    // SHIPPED AUSTRALIA OPT-IN (0.4.6; null when the composition has no Australia pack): layered over the Canada owner above, it serves exactly what that owner
+    // serves until the user has explicitly activated Australia detection. Independent of the other choices. Disposed with the composition.
+    private readonly AuGatedOptInOwner? _auGatedOwner;
 
     /// <summary>
     /// PUBLIC_DIAGNOSTIC_DEFAULT_OFF (STEP43.1): the only constructor <c>App.xaml.cs</c> ever
@@ -375,6 +380,7 @@ internal sealed class PrivonAppComposition : IDisposable
         BrGatedOptInOwner brazil;
         InGatedOptInOwner india;
         CaGatedOptInOwner canada;
+        AuGatedOptInOwner australia;
         try
         {
             owner = UsGatedOptInOwner.CreateProduction(PrivonLocalStore.OpenOrCreate(ProductionStorageRootPath));
@@ -383,6 +389,7 @@ internal sealed class PrivonAppComposition : IDisposable
             brazil = BrGatedOptInOwner.CreateProduction(owner.Store!, owner, japan, unitedKingdom);
             india = InGatedOptInOwner.CreateProduction(owner.Store!, owner, japan, unitedKingdom, brazil);
             canada = CaGatedOptInOwner.CreateProduction(owner.Store!, owner, japan, unitedKingdom, brazil, india);
+            australia = AuGatedOptInOwner.CreateProduction(owner.Store!, owner, japan, unitedKingdom, brazil, india, canada);
         }
         catch
         {
@@ -391,7 +398,7 @@ internal sealed class PrivonAppComposition : IDisposable
 
         return new PrivonAppComposition(
             ProductionStorageRootPath, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
-            DiagnosticsEnabledFromEnvironment(), usGatedOwner: owner, jpGatedOwner: japan, ukGatedOwner: unitedKingdom, brGatedOwner: brazil, inGatedOwner: india, caGatedOwner: canada);
+            DiagnosticsEnabledFromEnvironment(), usGatedOwner: owner, jpGatedOwner: japan, ukGatedOwner: unitedKingdom, brGatedOwner: brazil, inGatedOwner: india, caGatedOwner: canada, auGatedOwner: australia);
     }
 
     private static bool DiagnosticsEnabledFromEnvironment() =>
@@ -432,7 +439,8 @@ internal sealed class PrivonAppComposition : IDisposable
         UkGatedOptInOwner? ukGatedOwner = null,
         BrGatedOptInOwner? brGatedOwner = null,
         InGatedOptInOwner? inGatedOwner = null,
-        CaGatedOptInOwner? caGatedOwner = null)
+        CaGatedOptInOwner? caGatedOwner = null,
+        AuGatedOptInOwner? auGatedOwner = null)
     {
         ArgumentNullException.ThrowIfNull(storageRootPath);
         ArgumentNullException.ThrowIfNull(sessionLockNotification);
@@ -498,11 +506,20 @@ internal sealed class PrivonAppComposition : IDisposable
 
         if (caGatedOwner is not null)
         {
-            // Canada is layered over the India owner (itself over the Brazil, UK, Japan and U.S. owners).
+            // Canada is layered over the Canada owner (itself over the Brazil, UK, Japan and U.S. owners).
             if (usGatedOwner is null || jpGatedOwner is null || ukGatedOwner is null || brGatedOwner is null || inGatedOwner is null)
                 throw new ArgumentException("A gated Canada owner is layered over the gated India, Brazil, United Kingdom, Japan and U.S. owners.", nameof(caGatedOwner));
             _caGatedOwner = caGatedOwner;
             _detectionPipelineSource = caGatedOwner.CurrentPipeline;
+        }
+
+        if (auGatedOwner is not null)
+        {
+            // Australia is layered over the Canada owner (itself over the India, Brazil, UK, Japan and U.S. owners).
+            if (usGatedOwner is null || jpGatedOwner is null || ukGatedOwner is null || brGatedOwner is null || inGatedOwner is null || caGatedOwner is null)
+                throw new ArgumentException("A gated Australia owner is layered over the gated Canada, India, Brazil, United Kingdom, Japan and U.S. owners.", nameof(auGatedOwner));
+            _auGatedOwner = auGatedOwner;
+            _detectionPipelineSource = auGatedOwner.CurrentPipeline;
         }
     }
 
@@ -654,7 +671,7 @@ internal sealed class PrivonAppComposition : IDisposable
         _userExceptionService = new UserExceptionService(store);
         _countryChoiceService = !_offerUnitedStatesChoice
             ? null
-            : _usGatedOwner is { } gated ? CountryChoiceService.ForShippedOptIn(store, () => gated.AuthorityUsable, offerJapan: _jpGatedOwner is not null, offerUk: _ukGatedOwner is not null, offerBr: _brGatedOwner is not null, offerIn: _inGatedOwner is not null, offerCa: _caGatedOwner is not null) : new CountryChoiceService(store);
+            : _usGatedOwner is { } gated ? CountryChoiceService.ForShippedOptIn(store, () => gated.AuthorityUsable, offerJapan: _jpGatedOwner is not null, offerUk: _ukGatedOwner is not null, offerBr: _brGatedOwner is not null, offerIn: _inGatedOwner is not null, offerCa: _caGatedOwner is not null, offerAu: _auGatedOwner is not null) : new CountryChoiceService(store);
 
         _operationGate = new ClipboardOperationGate();
         _lifecycle = new ClipboardDecisionScopeLifecycle();
@@ -857,6 +874,7 @@ internal sealed class PrivonAppComposition : IDisposable
         Step(() => _targetCapture?.Dispose());
         Step(() => _operationGate?.Dispose());
         Step(() => _diagnostics?.Dispose());
+        Step(() => _auGatedOwner?.Dispose());      // the top layer first
         Step(() => _caGatedOwner?.Dispose());      // the top layer first
         Step(() => _inGatedOwner?.Dispose());
         Step(() => _brGatedOwner?.Dispose());

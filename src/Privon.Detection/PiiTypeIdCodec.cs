@@ -89,6 +89,11 @@ public static class PiiTypeIdCodec
         PiiType.CaPassport => "CaPassport",
         PiiType.CaHealthCard => "CaHealthCard",
         PiiType.CaDrivingLicence => "CaDrivingLicence",
+        // ---- appended by PRIVON 0.4.6 (Australia pack). ----
+        PiiType.AuTaxFileNumber => "AuTaxFileNumber",
+        PiiType.AuMedicare => "AuMedicare",
+        PiiType.AuPassport => "AuPassport",
+        PiiType.AuDrivingLicence => "AuDrivingLicence",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No stable persisted ID is defined for this PiiType."),
     };
 
@@ -158,6 +163,11 @@ public static class PiiTypeIdCodec
             case "CaPassport": type = PiiType.CaPassport; return true;
             case "CaHealthCard": type = PiiType.CaHealthCard; return true;
             case "CaDrivingLicence": type = PiiType.CaDrivingLicence; return true;
+            // ---- appended by PRIVON 0.4.6 (Australia pack). ----
+            case "AuTaxFileNumber": type = PiiType.AuTaxFileNumber; return true;
+            case "AuMedicare": type = PiiType.AuMedicare; return true;
+            case "AuPassport": type = PiiType.AuPassport; return true;
+            case "AuDrivingLicence": type = PiiType.AuDrivingLicence; return true;
             default: type = default; return false;
         }
     }

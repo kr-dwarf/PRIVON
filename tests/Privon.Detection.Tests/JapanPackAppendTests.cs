@@ -103,8 +103,8 @@ public sealed class JapanPackAppendTests
     {
         Assert.Equal(0, (int)CountryPack.UnitedStates);
         Assert.Equal(1, (int)CountryPack.Japan);
-        // 0.4.2 appended UnitedKingdom = 2, 0.4.3 Brazil = 3 and 0.4.4 India = 4, 0.4.5 Canada = 5 (see UkPackAppendTests / BrazilPackAppendTests / IndiaPackAppendTests / CanadaPackAppendTests); ordinals 0 and 1 are unchanged.
-        Assert.Equal(6, Enum.GetValues<CountryPack>().Length);
+        // 0.4.2 appended UnitedKingdom = 2, 0.4.3 Brazil = 3 and 0.4.4 India = 4, 0.4.5 Canada = 5, 0.4.6 Australia = 6 (see UkPackAppendTests / BrazilPackAppendTests / IndiaPackAppendTests / CanadaPackAppendTests); ordinals 0 and 1 are unchanged.
+        Assert.Equal(7, Enum.GetValues<CountryPack>().Length);
     }
 
     [Fact]

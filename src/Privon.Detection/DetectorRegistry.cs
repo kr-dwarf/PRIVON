@@ -111,6 +111,16 @@ public sealed class DetectorRegistry
         ["ca.phone"]          = 319,
         ["ca.address"]        = 339,
         ["ca.name"]           = 359,
+
+        // ---- PRIVON 0.4.6 Australia pack (append-only; none of the entries above is changed) ----
+        ["au.tfn"]            =  47,
+        ["au.medicare"]       = 154,
+        ["au.passport"]       = 174,
+        ["au.driver_licence"] = 175,
+        ["au.bank_account"]   = 192,
+        ["au.phone"]          = 321,
+        ["au.address"]        = 341,
+        ["au.name"]           = 361,
     };
 
     private readonly Dictionary<string, DetectorRegistration> _byId;

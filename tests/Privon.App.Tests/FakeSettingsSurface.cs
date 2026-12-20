@@ -27,6 +27,7 @@ internal sealed class FakeSettingsSurface : ISettingsSurface
     public event EventHandler<bool>? BrToggleRequested;
     public event EventHandler<bool>? InToggleRequested;
     public event EventHandler<bool>? CaToggleRequested;
+    public event EventHandler<bool>? AuToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -67,11 +68,13 @@ internal sealed class FakeSettingsSurface : ISettingsSurface
     public void RaiseBrToggleRequested(bool desired) => BrToggleRequested?.Invoke(this, desired);
     public void RaiseInToggleRequested(bool desired) => InToggleRequested?.Invoke(this, desired);
     public void RaiseCaToggleRequested(bool desired) => CaToggleRequested?.Invoke(this, desired);
+    public void RaiseAuToggleRequested(bool desired) => AuToggleRequested?.Invoke(this, desired);
 
     public int UkToggleSubscriberCount => UkToggleRequested?.GetInvocationList().Length ?? 0;
     public int BrToggleSubscriberCount => BrToggleRequested?.GetInvocationList().Length ?? 0;
     public int InToggleSubscriberCount => InToggleRequested?.GetInvocationList().Length ?? 0;
     public int CaToggleSubscriberCount => CaToggleRequested?.GetInvocationList().Length ?? 0;
+    public int AuToggleSubscriberCount => AuToggleRequested?.GetInvocationList().Length ?? 0;
 
     public int JapanToggleSubscriberCount => JapanToggleRequested?.GetInvocationList().Length ?? 0;
 

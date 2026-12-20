@@ -190,6 +190,7 @@ public sealed class SettingsToggleUiaTests : IDisposable
         public event EventHandler<bool>? BrToggleRequested { add => Real.BrToggleRequested += value; remove => Real.BrToggleRequested -= value; }
         public event EventHandler<bool>? InToggleRequested { add => Real.InToggleRequested += value; remove => Real.InToggleRequested -= value; }
         public event EventHandler<bool>? CaToggleRequested { add => Real.CaToggleRequested += value; remove => Real.CaToggleRequested -= value; }
+        public event EventHandler<bool>? AuToggleRequested { add => Real.AuToggleRequested += value; remove => Real.AuToggleRequested -= value; }
         public event EventHandler? ResetProtectionScopeRequested { add => Real.ResetProtectionScopeRequested += value; remove => Real.ResetProtectionScopeRequested -= value; }
         public event EventHandler<AddExceptionRequest>? AddExceptionRequested { add => Real.AddExceptionRequested += value; remove => Real.AddExceptionRequested -= value; }
         public event EventHandler<UserExceptionValue>? DeleteExceptionRequested { add => Real.DeleteExceptionRequested += value; remove => Real.DeleteExceptionRequested -= value; }

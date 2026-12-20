@@ -84,6 +84,11 @@ public static class AliasLabelProvider
         PiiType.CaPassport => "CA-PASSPORT",
         PiiType.CaHealthCard => "CA-HEALTH",
         PiiType.CaDrivingLicence => "CA-LICENCE",
+        // ---- appended by PRIVON 0.4.6 (Australia pack): ASCII stems, distinct from every existing stem. ----
+        PiiType.AuTaxFileNumber => "TFN",
+        PiiType.AuMedicare => "AU-MEDICARE",
+        PiiType.AuPassport => "AU-PASSPORT",
+        PiiType.AuDrivingLicence => "AU-LICENCE",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No alias label is defined for this PiiType."),
     };
 }

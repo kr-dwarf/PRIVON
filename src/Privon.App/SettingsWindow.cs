@@ -112,6 +112,12 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly System.Windows.Controls.CheckBox _caToggle;
     private readonly TextBlock _caNote;
 
+    // PRIVON 0.4.6 -- the Australia ON/OFF control: same rules as the other country controls, independent of them.
+    internal const string AuNotRetroactiveNote = "Text copied before Australia detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+
+    private readonly System.Windows.Controls.CheckBox _auToggle;
+    private readonly TextBlock _auNote;
+
     // PRIVON 0.3.1 Gate E5G.1C -- the minimum functional Chrome Native Messaging setup surface.
     // _chromeStatusText always reflects the most recent SettingsViewState.ChromeNativeMessagingReadiness
     // (RENDER_ONLY, same discipline as every other control here); the two action buttons are
@@ -252,6 +258,16 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _caToggle.Checked += caChanged;
         _caToggle.Unchecked += caChanged;
         _caNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        _auToggle = new System.Windows.Controls.CheckBox
+        {
+            Content = "Australia personal information detection",
+            Margin = new Thickness(16, 2, 16, 2),
+            Visibility = Visibility.Collapsed,
+        };
+        RoutedEventHandler auChanged = (_, _) => { if (!_suppressToggleEvents) AuToggleRequested?.Invoke(this, _auToggle.IsChecked == true); };
+        _auToggle.Checked += auChanged;
+        _auToggle.Unchecked += auChanged;
+        _auNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
 
         _resetProtectionScopeButton = new System.Windows.Controls.Button { Content = "Reset protection scope", Margin = new Thickness(16, 4, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         _resetProtectionScopeButton.Click += (_, _) => ConfirmThenRaise("Reset the protection scope to its defaults?", () => ResetProtectionScopeRequested?.Invoke(this, EventArgs.Empty));
@@ -317,6 +333,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_inNote);
         panel.Children.Add(_caToggle);
         panel.Children.Add(_caNote);
+        panel.Children.Add(_auToggle);
+        panel.Children.Add(_auNote);
         panel.Children.Add(exceptionsHeader);
         panel.Children.Add(typePanel);
         panel.Children.Add(_valueBox);
@@ -350,6 +368,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     public event EventHandler<bool>? InToggleRequested;
 
     public event EventHandler<bool>? CaToggleRequested;
+
+    public event EventHandler<bool>? AuToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -394,7 +414,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             RenderBr(state.BrChoice, countryUnreadable);
             RenderIn(state.InChoice, countryUnreadable);
             RenderCa(state.CaChoice, countryUnreadable);
-            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null || state.BrChoice is not null || state.InChoice is not null || state.CaChoice is not null ? Visibility.Visible : Visibility.Collapsed;
+            RenderAu(state.AuChoice, countryUnreadable);
+            _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null || state.BrChoice is not null || state.InChoice is not null || state.CaChoice is not null || state.AuChoice is not null ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
@@ -700,6 +721,49 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         };
         _caNote.Text = note is null ? CaNotRetroactiveNote : note + " " + CaNotRetroactiveNote;
         _caNote.Visibility = Visibility.Visible;
+    }
+
+    // PRIVON 0.4.6 -- the Australia control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
+    private void RenderAu(AuChoiceView? view, bool countryUnreadable = false)
+    {
+        if (view is null)
+        {
+            _auToggle.Visibility = Visibility.Collapsed;
+            _auNote.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _auToggle.Visibility = Visibility.Visible;
+        _auToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
+        _auToggle.IsEnabled = view.Editable;
+
+        if (countryUnreadable)
+        {
+            _auNote.Text = "The current Australia detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
+            _auNote.Visibility = Visibility.Visible;
+            return;
+        }
+
+        string? note = view.Gate switch
+        {
+            Privon.AuProductIntegration.AuOptInGate.NotSelected =>
+                "Australia detection has not been enabled, or no verified enablement record was found. Australia detectors remain inactive until you enable this feature.",
+            Privon.AuProductIntegration.AuOptInGate.Unverifiable when view.Editable =>
+                "The Australia detection enablement record could not be verified, so Australia detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
+            Privon.AuProductIntegration.AuOptInGate.Unverifiable =>
+                "The Australia detection enablement record could not be verified or was written by a newer version, so it cannot be changed. Australia detection is off.",
+            _ => null,
+        } ?? view.Basis switch
+        {
+            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
+            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
+                "Australia detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. Australia detection is Off by default until you enable it.",
+            Privon.Storage.CountryChoiceState.UnknownVersion =>
+                "An Australia on/off setting saved by a newer version exists and cannot be changed. Because Australia detection was enabled earlier, it stays on as a protective fallback.",
+            _ => null,
+        };
+        _auNote.Text = note is null ? AuNotRetroactiveNote : note + " " + AuNotRetroactiveNote;
+        _auNote.Visibility = Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics
