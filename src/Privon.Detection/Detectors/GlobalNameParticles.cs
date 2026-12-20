@@ -17,6 +17,9 @@ public static class GlobalNameParticles
     /// Where a name ends once the particles that END it are dropped: a name is cut before the label of the next field ("Jane van der Address: ..."), and the particles read ahead of that word are not part of
     /// the name ("a replaced span is the value and nothing else"). <paramref name="end"/> is the end offset of the name read so far in <paramref name="value"/>; <paramref name="dropped"/> is the number of words removed.
     /// </summary>
+    /// <summary>The upper-case label forms of a National Insurance number: they end a name that has already read a word (a person called Ni or Nino is still a name, and so is "Wei Ni").</summary>
+    public static bool StartsNextField(string token, bool afterFirstWord) => afterFirstWord && (token == "NI" || token == "NINO");
+
     /// <summary>True when every word of <paramref name="name"/> is a particle (nothing is left of a surname that began with particles once the words cut off at the end are dropped).</summary>
     public static bool AllParticles(string name)
     {

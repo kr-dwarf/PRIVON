@@ -614,7 +614,7 @@ public static class InName
     private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
     {
         "PAN", "Aadhaar", "Aadhar", "UID", "UIDAI", "VID", "TAN", "GSTIN", "EPIC", "DL", "Passport", "Mobile", "Mob", "Phone", "Tel", "Contact", "WhatsApp", "Email", "E-mail",
-        "Address", "DOB", "Date", "Account", "IFSC", "UPI", "NI", "NINO", "VPA", "Bank", "Name", "Father", "Mother", "Pincode", "PIN", "Flat", "House", "Plot", "Road", "Street", "Voter",
+        "Address", "DOB", "Date", "Account", "IFSC", "UPI", "VPA", "Bank", "Name", "Father", "Mother", "Pincode", "PIN", "Flat", "House", "Plot", "Road", "Street", "Voter",
         "Licence", "License", "Driving", "Branch", "Customer", "Applicant",
     };
 
@@ -635,7 +635,7 @@ public static class InName
                 int next = value.IndexOf(' ', pos);
                 string token = next < 0 ? value[pos..] : value[pos..next];
                 int after = v.Index + (next < 0 ? value.Length : next);
-                if (Stop.Contains(token) || (after < text.Length && text[after] is ':' or '=') || IsRelationWord(token, text, after)) break;
+                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0) || (after < text.Length && text[after] is ':' or '=') || IsRelationWord(token, text, after)) break;
                 end = next < 0 ? value.Length : next;
                 words++;
                 if (next < 0) break;

@@ -758,7 +758,7 @@ public static class AuName
 
     private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
     {
-        "TFN", "Tax", "Medicare", "Passport", "NI", "NINO", "Phone", "Tel", "Telephone", "Cell", "Mobile", "Fax", "Contact", "WhatsApp", "Email", "E-mail", "Address", "DOB", "Date", "Account", "BSB",
+        "TFN", "Tax", "Medicare", "Passport", "Phone", "Tel", "Telephone", "Cell", "Mobile", "Fax", "Contact", "WhatsApp", "Email", "E-mail", "Address", "DOB", "Date", "Account", "BSB",
         "ABN", "ACN", "Licence", "License", "Postcode", "Postal", "Code", "State", "Street", "Name", "DL", "Customer", "Client", "Applicant", "Patient", "Card",
     };
 
@@ -775,7 +775,7 @@ public static class AuName
                 int next = value.IndexOfAny([' ', ' '], pos);
                 string token = next < 0 ? value[pos..] : value[pos..next];
                 int after = v.Index + (next < 0 ? value.Length : next);
-                if (Stop.Contains(token) || (after < text.Length && text[after] is ':' or '=')) break;
+                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0) || (after < text.Length && text[after] is ':' or '=')) break;
                 end = next < 0 ? value.Length : next;
                 words++;
                 if (next < 0) break;

@@ -87,3 +87,19 @@ public sealed class UkNameLeadingParticleTests
     [InlineData("Full name: van der Berg")]
     public void AParticleAloneAnAllLowerCaseValueOrAnotherLabel_IsNotReadAsASurname(string text) => Assert.Empty(Names(text));
 }
+
+// Review of the NI fix: "NI"/"NINO" end a name only where they START THE NEXT FIELD (after the name's first word). A person called Ni (a common surname) or Nino is still a name.
+public sealed class UkNameNiAsAWordTests
+{
+    private static List<string> Names(string text) =>
+        UkIntegrationCandidates.CreateDetectors().SelectMany(d => d.Detect(new DetectionContext(NormalizedView.Build(text))))
+            .Where(c => c.DetectorId!.Value == "uk.name").OrderBy(c => c.Span.Start).Select(c => text.Substring(c.Span.Start, c.Span.Length)).ToList();
+
+    [Theory]
+    [InlineData("Full name: Ni Wei", "Ni Wei")]
+    [InlineData("Full name: Nino Rossi", "Nino Rossi")]
+    [InlineData("Full name: Wei Ni", "Wei Ni")]
+    [InlineData("Full name: Wei NI AB 12 34 56 C", "Wei")]      // only the upper-case label form NI / NINO ends a name
+    [InlineData("Mr Ni Hao", "Ni Hao")]
+    public void ANameThatStartsWithNiOrNino_IsStillAName(string text, string name) => Assert.Equal([name], Names(text));
+}

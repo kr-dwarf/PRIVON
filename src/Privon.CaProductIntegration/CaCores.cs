@@ -757,7 +757,7 @@ public static class CaName
     private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
     {
         "SIN", "NAS", "Passport", "Passeport", "Phone", "Tel", "Tél", "Telephone", "Téléphone", "Cell", "Mobile", "Fax", "Contact", "WhatsApp", "Email", "E-mail", "Courriel",
-        "Address", "Adresse", "DOB", "Date", "Account", "Compte", "Health", "NI", "NINO", "Licence", "License", "Permis", "Postal", "Code", "Province", "Street", "Rue", "Name", "Nom", "Prénom",
+        "Address", "Adresse", "DOB", "Date", "Account", "Compte", "Health", "Licence", "License", "Permis", "Postal", "Code", "Province", "Street", "Rue", "Name", "Nom", "Prénom",
         "OHIP", "PHN", "RAMQ", "DL", "Customer", "Client", "Applicant", "Patient", "Titulaire", "Card", "Carte",
     };
 
@@ -774,7 +774,7 @@ public static class CaName
                 int next = value.IndexOfAny([' ', ' '], pos);
                 string token = next < 0 ? value[pos..] : value[pos..next];
                 int after = v.Index + (next < 0 ? value.Length : next);
-                if (Stop.Contains(token) || (after < text.Length && text[after] is ':' or '=')) break;
+                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0) || (after < text.Length && text[after] is ':' or '=')) break;
                 end = next < 0 ? value.Length : next;
                 words++;
                 if (next < 0) break;

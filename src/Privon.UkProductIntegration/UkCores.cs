@@ -823,7 +823,7 @@ public static class UkName
     private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
     {
         "Address", "Phone", "Tel", "Telephone", "Mobile", "Email", "Date", "DOB", "NHS", "National", "Insurance", "Passport", "Account", "Sort", "Postcode",
-        "Post", "UTR", "Licence", "License", "Driving", "Number", "Name", "Surname", "Forename", "Contact", "Reference", "Ref", "Tax", "NI", "NINO",
+        "Post", "UTR", "Licence", "License", "Driving", "Number", "Name", "Surname", "Forename", "Contact", "Reference", "Ref", "Tax",
     };
 
     private static UkHit? Build(Group v, RiskLevel level, DetectionConfidence confidence, bool led = false)
@@ -837,7 +837,7 @@ public static class UkName
         {
             int next = value.IndexOf(' ', pos);
             string token = next < 0 ? value[pos..] : value[pos..next];
-            if (Stop.Contains(token)) break;
+            if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, tokens > 0)) break;
             end = next < 0 ? value.Length : next;
             tokens++;
             if (next < 0) break;
