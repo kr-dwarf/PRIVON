@@ -81,4 +81,23 @@ public sealed class InNameNiAsAWordTests
     [InlineData("Full name: Wei NI AB 12 34 56 C", "Wei")]      // only the upper-case label form NI / NINO ends a name
     [InlineData("Mr Ni Hao", "Ni Hao")]
     public void ANameThatStartsWithNiOrNino_IsStillAName(string text, string name) => Assert.Equal([name], Names(text));
+
+}
+
+// Review (Opus): a name written in capitals that ENDS with NI ("WEI NI") is a name; NI/NINO end a name only where they start a National Insurance number field: followed by a colon or by a
+// NINO-shaped value (two letters, then digits).
+public sealed class InNameNiLabelShapeTests
+{
+    private static List<string> Names(string text) =>
+        InIntegrationCandidates.CreateDetectors().SelectMany(d => d.Detect(new DetectionContext(NormalizedView.Build(text))))
+            .Where(c => c.DetectorId!.Value == "in.name").OrderBy(c => c.Span.Start).Select(c => text.Substring(c.Span.Start, c.Span.Length)).ToList();
+
+    [Theory]
+    [InlineData("Full name: WEI NI", "WEI NI")]
+    [InlineData("Full name: WEI NI Tel: 555", "WEI NI")]
+    [InlineData("Full name: WEI NI AB 12 34 56 C", "WEI")]
+    [InlineData("Full name: Jane Smith NINO: AB 12 34 56 C", "Jane Smith")]
+    [InlineData("Full name: Jane Smith NI: AB123456C", "Jane Smith")]
+    [InlineData("Full name: Jane van der Berg NI AB 12 34 56 C", "Jane van der Berg")]
+    public void NiEndsANameOnlyWhereANationalInsuranceFieldStarts(string text, string name) => Assert.Equal([name], Names(text));
 }

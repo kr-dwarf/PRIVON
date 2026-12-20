@@ -18,7 +18,22 @@ public static class GlobalNameParticles
     /// the name ("a replaced span is the value and nothing else"). <paramref name="end"/> is the end offset of the name read so far in <paramref name="value"/>; <paramref name="dropped"/> is the number of words removed.
     /// </summary>
     /// <summary>The upper-case label forms of a National Insurance number: they end a name that has already read a word (a person called Ni or Nino is still a name, and so is "Wei Ni").</summary>
-    public static bool StartsNextField(string token, bool afterFirstWord) => afterFirstWord && (token == "NI" || token == "NINO");
+    public static bool StartsNextField(string token, bool afterFirstWord, string text, int tokenEnd)
+    {
+        if (!afterFirstWord || (token != "NI" && token != "NINO")) return false;
+        int i = tokenEnd;
+        while (i < text.Length && text[i] == ' ') i++;
+        if (i >= text.Length) return false;
+        if (text[i] is ':' or '=') return true;                                   // "NI: ..."
+        if (i + 2 < text.Length && char.IsAsciiLetter(text[i]) && char.IsAsciiLetter(text[i + 1]))   // a NINO-shaped value: two letters, then digits
+        {
+            int j = i + 2;
+            if (j < text.Length && text[j] == ' ') j++;
+            return j < text.Length && char.IsAsciiDigit(text[j]);
+        }
+
+        return false;
+    }
 
     /// <summary>True when every word of <paramref name="name"/> is a particle (nothing is left of a surname that began with particles once the words cut off at the end are dropped).</summary>
     public static bool AllParticles(string name)

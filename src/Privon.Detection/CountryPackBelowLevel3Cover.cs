@@ -31,11 +31,20 @@ internal static class CountryPackBelowLevel3Cover
 
         if (byDetector is null || GlobalEmailAddressSpans.Addresses(context).Count == 0) return collected;
 
+        // A value whose range (the value and the addresses that overlap it) also holds a candidate of a GLOBAL detector (a phone number, a card ...) is left as it is: the shared resolver weighs
+        // such a mixed group with its legacy rules, and widening a value over it could make the value lose to the Global candidate and leave the rest of the address in clear (review, Opus).
+        var foreign = ForeignRanges(collected);
+        foreach (var list in byDetector.Values)
+        {
+            list.RemoveAll(i => HoldsForeign(context, collected[i], foreign));
+        }
+
         string text = context.View.RawText;
         var replaced = new HashSet<int>();
         var added = new List<DetectionCandidate>();
         foreach (var (_, indexes) in byDetector)
         {
+            if (indexes.Count == 0) continue;
             var hits = indexes.Select(i => (collected[i].Span.Start, collected[i].Span.Length, collected[i].RiskLevel)).ToList();
             var first = collected[indexes[0]];
             var pieces = GlobalEmailAddressSpans.PlanBelowLevel3(context, hits, first.ResolutionRank);
@@ -77,6 +86,67 @@ internal static class CountryPackBelowLevel3Cover
 
         result.AddRange(added);
         return result;
+    }
+
+    private sealed class Ranges(int[] starts, int[] ends, int[] maxEnd)
+    {
+        public bool Overlaps(int start, int end)
+        {
+            int lo = 0, hi = starts.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >>> 1;
+                if (maxEnd[mid] > start) hi = mid;
+                else lo = mid + 1;
+            }
+
+            for (int i = lo; i < starts.Length && starts[i] < end; i++)
+            {
+                if (ends[i] > start) return true;
+            }
+
+            return false;
+        }
+    }
+
+    private static Ranges ForeignRanges(List<DetectionCandidate> collected)
+    {
+        var spans = new List<(int Start, int End)>();
+        foreach (var c in collected)
+        {
+            if (c.PiiType == PiiType.Email) continue;
+            if (c.DetectorId.HasValue && DetectorCountryOwnership.TryGetOwner(c.DetectorId, out _)) continue;
+            spans.Add((c.Span.Start, c.Span.End));
+        }
+
+        spans.Sort(static (a, b) => a.Start.CompareTo(b.Start));
+        var starts = new int[spans.Count];
+        var ends = new int[spans.Count];
+        var maxEnd = new int[spans.Count];
+        int running = 0;
+        for (int i = 0; i < spans.Count; i++)
+        {
+            starts[i] = spans[i].Start;
+            ends[i] = spans[i].End;
+            running = Math.Max(running, spans[i].End);
+            maxEnd[i] = running;
+        }
+
+        return new Ranges(starts, ends, maxEnd);
+    }
+
+    private static bool HoldsForeign(DetectionContext context, DetectionCandidate value, Ranges foreign)
+    {
+        int from = value.Span.Start, to = value.Span.End;
+        var addresses = GlobalEmailAddressSpans.Overlapping(context, from, to);
+        if (addresses.Count == 0) return false;
+        foreach (var (s, e) in addresses)
+        {
+            from = Math.Min(from, s);
+            to = Math.Max(to, e);
+        }
+
+        return foreign.Overlaps(from, to);
     }
 
     private static string Sanitize(string value)

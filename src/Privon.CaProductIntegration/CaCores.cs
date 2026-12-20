@@ -774,7 +774,7 @@ public static class CaName
                 int next = value.IndexOfAny([' ', ' '], pos);
                 string token = next < 0 ? value[pos..] : value[pos..next];
                 int after = v.Index + (next < 0 ? value.Length : next);
-                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0) || (after < text.Length && text[after] is ':' or '=')) break;
+                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0, text, after) || (after < text.Length && text[after] is ':' or '=')) break;
                 end = next < 0 ? value.Length : next;
                 words++;
                 if (next < 0) break;

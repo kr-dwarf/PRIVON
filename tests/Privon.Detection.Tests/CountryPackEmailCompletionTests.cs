@@ -229,4 +229,18 @@ public sealed class CountryPackEmailCompletionTests
         Assert.Contains(seen, s => s.Detector == "kr.rrn" && s.Text == "900101-1234567");
         Assert.DoesNotContain(seen, s => s.Text.Contains("mail.test", StringComparison.Ordinal) && s.Level == RiskLevel.Level3);
     }
+
+    // ------------------------------------------------------------------------------------------------------------------------------- review (Opus): D2 must not lose what the address protected before
+    [Theory]
+    [InlineData("Tel: 020 7946 0123(at)010-1234-5678.uk")]                    // an obfuscated address that also holds a Global phone number
+    [InlineData("Tel: 020 7946 0123(at)010-1234-5678.Tel: 020 7946 0123")]
+    public void AUkValueThatReachesIntoAnAddressHoldingAnotherGlobalValue_NeverLeavesLessProtectedThanBefore(string text)
+    {
+        var pipeline = new DetectionPipeline(
+            DetectorRegistry.Create([new EmailDetector(), new PhoneDetector(), UkPhone("020 7946 0123")]), new NoArbiters(), []);
+        var covered = Covered(pipeline, text);
+        int at = text.IndexOf("0123(at)", StringComparison.Ordinal);
+        int end = text.IndexOf(".uk", StringComparison.Ordinal) is var uk and >= 0 ? uk + 3 : text.IndexOf("5678.", StringComparison.Ordinal) + 4;
+        for (int i = at; i < end; i++) Assert.True(covered[i], $"character {i} ('{text[i]}') of [{text}] is not covered");
+    }
 }

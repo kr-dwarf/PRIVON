@@ -635,7 +635,7 @@ public static class InName
                 int next = value.IndexOf(' ', pos);
                 string token = next < 0 ? value[pos..] : value[pos..next];
                 int after = v.Index + (next < 0 ? value.Length : next);
-                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0) || (after < text.Length && text[after] is ':' or '=') || IsRelationWord(token, text, after)) break;
+                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0, text, after) || (after < text.Length && text[after] is ':' or '=') || IsRelationWord(token, text, after)) break;
                 end = next < 0 ? value.Length : next;
                 words++;
                 if (next < 0) break;

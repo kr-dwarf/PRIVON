@@ -826,7 +826,7 @@ public static class UkName
         "Post", "UTR", "Licence", "License", "Driving", "Number", "Name", "Surname", "Forename", "Contact", "Reference", "Ref", "Tax",
     };
 
-    private static UkHit? Build(Group v, RiskLevel level, DetectionConfidence confidence, bool led = false)
+    private static UkHit? Build(Group v, string text, RiskLevel level, DetectionConfidence confidence, bool led = false)
     {
         // Keep the leading tokens up to the first word that names another field.
         string value = v.Value;
@@ -837,7 +837,7 @@ public static class UkName
         {
             int next = value.IndexOf(' ', pos);
             string token = next < 0 ? value[pos..] : value[pos..next];
-            if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, tokens > 0)) break;
+            if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, tokens > 0, text, v.Index + (next < 0 ? value.Length : next))) break;
             end = next < 0 ? value.Length : next;
             tokens++;
             if (next < 0) break;
@@ -857,22 +857,22 @@ public static class UkName
         var hits = new List<UkHit>();
         foreach (Match m in Specific.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level2, DetectionConfidence.Medium) is { } h) hits.Add(h);
+            if (Build(m.Groups["v"], text, RiskLevel.Level2, DetectionConfidence.Medium) is { } h) hits.Add(h);
         }
 
         foreach (Match m in SurnameLed.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level2, DetectionConfidence.Medium, led: true) is { } h) hits.Add(h);
+            if (Build(m.Groups["v"], text, RiskLevel.Level2, DetectionConfidence.Medium, led: true) is { } h) hits.Add(h);
         }
 
         foreach (Match m in Generic.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
+            if (Build(m.Groups["v"], text, RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
         }
 
         foreach (Match m in Honorific.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);
+            if (Build(m.Groups["v"], text, RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);
         }
 
         return UkHits.Merge(hits);
