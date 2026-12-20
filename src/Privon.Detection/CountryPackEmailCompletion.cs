@@ -22,15 +22,26 @@ namespace Privon.Detection;
 /// </summary>
 internal static class CountryPackEmailCompletion
 {
-    public static IReadOnlyList<DetectionCandidate> Apply(DetectionContext context, IReadOnlyList<DetectionCandidate> winners)
+    public static IReadOnlyList<DetectionCandidate> Apply(
+        DetectionContext context, IReadOnlyList<DetectionCandidate> winners, IReadOnlyList<SuppressedCandidate> suppressed)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(winners);
+        ArgumentNullException.ThrowIfNull(suppressed);
 
         bool anyValue = false;
         foreach (var w in winners)
         {
             if (IsCountryValue(w)) { anyValue = true; break; }
+        }
+
+        // D2b: a Level 3 value of a country pack that lost an overlap counts too (a Global Level 3 winner may have to cover the address it sat in).
+        if (!anyValue)
+        {
+            foreach (var s in suppressed)
+            {
+                if (s.Candidate.RiskLevel == RiskLevel.Level3 && IsCountryValue(s.Candidate)) { anyValue = true; break; }
+            }
         }
 
         if (!anyValue) return winners;
@@ -42,17 +53,34 @@ internal static class CountryPackEmailCompletion
         Array.Sort(sorted, ByPosition);
 
         // ---- 1. Level 3 values of a country pack and the addresses they overlap, merged into the ranges that are covered whole.
+        // D2b: a Level 3 winner of a Global detector (a resident number, a card) is a seed too when a Level 3 value of a country pack LOST to it inside an address it overlaps: the lost value and the
+        // rest of that address would otherwise stay in clear next to it. The lost value's own range joins the cover.
+        var lost = LostCountryLevel3(suppressed);
+        var seeds = new HashSet<DetectionCandidate>(ReferenceEqualityComparer.Instance);
         var raw = new List<(int From, int To)>();
         foreach (var w in sorted)
         {
-            if (w.RiskLevel != RiskLevel.Level3 || !IsCountryValue(w)) continue;
+            if (w.RiskLevel != RiskLevel.Level3) continue;
+            bool country = IsCountryValue(w);
             int from = w.Span.Start, to = w.Span.End;
+            bool lostInside = false;
             foreach (int a in OverlappingAddresses(addresses, w.Span.Start, w.Span.End))
             {
                 from = Math.Min(from, addresses[a].Span.Start);
                 to = Math.Max(to, addresses[a].Span.End);
+                if (!country)
+                {
+                    foreach (var (ls, le) in lost.Overlapping(addresses[a].Span.Start, addresses[a].Span.End))
+                    {
+                        lostInside = true;
+                        from = Math.Min(from, ls);
+                        to = Math.Max(to, le);
+                    }
+                }
             }
 
+            if (!country && !lostInside) continue;
+            if (!country) seeds.Add(w);
             raw.Add((from, to));
         }
 
@@ -82,7 +110,7 @@ internal static class CountryPackEmailCompletion
             }
 
             changed = true;
-            if (w.RiskLevel == RiskLevel.Level3 && IsCountryValue(w))
+            if (w.RiskLevel == RiskLevel.Level3 && (IsCountryValue(w) || seeds.Contains(w)))
             {
                 identities[c] ??= w;                                          // the first (leftmost) value gives the identity of the cover
                 continue;
@@ -108,6 +136,50 @@ internal static class CountryPackEmailCompletion
         after.AddRange(remainders);
         after.Sort(ByPosition);
         return after;
+    }
+
+    /// <summary>The ranges of the Level 3 values of country packs that the shared resolver suppressed (they lost an overlap to another candidate), searchable by overlap.</summary>
+    private sealed class LostRanges
+    {
+        private readonly int[] _starts;
+        private readonly int[] _ends;
+        private readonly int[] _maxEnd;
+
+        public LostRanges(IEnumerable<(int Start, int End)> ranges)
+        {
+            var sorted = ranges.OrderBy(r => r.Start).ToArray();
+            _starts = new int[sorted.Length];
+            _ends = new int[sorted.Length];
+            _maxEnd = new int[sorted.Length];
+            int running = 0;
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                _starts[i] = sorted[i].Start;
+                _ends[i] = sorted[i].End;
+                running = Math.Max(running, sorted[i].End);
+                _maxEnd[i] = running;
+            }
+        }
+
+        public IEnumerable<(int Start, int End)> Overlapping(int start, int end)
+        {
+            if (_starts.Length == 0) yield break;
+            for (int i = FirstIndexAbove(_maxEnd, start); i < _starts.Length && _starts[i] < end; i++)
+            {
+                if (_ends[i] > start) yield return (_starts[i], _ends[i]);
+            }
+        }
+    }
+
+    private static LostRanges LostCountryLevel3(IReadOnlyList<SuppressedCandidate> suppressed)
+    {
+        var ranges = new List<(int, int)>();
+        foreach (var s in suppressed)
+        {
+            if (s.Candidate.RiskLevel == RiskLevel.Level3 && IsCountryValue(s.Candidate)) ranges.Add((s.Candidate.Span.Start, s.Candidate.Span.End));
+        }
+
+        return new LostRanges(ranges);
     }
 
     private static int ByPosition(DetectionCandidate a, DetectionCandidate b) =>

@@ -1,3 +1,4 @@
+using Privon.Core;
 using Privon.Detection;
 using Privon.UkProductIntegration;
 
@@ -53,4 +54,36 @@ public sealed class UkNameBeforeNationalInsuranceTests
         var n = found.Single(c => c.DetectorId!.Value == "uk.nino");
         Assert.Equal(nino, text.Substring(n.Span.Start, n.Span.Length));
     }
+}
+
+// COMMON-WP01 decision D1 (Controller): a SURNAME written with a lower-case particle first ("Surname: van der Berg") is read when the label names a surname (surname, last name, family name). The first word must be a particle and a
+// capitalised word must follow it, so a lone particle or an all-lower-case value is still not a name. The label, the separator and every other boundary are the pack's own.
+public sealed class UkNameLeadingParticleTests
+{
+    private static List<(string Text, RiskLevel Level)> Names(string text) =>
+        UkIntegrationCandidates.CreateDetectors().SelectMany(d => d.Detect(new DetectionContext(NormalizedView.Build(text))))
+            .Where(c => c.DetectorId!.Value == "uk.name").OrderBy(c => c.Span.Start).Select(c => (text.Substring(c.Span.Start, c.Span.Length), c.RiskLevel)).ToList();
+
+    [Theory]
+    [InlineData("Surname: van der Berg", "van der Berg")]
+    [InlineData("Last name: de la Cruz", "de la Cruz")]
+    [InlineData("Surname: von dem Busche", "von dem Busche")]
+    [InlineData("Surname: van der Berg. Thanks!", "van der Berg")]
+    [InlineData("Hello team, Surname: van der Berg\nTel: 555", "van der Berg")]
+    [InlineData("Family name: van Gogh", "van Gogh")]
+    public void ASurnameThatStartsWithAParticle_IsReadWhole_AtLevel2(string text, string name)
+    {
+        var (found, level) = Assert.Single(Names(text));
+        Assert.Equal(name, found);
+        Assert.Equal(RiskLevel.Level2, level);
+    }
+
+    [Theory]
+    [InlineData("Surname: van")]
+    [InlineData("Surname: de la")]
+    [InlineData("Surname: van der berg")]
+    [InlineData("Last name: of Berg")]
+    [InlineData("Name: van der Berg")]
+    [InlineData("Full name: van der Berg")]
+    public void AParticleAloneAnAllLowerCaseValueOrAnotherLabel_IsNotReadAsASurname(string text) => Assert.Empty(Names(text));
 }

@@ -87,4 +87,20 @@ public sealed class CommonEmailCompletionTests
         Assert.Equal("TFN: [TFN1]", Write(["au"], "TFN: 123 456 782@mail.test"));
         Assert.Equal("TFN: [TFN1]", Write(["au"], "TFN: 123 456 782@mail.test", emailOn: false));
     }
+
+    // ---------------------------------------------------------------------------------------------- D2: a U.S. or U.K. value that reaches into a longer address
+    [Theory]
+    [InlineData("uk", "Tel: 020 7946 0123@mail.test", "020 7946")]
+    [InlineData("us", "Tel: (212) 555-1212@mail.test", "555-1212")]
+    [InlineData("us,jp,uk,br,in,ca,au", "Tel: 020 7946 0123@mail.test", "020 7946")]
+    public void AValueThatReachesIntoALongerAddress_IsProtectedWhole_WhateverTheEmailCategory(string packs, string text, string leftover)
+    {
+        foreach (bool emailOn in new[] { true, false })
+        {
+            string written = Write(packs.Split(','), text, emailOn)!;
+            Assert.DoesNotContain(leftover, written, StringComparison.Ordinal);
+            Assert.DoesNotContain("0123", written, StringComparison.Ordinal);
+            Assert.StartsWith("Tel: ", written, StringComparison.Ordinal);
+        }
+    }
 }

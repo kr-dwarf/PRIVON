@@ -17,6 +17,18 @@ public static class GlobalNameParticles
     /// Where a name ends once the particles that END it are dropped: a name is cut before the label of the next field ("Jane van der Address: ..."), and the particles read ahead of that word are not part of
     /// the name ("a replaced span is the value and nothing else"). <paramref name="end"/> is the end offset of the name read so far in <paramref name="value"/>; <paramref name="dropped"/> is the number of words removed.
     /// </summary>
+    /// <summary>True when every word of <paramref name="name"/> is a particle (nothing is left of a surname that began with particles once the words cut off at the end are dropped).</summary>
+    public static bool AllParticles(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        foreach (var word in name.Split([' ', '\u00A0'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!Words.Contains(word)) return false;
+        }
+
+        return true;
+    }
+
     public static int TrimTrailing(string value, int end, out int dropped)
     {
         ArgumentNullException.ThrowIfNull(value);

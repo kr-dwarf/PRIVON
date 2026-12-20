@@ -600,6 +600,10 @@ public static class InName
     private static readonly Regex Relation = InPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:s/o|d/o|w/o|c/o|son[ ]of|daughter[ ]of|wife[ ]of|care[ ]of)[ ]{1,2}(?<v>" + Tokens + ")");
 
+    // COMMON-WP01 D1: a SURNAME that begins with a lower-case particle ("Surname: van der Berg"): the label names a surname, the first word is a particle and a capitalised word follows.
+    private static readonly Regex SurnameLed = InPatterns.Make(
+        @"(?<![\p{L}\p{N}_])(?i:last[ ]name|surname)" + InPatterns.GapReq + "(?<v>(?:" + GlobalNameParticles.Alternation + "[ ])+" + Tokens + ")");
+
     private static readonly Regex Role = InPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:applicant|customer|patient|beneficiary|nominee|cardholder)" + InPatterns.GapReq + "(?<v>" + Tokens + ")");
 
@@ -618,7 +622,7 @@ public static class InName
     private static bool IsRelationWord(string token, string text, int after) =>
         token.Length == 1 && token[0] is 'S' or 'D' or 'W' or 'C' && after + 1 < text.Length && text[after] == '/' && text[after + 1] is 'o' or 'O';
 
-    private static void Add(List<InHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level)
+    private static void Add(List<InHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level, bool led = false)
     {
         foreach (Match m in pattern.Matches(text))
         {
@@ -640,6 +644,7 @@ public static class InName
 
             end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
             words -= dropped;
+            if (led && GlobalNameParticles.AllParticles(value[..end])) continue;
             if (words < minimumWords) continue;
             hits.Add(new InHit(v.Index, end, value[..end], level, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
@@ -651,6 +656,7 @@ public static class InName
         Add(hits, Specific, text, 1, RiskLevel.Level2);
         Add(hits, Relation, text, 1, RiskLevel.Level2);
         Add(hits, Role, text, 2, RiskLevel.Level2);
+        Add(hits, SurnameLed, text, 1, RiskLevel.Level2, led: true);
         Add(hits, Generic, text, 1, RiskLevel.Level1);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
         Add(hits, Honorific, text, 1, RiskLevel.Level1);
         return InHits.Merge(hits);

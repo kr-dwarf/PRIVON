@@ -21,6 +21,14 @@ public sealed class CommonNameProtectionTests
     }
 
     [Theory, MemberData(nameof(Combinations))]
+    public void ASurnameThatStartsWithAParticle_IsReplacedWhole_WhateverPacksAreOn(string packs)
+    {
+        var pipeline = CommonWpRig.Pipeline(packs.Split(','));
+        Assert.Equal("Surname: [이름1]", CommonWpRig.Write(pipeline, "Surname: van der Berg"));
+        Assert.Equal("Last name: [이름1]. Thanks!", CommonWpRig.Write(pipeline, "Last name: de la Cruz. Thanks!"));
+    }
+
+    [Theory, MemberData(nameof(Combinations))]
     public void TheSurroundingSentenceAndTheOtherBoundaries_AreKept(string packs)
     {
         var pipeline = CommonWpRig.Pipeline(packs.Split(','));

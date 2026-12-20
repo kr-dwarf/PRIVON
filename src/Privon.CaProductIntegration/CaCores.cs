@@ -743,6 +743,10 @@ public static class CaName
         @"nom[ ]du[ ](?:client|titulaire|patient|membre|b(?:é|e\p{M}?)n(?:é|e\p{M}?)ficiaire|demandeur)|nom[ ]de[ ]la[ ](?:cliente|titulaire|patiente|demanderesse)|nom[ ]de[ ]l['’](?:employ(?:é|e\p{M}?)e?|abonn(?:é|e\p{M}?)e?))" +
         CaPatterns.GapReq + "(?<v>" + Tokens + ")");
 
+    // COMMON-WP01 D1: a SURNAME that begins with a lower-case particle ("Surname: van der Berg"): the label names a surname, the first word is a particle and a capitalised word follows.
+    private static readonly Regex SurnameLed = CaPatterns.Make(
+        @"(?<![\p{L}\p{N}_])(?i:last[ ]name|family[ ]name|surname|nom[ ]de[ ]famille)" + CaPatterns.GapReq + "(?<v>(?:" + GlobalNameParticles.Alternation + "[ ])+" + Tokens + ")");
+
     private static readonly Regex Role = CaPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:applicant|customer|client|patient|beneficiary|cardholder|titulaire)" + CaPatterns.GapReq + "(?<v>" + Tokens + ")");
 
@@ -757,7 +761,7 @@ public static class CaName
         "OHIP", "PHN", "RAMQ", "DL", "Customer", "Client", "Applicant", "Patient", "Titulaire", "Card", "Carte",
     };
 
-    private static void Add(List<CaHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level)
+    private static void Add(List<CaHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level, bool led = false)
     {
         foreach (Match m in pattern.Matches(text))
         {
@@ -779,6 +783,7 @@ public static class CaName
 
             end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
             words -= dropped;
+            if (led && GlobalNameParticles.AllParticles(value[..end])) continue;
             if (words < minimumWords) continue;
             hits.Add(new CaHit(v.Index, end, value[..end], level, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
@@ -789,6 +794,7 @@ public static class CaName
         var hits = new List<CaHit>();
         Add(hits, Specific, text, 1, RiskLevel.Level2);
         Add(hits, Role, text, 2, RiskLevel.Level2);
+        Add(hits, SurnameLed, text, 1, RiskLevel.Level2, led: true);
         Add(hits, Generic, text, 1, RiskLevel.Level1);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
         Add(hits, Honorific, text, 1, RiskLevel.Level1);
         return CaHits.Merge(hits);

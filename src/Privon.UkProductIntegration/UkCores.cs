@@ -810,6 +810,10 @@ public static class UkName
         UkPatterns.Before + @"(?i:full[ ]name|first[ ]name|last[ ]name|given[ ]name|family[ ]name|middle[ ]name|forename|surname|patient(?:[ ]name)?|customer[ ]name|account[ ]holder(?:[ ]name)?)" +
         UkPatterns.GapReq + "(?<v>" + Tokens + ")");
 
+    // COMMON-WP01 D1: a SURNAME that begins with a lower-case particle ("Surname: van der Berg"): the label names a surname, the first word is a particle and a capitalised word follows.
+    private static readonly Regex SurnameLed = UkPatterns.Make(
+        UkPatterns.Before + @"(?i:last[ ]name|family[ ]name|surname)" + UkPatterns.GapReq + "(?<v>(?:" + GlobalNameParticles.Alternation + "[ ])+" + Tokens + ")");
+
     private static readonly Regex Generic = UkPatterns.Make(
         UkPatterns.Before + @"(?i:name)" + UkPatterns.GapReq + "(?<v>" + Tokens + ")");
 
@@ -822,7 +826,7 @@ public static class UkName
         "Post", "UTR", "Licence", "License", "Driving", "Number", "Name", "Surname", "Forename", "Contact", "Reference", "Ref", "Tax", "NI", "NINO",
     };
 
-    private static UkHit? Build(Group v, RiskLevel level, DetectionConfidence confidence)
+    private static UkHit? Build(Group v, RiskLevel level, DetectionConfidence confidence, bool led = false)
     {
         // Keep the leading tokens up to the first word that names another field.
         string value = v.Value;
@@ -842,6 +846,7 @@ public static class UkName
 
         end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
         tokens -= dropped;
+        if (led && GlobalNameParticles.AllParticles(value[..end])) return null;
         if (tokens == 0 || end == 0) return null;
         string kept = value[..end];
         return new UkHit(v.Index, kept.Length, kept, level, confidence, ResolutionEvidence.SC);
@@ -853,6 +858,11 @@ public static class UkName
         foreach (Match m in Specific.Matches(text))
         {
             if (Build(m.Groups["v"], RiskLevel.Level2, DetectionConfidence.Medium) is { } h) hits.Add(h);
+        }
+
+        foreach (Match m in SurnameLed.Matches(text))
+        {
+            if (Build(m.Groups["v"], RiskLevel.Level2, DetectionConfidence.Medium, led: true) is { } h) hits.Add(h);
         }
 
         foreach (Match m in Generic.Matches(text))
