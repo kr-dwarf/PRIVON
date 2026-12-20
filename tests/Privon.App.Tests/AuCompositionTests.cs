@@ -12,11 +12,11 @@ using Privon.Windows;
 
 namespace Privon.App.Tests;
 
-// SYNTHETIC DATA ONLY (PRIVON 0.4.6, AU-WP01). The real PrivonAppComposition graph with the Australia owner layered over the India, Brazil, United Kingdom, Japan and U.S. owners. It
+// SYNTHETIC DATA ONLY (PRIVON 0.4.6, AU-WP01). The real PrivonAppComposition graph with the Australia owner layered over the Canada, India, Brazil, United Kingdom, Japan and U.S. owners. It
 // constructs the real clipboard / foreground monitors, so it belongs to the native-test class list (isolated QA account only; see .github/windows-native-test-classes.txt).
 public sealed class AuCompositionTests : IDisposable
 {
-    private const string AuText = "SIN: 123 456 782\nTel: +1 416 555 0199";
+    private const string AuText = "TFN: 123 456 782\nTel: 0412 345 678";
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "InComposition", Guid.NewGuid().ToString("N"));
     private readonly List<IDisposable> _disposables = [];
@@ -57,7 +57,7 @@ public sealed class AuCompositionTests : IDisposable
         Assert.True(composition.CountryChoices!.AuOffered);
         composition.CountryChoices.SetAu(true);
 
-        var found = composition.DetectionPipelineSource!().Detect(AuText).Candidates.Count(c => c.DetectorId.Value.StartsWith("ca.", StringComparison.Ordinal));
+        var found = composition.DetectionPipelineSource!().Detect(AuText).Candidates.Count(c => c.DetectorId.Value.StartsWith("au.", StringComparison.Ordinal));
         Assert.True(found >= 2);                                                        // the very next scan runs the Australia pack
     }
 
