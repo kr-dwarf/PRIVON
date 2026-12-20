@@ -16,11 +16,11 @@
 - **실행 환경:** Windows 11 x64. 설치 프로그램·자동 업데이트·계정이 없는 휴대용 ZIP입니다. 모든 처리는 PC 안에서 이루어집니다.
 - **범위:** 클립보드 우선입니다. 붙여넣기와 전송은 사용자가 직접 하며, PRIVON은 전송을 막지 않고 AI 앱 입력창에 최종적으로 무엇이 들어가는지는 보장하지 않습니다.
 - **지원하지 않는 동작·알려진 한계:** [PRIVON이 보장하지 않는 것](#privon이-보장하지-않는-것)과 [검증 현황](#검증-현황)을 보세요. 예: 시크릿/토큰은 인식되는 키 이름이 있어야 탐지하고, Claude Desktop은 비패키지·Anthropic 서명 빌드여야 하며, 보호 쓰기가 실패하면 원문이 클립보드에 남을 수 있습니다.
-- **국가 팩:** 미국·일본·영국 탐지는 선택 사항이며 직접 켜기 전에는 꺼져 있습니다. 브라질 탐지(같은 규칙)는 v0.4.3-beta에서 새로 추가되었으며, v0.4.2-beta 이하에는 브라질 팩이 없습니다. 인도 탐지(같은 규칙)는 v0.4.4-beta에서 새로 추가되었으며, v0.4.3-beta 이하에는 인도 팩이 없습니다. 캐나다 탐지(같은 규칙)는 v0.4.5-beta에서 새로 추가되었으며, v0.4.4-beta 이하에는 캐나다 팩이 없습니다.
-- **상태:** 베타. 이 문서는 2026년 12월 20일(KST) **pre-release**로 공개된 v0.4.5-beta 계열을 설명합니다. 무엇이 검증되었고 무엇이 아닌지는 [공개 기록](#공개-기록)과 [검증 현황](#검증-현황)을 보세요. 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
+- **국가 팩:** 미국·일본·영국 탐지는 선택 사항이며 직접 켜기 전에는 꺼져 있습니다. 브라질 탐지(같은 규칙)는 v0.4.3-beta에서 새로 추가되었으며, v0.4.2-beta 이하에는 브라질 팩이 없습니다. 인도 탐지(같은 규칙)는 v0.4.4-beta에서 새로 추가되었으며, v0.4.3-beta 이하에는 인도 팩이 없습니다. 캐나다 탐지(같은 규칙)는 v0.4.5-beta에서 새로 추가되었으며, v0.4.4-beta 이하에는 캐나다 팩이 없습니다. 호주 탐지(같은 규칙)는 v0.4.6-beta에서 새로 추가되었으며, v0.4.5-beta 이하에는 호주 팩이 없습니다.
+- **상태:** 베타. 이 문서는 2026년 12월 20일(KST) **pre-release**로 공개된 v0.4.6-beta 계열을 설명합니다. 무엇이 검증되었고 무엇이 아닌지는 [공개 기록](#공개-기록)과 [검증 현황](#검증-현황)을 보세요. 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
 
 > PRIVON은 실사용 환경에서의 검증을 위해 배포되는 공개 베타입니다. 1.0 수준의 안정성을
-> 보장하지는 않습니다. 이 문서는 v0.4.5-beta 릴리스 계열을 설명하며, 이 계열은 pre-release로
+> 보장하지는 않습니다. 이 문서는 v0.4.6-beta 릴리스 계열을 설명하며, 이 계열은 pre-release로
 > 공개되었으나 릴리스 검증이 끝나지 않았습니다([검증 현황](#검증-현황) 참고). 이전 버전인
 > v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta는 이미 GitHub에 공개되었습니다(아래 공개 기록 참고). 실제로 공개된 릴리스는
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) 페이지에서 확인하세요.
@@ -85,22 +85,22 @@ PRIVON은 Windows용 로컬 우선(local-first) 개인정보 보호 유틸리티
 
 ## 지원 범위
 
-- Windows 11 (64비트, win-x64) — v0.4.5-beta의 QA 대상입니다(릴리스 검증은 끝나지 않았습니다. 검증 현황 참고).
-  이전 베타 릴리스는 Windows 10 / 11로 기록되었으며, v0.4.5-beta에 대해 Windows 10 검증을
+- Windows 11 (64비트, win-x64) — v0.4.6-beta의 QA 대상입니다(릴리스 검증은 끝나지 않았습니다. 검증 현황 참고).
+  이전 베타 릴리스는 Windows 10 / 11로 기록되었으며, v0.4.6-beta에 대해 Windows 10 검증을
   새로 주장하지 않습니다.
 - 데스크톱 대상: 현재 허용된 **ChatGPT Windows Desktop Microsoft Store 패키지 ID**와
   인증된 **Claude Desktop** 앱: 패키지가 아닌(MSIX/Store가 아닌) Claude 실행 파일 중 Authenticode
   서명이 신뢰되고 서명자가 "Anthropic, PBC"인 것만 해당합니다. MSIX/Store 패키지로 설치된 Claude
   Desktop, 서명이 없거나 다른 서명의 빌드, 이름만 비슷한 실행 파일과 인식되지 않는 ID는 허용하지
   않으며, 그런 앱이 전경일 때 한 복사는 처리되지 않습니다. **검증 상태:** ChatGPT 데스크톱 경로는
-  v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta와 v0.4.5-beta 후보(영국·브라질·인도·캐나다 값 포함)에서 실제 기기로 관찰했고, 패키지가 아닌 Claude Desktop 경로는
+  v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta와 v0.4.6-beta 후보(영국·브라질·인도·캐나다·호주 값 포함)에서 실제 기기로 관찰했고, 패키지가 아닌 Claude Desktop 경로는
   **구현되어 있으나 실제 기기에서 검증하지 못했습니다** — 영국·브라질 값이든 그 밖의 값이든 마찬가지입니다(QA에 쓸 해당
   설치가 없었습니다).
 - Chrome 웹 대상: 승인된 PRIVON Chrome 확장 프로그램과 인증된 로컬 연결을 통해 접근한
   `https://chatgpt.com`, `https://claude.ai`, `https://gemini.google.com`,
   `https://grok.com`, `https://chat.deepseek.com`만 지원합니다. 다른 origin은 지원하지 않습니다.
   **검증 상태:** 확장 프로그램과 권한 부여 로직은 자동화 테스트로 다루지만, 이 경로는 v0.4.1-beta,
-  v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta에서 영국·브라질·인도·캐나다 값이든 그 밖의 값이든 **실제 브라우저로 검증하지 못했습니다** — 구현되었으나 검증되지
+  v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta에서 영국·브라질·인도·캐나다·호주 값이든 그 밖의 값이든 **실제 브라우저로 검증하지 못했습니다** — 구현되었으나 검증되지
   않은 것으로 보세요.
 - **위 검증 상태를 읽는 법:** 검증 상태는 무엇이 검증되었고 이 프로젝트가 무엇을 주장하는지를 말할 뿐, 켜고 끄는 스위치가
   아닙니다. 제품은 패키지가 아닌 Claude Desktop 경로와 Chrome 웹 경로를 비활성화하지 않습니다. 전경 신원이나 인증된 Chrome
@@ -137,7 +137,8 @@ PRIVON이 현재 감지·보호를 시도하는 항목은 다음과 같습니다
 v0.4.3-beta에는 네 번째로
 [브라질](#브라질-개인정보-탐지-선택-사항-기본-꺼짐)이 추가되었고, v0.4.4-beta는 다섯 번째로
 [인도](#인도-개인정보-탐지-선택-사항-기본-꺼짐)를 더하고, v0.4.5-beta는 여섯 번째로
-[캐나다](#캐나다-개인정보-탐지-선택-사항-기본-꺼짐)를 더합니다.
+[캐나다](#캐나다-개인정보-탐지-선택-사항-기본-꺼짐)를 더하고, v0.4.6-beta는 일곱 번째로
+[호주](#호주-개인정보-탐지-선택-사항-기본-꺼짐)를 더합니다.
 
 > 위 항목이라도 문맥에 따라 놓치거나 다르게 판단될 수 있습니다. PRIVON은 "완벽한 탐지"를
 > 목표로 하지 않으며, 아래 [PRIVON이 보장하지 않는 것](#privon이-보장하지-않는-것)을 함께
@@ -189,7 +190,7 @@ PRIVON 트레이 아이콘을 마우스 오른쪽 버튼으로 클릭 → **Sett
   보호하지 않을 특정 값)
 - 보호 범위를 기본값(모든 항목 켜짐)으로 초기화
 - 예외 목록 초기화
-- 미국·일본·영국 개인정보 탐지 켜기/끄기 (각각 직접 켜기 전에는 꺼져 있습니다. 아래 참고). v0.4.3-beta는 브라질에, v0.4.4-beta는 인도에, v0.4.5-beta는 캐나다에 같은 스위치를 더합니다.
+- 미국·일본·영국 개인정보 탐지 켜기/끄기 (각각 직접 켜기 전에는 꺼져 있습니다. 아래 참고). v0.4.3-beta는 브라질에, v0.4.4-beta는 인도에, v0.4.5-beta는 캐나다에, v0.4.6-beta는 호주에 같은 스위치를 더합니다.
 - 설정한 값은 로컬에 저장되며 재시작 후에도 유지됩니다
 - PRIVON의 암호화된 로컬 저장소를 현재 사용할 수 없는 경우, 설정 변경이 저장된 것처럼
   거짓으로 표시하지 않고 이 저하된(degraded) 상태를 정직하게 보여줍니다
@@ -366,7 +367,7 @@ IBAN 규칙은 1차 출처로 대조하지 않았습니다. NHS/Health and Care 
 
 ### 호주 개인정보 탐지 (선택 사항, 기본 꺼짐)
 
-> **v0.4.6-beta 후보에서 새로 추가되었습니다**(작업 패키지 AU-WP01, 미공개). v0.4.5-beta 이하에는 없습니다.
+> **v0.4.6-beta에서 새로 추가되었습니다**(작업 패키지 AU-WP01, pre-release로 공개). v0.4.5-beta 이하에는 없습니다.
 
 호주 탐지는 새로 설치해도, 업데이트해도 **자동으로 켜지지 않습니다.** 켜려면 설정을 열고 **Country Scope**에서 **Australia personal information detection**을 체크합니다. 다른 나라와 별도의 설정입니다. 이전에 복사한 글은 다시 검사하지 않습니다. 영어 라벨과 ASCII 숫자만 지원하며 다른 문자는 **지원하지 않습니다.**
 
@@ -453,7 +454,7 @@ PRIVON은 다음을 보장하거나 주장하지 않습니다.
   Windows 클립보드 기록, 클라우드/동기화 기능, 휴대폰 연동·원격 클립보드 도구, 서드파티 클립보드
   관리자)에도 남을 수 있으며, PRIVON은 그곳에서 원문을 지우지 않습니다. 이 잔여 노출(내부 명칭
   O-3)은 아직 해결되지 않았습니다.
-- composer까지 포함한 "검증됨" 상태. v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta에서 "verified"로 표시되는 상태는 클립보드 재작성과
+- composer까지 포함한 "검증됨" 상태. v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta에서 "verified"로 표시되는 상태는 클립보드 재작성과
   그 재확인만을 뜻합니다. composer에 들어간 텍스트를 다시 읽거나 대조했다는 보고는 하지 않으며,
   composer 수준의 확인은 공개된 상태 표시에 포함되어 있지 않습니다.
 
@@ -549,7 +550,7 @@ Issue 또는 Discussions 탭으로 알려주세요.
 
 ### 요구 사항
 
-- Windows 11 x64 (v0.4.5-beta의 QA 예정 대상이며, 이전 릴리스는 Windows 10/11로
+- Windows 11 x64 (v0.4.6-beta의 QA 예정 대상이며, 이전 릴리스는 Windows 10/11로
   기록되었습니다)
 - .NET 10 SDK
 
@@ -588,10 +589,10 @@ tree가 clean한지 검사하고, 정확한 Git commit에 고정된 격리된 de
 ZIP + SHA-256 체크섬을 생성합니다. `-Version`은 필수이며 기본값이 없습니다.
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.4.5-beta"
+.\tools\publish-release.ps1 -Version "0.4.6-beta"
 ```
 
-(위 명령은 호출 형태를 보여줍니다. 공개된 v0.4.5-beta 패키지는 이 방법으로 만들었습니다([공개 기록](#공개-기록) 참고). 이 스크립트는
+(위 명령은 호출 형태를 보여줍니다. 공개된 v0.4.6-beta 패키지는 이 방법으로 만들었습니다([공개 기록](#공개-기록) 참고). 이 스크립트는
 ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리스 계열에는 자동 업데이트가 없습니다.)
 
 ---
@@ -624,6 +625,15 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
 
 이 검증은 테스트된 범위와 조건 안에서의 결과이며, "모든 환경에서 완벽하게 동작함"을
 의미하지 않습니다.
+
+> **v0.4.6-beta(호주 팩) 검증 현황: 부분 완료 — pre-release로 공개되었고 release gate는 끝나지 않았습니다.**
+> 공개 commit은 `b2cd5803da0d15592a56bccfa2069f3c395b67e2`(pull request #28의 squash 병합)이며 `src`와 `extension` 트리는 QA한 commit `b1706b5`와 같습니다(`tools`·`.github`·`third-party`도 그 뒤로 변경 없음, README·`docs/release-gate.md`·시험 파일 1개만 다름).
+> 마지막 pull request head에서 빌드, 안전 테스트, CodeQL, 관리 테스트가 GitHub Actions에서 통과했습니다(검사 9개 중 9개, 실패 0).
+> 후보 `au2`의 격리 QA에서 12개 테스트 프로젝트가 통과했고(`Privon.App.Tests`의 실패 1건은 캐나다 값이 남은 시험 오류로, 시험만 고쳤으며 고친 시험 소스가 후속 실행에서 App 테스트 3,301건을 모두 통과),
+> 실기기 시험(합성 값, ChatGPT 데스크톱 경로)은 호주 단독 41/41, 모든 국가 팩 42/42, 호주 끔, 재시작, 손상 기록 복구, 새 설치 트레이 줄이 기대대로였습니다. QA 전에 찾은 보호 누락 3건(라벨 붙은 2-3-3 TFN, 글자 뒤 공백이 있는 면허, `van der` 이름)은 재현 시험을 먼저 만들어 고쳤습니다.
+> **검증하지 못한 것:** 공개 ZIP 자체의 실기기 실행(같은 제품 소스로 만든 QA 후보로 확인), 처리 중 종료, ChatGPT 입력창의 매우 긴 붙여넣기, Chrome 웹 경로, 비패키지 Claude Desktop, CPU·메모리 사용, Windows 10,
+> 라벨 없는 묶음 번호 질문의 실사용 비율, 2차 근거인 TFN·Medicare 검사의 정확도(ATO·Services Australia 페이지를 읽지 못함). O-3은 열려 있으며 호주의 최고 민감도 값에도 적용됩니다. 0.4.7로 남기는 한계: 호주를 끄면 다른 팩의 이름 읽기가
+> `Jane van der Berg`의 이름 첫 부분만 치환합니다(v0.4.5-beta와 같은 코드). 미국·영국 팩이 이메일과 겹치는 값을 넓히지 않는 점과 두 나라의 주소 값이 이메일 모양 글에 붙을 때 호스트 조각이 남을 수 있는 점은 [release-gate.md](docs/release-gate.md)를 보세요.
 
 > **v0.4.5-beta(캐나다 팩, 인접 정보 경계 수정) 검증 현황: 부분 완료 — pre-release로 공개되었고 release gate는 끝나지 않았습니다.**
 > 공개된 커밋은 `5941a662a65f0196d93bc7aaa6419fde0b2a4b0d`이며, `src`·`tests`·`extension`·`tools`·`.github`·`third-party` 트리와 `LICENSE`는 QA 후보 `ca3`(`d64185cefd3146ab91d9ac0c418a0dc64c114ece`)와 같습니다(문서 2개만 다릅니다).
@@ -769,6 +779,16 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
   비패키지 Claude Desktop 포함)은 릴리스 노트와 [docs/release-gate.md](docs/release-gate.md)에 적혀 있습니다.
 <!-- PROVENANCE_CHECKED 2026-12-17: 위 v0.4.4-beta 값은 공개 GitHub Release(게시 시각, prerelease), tag(commit 56218b6), 릴리스 ZIP을 새로 내려받은 값(69,762,986 바이트, SHA-256 78ca70cf...0e42)을 .sha256 자산 내용과 대조했습니다. -->
 
+**v0.4.6-beta**
+
+- 2026년 12월 20일(KST) GitHub Releases에 pre-release로 공개되었습니다(2026-12-20T12:50:36Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.6-beta>
+- tag 대상 commit: `b2cd5803da0d15592a56bccfa2069f3c395b67e2` (`main` commit)
+- 릴리스 ZIP `PRIVON-0.4.6-beta-win-x64.zip`(69,821,963 bytes) SHA-256:
+  `26b64c7bab5f95546410d0fd4f966f2e766c0af2437030c362a5e7872bff7225`
+- 이 릴리스는 전체 release gate 통과로 표시되지 않았습니다. 열린 항목과 검증하지 못한 항목(실제 기기의 처리 중 종료, 실제 기기에서 검증하지 못한 Chrome 웹 경로와 비패키지 Claude Desktop 포함)은 릴리스 노트와 [docs/release-gate.md](docs/release-gate.md)에 있습니다.
+<!-- PROVENANCE_CHECKED 2026-12-20: 위 v0.4.6-beta 값은 공개 GitHub Release(게시 시각, prerelease), tag(commit b2cd580), 릴리스 ZIP을 새로 내려받은 값(69,821,963 바이트, SHA-256 26b64c7b...7225)을 .sha256 자산 내용과 비교해 확인했습니다. -->
+
 **v0.4.5-beta**
 
 - 2026년 12월 20일(KST) GitHub Releases에 pre-release로 공개되었습니다(2026-12-19T15:20:39Z):
@@ -786,7 +806,7 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
 
 - [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — 공개된 버전, ZIP, SHA-256 체크섬
 - [Release gate](docs/release-gate.md) — 검증된 것과 아닌 것, 열린 위험
-- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) · [India pack](docs/in-pack.md) · [Canada pack](docs/ca-pack.md) · [Australia pack (0.4.6 후보, 미공개)](docs/au-pack.md)
+- [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) · [India pack](docs/in-pack.md) · [Canada pack](docs/ca-pack.md) · [Australia pack](docs/au-pack.md)
 - [GitHub 릴리스 매뉴얼](docs/github-release-manual.md) — 버전을 만들고 검증하고 공개하는 절차
 - [QA 환경](docs/qa-environment.md) — 실기기 QA를 안전하게 수행하는 방법
 - [기여 안내](CONTRIBUTING.md) · [보안 정책](SECURITY.md)
