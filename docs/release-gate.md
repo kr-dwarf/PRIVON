@@ -590,7 +590,7 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 
 ## 0.4.6 (호주 팩) 후보 상태 (2026-12-20, 진행 중, 미공개)
 
-**0.4.6-beta는 공개되지 않았다.** 이 절은 후보 단계 기록이며 release gate 통과 판정이 아니다. 범위와 근거는 [au-pack.md](au-pack.md). 위의 0.4.5-beta 판정과 기록은 그대로 보존한다.
+**0.4.6-beta는 공개되지 않았다.** 이 절은 후보 단계 기록이며 release gate 통과 판정이 아니다(병합·Release Draft까지만 진행, 태그·공개는 Controller 승인 대기). 범위와 근거는 [au-pack.md](au-pack.md). 위의 0.4.5-beta 판정과 기록은 그대로 보존한다.
 
 | 항목 | 상태 |
 |---|---|
@@ -598,5 +598,8 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 | 변경 범위 | 공유 해결기·`GlobalEmailAddressSpans`·다른 팩 코드는 변경하지 않았다. 추가만: `CountryPack.Australia = 6`, `au.*` 8개 id(순위 47·154·174·175·192·321·341·361), `PiiType` 51–54(어간 `TFN`·`AU-MEDICARE`·`AU-PASSPORT`·`AU-LICENCE`), 새 어셈블리 `Privon.AuProductIntegration`, App의 설정·트레이·구성 연결(소유자 층 Us→Jp→Uk→Br→In→Ca→Au) |
 | 개발 계정 T0 | Au 223 + Detection 1,164 + Ca 484 + In 443 + Br 408 + Uk 387 통과, 실패 0. 가짜 소스 App 시험(`AuProtectionPolicyTests`·`CaProtectionPolicyTests`·`LongInputCoordinatorTests` 등) 163 통과 |
 | 독립 검토 | Opus 1차(`110dc97`): **변경 필요** — 중요 2건: ① 호주 월·개수 단어 목록이 영어뿐이라 모든 팩 ON에서 프랑스어 날짜·개수(`12 mars`, `12 pièces`)가 캐나다 값에서 잘려 있던 것을 호주가 더 긴 후보로 되가져옴(캐나다 경계 회귀) ② Medicare 개인 참조번호 앞 공백 자리가 `5 p.m.`·`1 March`의 숫자를 삼킴. **재현 시험을 먼저 만들었고(8건 실패) 수정 후 통과.** 사소한 항목은 문서 정정·한계로 기록 |
-| 미검증 | GitHub CI·CodeQL·T1, 격리 QA는 아직 실행하지 않았다. 호주 형식 중 비공개·미조회 규칙의 실제 정확도, 실기기 동작은 미검증 |
+| 보호 누락 3건 수정 (QA 전, Controller 지시) | 문서에 한계로 적었던 3건을 G1-1 기준으로 판정해 보호 누락으로 처리했다: 라벨 붙은 `TFN: 12 345 678`(2-3-3), `Driver licence: AB 12 345`(글자 뒤 공백), `Full name: Jane van der Berg`(조사). RED 테스트 11건 실패(기록 보존) 후 수정(`b1706b5`), 다른 팩 코드·공유 해결기는 변경하지 않았다 |
+| GitHub | Draft PR #28, 마지막 head `53e2c15`까지 필수 검사·CodeQL(4개 언어)·확장 시험·`Windows managed tests (T1)`·제품 빌드 9/9 성공. 첫 T1(`d588054`)에서 `AuShippedOptInTests` 3건 실패는 캐나다 문면을 남긴 시험 가정 오류(제품 결함 아님)였고 시험만 고쳐 통과 — 첫 실패 기록 보존 |
+| 격리 QA | **`au1`(`48fff33`)은 실행하지 않고 보존**(수정 전 후보). **`au2`(`b1706b5`, `onall-dev`, 2026-12-20):** 실기기 호주 단독 ON 41/41, 일곱 팩 ON 42/42가 기대와 일치(수정 3건 F1–F3 11행 포함, 원문 잔존 없음), 호주 OFF·재시작 유지·기록 손상 fail-closed(일곱 팩 모두 Off 후 호주만 다시 켜기)·새 설치 트레이 `Not Enabled`·설정 창 항목 기본 해제 확인. 테스트 12개 프로젝트 통과, **`Privon.App.Tests` 3,301건 중 1건 실패**(`AuCompositionTests`: 캐나다 복제 문면과 `ca.` 접두사가 남은 시험 오류, 재실행도 같은 줄에서 실패) — 제품 결함이 아니며 `53e2c15`에서 시험만 수정. **`au2t`:** 소스 `53e2c15`의 App.Tests 전체 3,301/3,301 통과(실패 0); 제품 트리(`src`·`extension`·`tools`·`.github`·`third-party`)가 `b1706b5`와 동일하고 ZIP이 같아 au2 실기기 증거를 제품 코드에 대해 승계(Controller 승인). 이탈: au2 테스트 실행 중 Chrome 켜짐(C9), A2(ALL) 첫 시도는 QA 쪽 화면 캡처로 클립보드가 바뀌어 결정이 끝나지 않음(제품 결과로 세지 않고 재복사) |
+| 미검증·한계 | 호주 비공개·미조회 규칙(TFN·Medicare 검증 숫자, 여권·면허 형식)의 실제 정확도, Windows 10, 실제 브라우저, 처리 중 종료는 측정하지 않음. 일곱 팩 ON에서 같은 모양을 먼저 읽는 팩의 어간(`[IN-PASSPORT1]`·`[CA-LICENCE1]`·`[SIN1]`)으로 바뀔 수 있음(원문은 가려짐). **호주 OFF에서 `van der Berg` 같은 조사 이름은 기존 팩(공개 v0.4.5-beta와 같은 코드)이 첫 이름만 치환하고 성이 남는다 — 0.4.7 우선 개선 대상으로 유지.** `Driver licence: is 12345678`(라벨 뒤 낱말)은 읽지 않음. 개발 계정에서 T1 클래스 `AuShippedOptInTests`를 1회 실행한 이탈은 임시 폴더만 쓰고 정리·실제 저장소 미변경 확인 |
 | 열린 항목 | O-3, W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 첫 보호 지연 G2, 처리 중 종료 미측정, US/UK Level 3 이메일 확대 보류, 교차팩 호스트 조각, T1 필수 승격 보류 등 기존 항목은 종결하지 않는다 |

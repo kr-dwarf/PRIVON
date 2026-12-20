@@ -421,6 +421,31 @@ digits only: labels, digits and names in other scripts are **not supported** (te
 - If the copy holds no highest-sensitivity value, **nothing in it is rewritten until you decide** when a question is pending (see [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)).
 - The six countries' records share files. If a record is damaged, all country packs turn off; **check all six switches**. The tray menu's "Canada Detection" line reports saved settings only. What is and is not covered, and the official basis, is in [docs/ca-pack.md](docs/ca-pack.md).
 
+### Australia personal information detection (optional, off by default)
+
+> **New in the v0.4.6-beta candidate** (work package AU-WP01), not published. v0.4.5-beta and earlier do not contain it.
+
+Australia detection is **not enabled automatically** -- not on a new installation and not when you update. To enable it, open Settings, find **Country Scope**, and check **Australia personal information detection**. It has its own setting, separate from the other countries'. It does not re-check text you copied earlier. English labels and ASCII digits only: other scripts are **not supported**.
+
+| Value | What PRIVON needs to recognize it |
+|---|---|
+| Tax file number (TFN) | a label (TFN, tax file number) and 8 or 9 digits: protected at once. **Nine digits in groups of three with no label** that pass the (second-hand) check are asked about first |
+| Medicare number | a label and ten digits (with an optional reference digit): protected at once; the same shape with no label and a passing (second-hand) check is asked about |
+| Passport, driver licence | a label and a wide shape (no state format is claimed: no official text with a format could be read) |
+| Bank account | a label and 5 to 20 digits; a BSB is **not** replaced |
+| Phone number | a mobile (`04…`, `+61 4…`) or a geographic number (`02`, `03`, `07`, `08`); freephone, `13`/`1300` and `190` numbers are not read |
+| Address | a street number, the parts after it, and a **state with a postcode that belongs to it**; a postcode alone is asked about |
+| Name | a name label or, as a question, an honorific |
+
+**Things to know:**
+
+- ABN, ACN, ARBN and BSB are public business and branch identifiers and are **not protected** in this version.
+- The TFN and Medicare checks are second-hand (the official algorithms could not be read), so they are used only to decide whether to **ask** about a number with no label; nine or ten digits written together with no label are not read.
+- **The text next to a value is kept.** A date, a time, a count or a word of the sentence next to a value stays as written; when an input is ambiguous it is protected rather than cut.
+- With every country on, a shape another country's pack also reads (a passport or licence label, say) may carry that pack's placeholder; the original is covered either way.
+- A name written with a particle such as `van der Berg` is protected whole when Australia is on. With Australia off, the other packs' name reading (unchanged since v0.4.5-beta) replaces only the first name; improving it is planned for 0.4.7.
+- The seven countries' records share files. If a record is damaged, all country packs turn off; **check all seven switches**. Details and the official basis: [docs/au-pack.md](docs/au-pack.md).
+
 ### Chrome connection and reconnection
 
 - **Not connected:** On a fresh installation, PRIVON performs one read-only readiness
