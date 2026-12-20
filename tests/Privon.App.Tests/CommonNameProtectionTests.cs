@@ -29,3 +29,18 @@ public sealed class CommonNameProtectionTests
         Assert.DoesNotContain("Jane", CommonWpRig.Write(pipeline, "Full name: Jane der")!, StringComparison.Ordinal);
     }
 }
+
+// Review (Opus, COMMON-WP01): the name must not run into the National Insurance number written after it.
+public sealed class CommonNameBeforeNationalInsuranceTests
+{
+    [Theory]
+    [InlineData("uk")]
+    [InlineData("us,jp,uk,br,in,ca")]
+    [InlineData("us,jp,uk,br,in,ca,au")]
+    public void ANameWithParticlesFollowedByANationalInsuranceNumber_LeavesNeitherInClear(string packs)
+    {
+        string written = CommonWpRig.Write(CommonWpRig.Pipeline(packs.Split(',')), "Full name: Jane van der Berg NI AB 12 34 56 C")!;
+        Assert.DoesNotContain("12 34 56", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("Berg", written, StringComparison.Ordinal);
+    }
+}

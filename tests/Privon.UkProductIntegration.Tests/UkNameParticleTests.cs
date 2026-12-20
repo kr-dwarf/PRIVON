@@ -34,3 +34,23 @@ public sealed class UkNameParticleTests
     [InlineData("Full name: Jane van der Address: 5 Main St", "Jane")]
     public void AParticleNoCapitalisedWordFollowsIsNotPartOfTheName(string text, string name) => Assert.Equal([name], Names(text));
 }
+
+// Review (Opus, COMMON-WP01): a name that now runs through its particles must still end before the label of the next field. "NI" (National Insurance) is such a label: without it the name
+// read "Jane van der Berg NI AB" and beat the NINO that follows, leaving its digits in clear.
+public sealed class UkNameBeforeNationalInsuranceTests
+{
+    private static List<DetectionCandidate> Run(string text) =>
+        UkIntegrationCandidates.CreateDetectors().SelectMany(d => d.Detect(new DetectionContext(NormalizedView.Build(text)))).ToList();
+
+    [Theory]
+    [InlineData("Full name: Jane van der Berg NI AB 12 34 56 C", "Jane van der Berg", "AB 12 34 56 C")]
+    [InlineData("Full name: Jane Berg NI AB 12 34 56 C", "Jane Berg", "AB 12 34 56 C")]
+    [InlineData("Full name: Jane van der Berg NINO AB 12 34 56 C", "Jane van der Berg", "AB 12 34 56 C")]
+    public void ANameEndsBeforeTheNiLabelOfTheNextField_SoTheNationalInsuranceNumberIsStillRead(string text, string name, string nino)
+    {
+        var found = Run(text);
+        Assert.Equal(name, text.Substring(found.Single(c => c.DetectorId!.Value == "uk.name").Span.Start, found.Single(c => c.DetectorId!.Value == "uk.name").Span.Length));
+        var n = found.Single(c => c.DetectorId!.Value == "uk.nino");
+        Assert.Equal(nino, text.Substring(n.Span.Start, n.Span.Length));
+    }
+}

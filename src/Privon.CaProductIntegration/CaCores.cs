@@ -753,7 +753,7 @@ public static class CaName
     private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
     {
         "SIN", "NAS", "Passport", "Passeport", "Phone", "Tel", "Tél", "Telephone", "Téléphone", "Cell", "Mobile", "Fax", "Contact", "WhatsApp", "Email", "E-mail", "Courriel",
-        "Address", "Adresse", "DOB", "Date", "Account", "Compte", "Health", "Licence", "License", "Permis", "Postal", "Code", "Province", "Street", "Rue", "Name", "Nom", "Prénom",
+        "Address", "Adresse", "DOB", "Date", "Account", "Compte", "Health", "NI", "NINO", "Licence", "License", "Permis", "Postal", "Code", "Province", "Street", "Rue", "Name", "Nom", "Prénom",
         "OHIP", "PHN", "RAMQ", "DL", "Customer", "Client", "Applicant", "Patient", "Titulaire", "Card", "Carte",
     };
 

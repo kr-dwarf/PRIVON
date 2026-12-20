@@ -819,7 +819,7 @@ public static class UkName
     private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
     {
         "Address", "Phone", "Tel", "Telephone", "Mobile", "Email", "Date", "DOB", "NHS", "National", "Insurance", "Passport", "Account", "Sort", "Postcode",
-        "Post", "UTR", "Licence", "License", "Driving", "Number", "Name", "Surname", "Forename", "Contact", "Reference", "Ref", "Tax",
+        "Post", "UTR", "Licence", "License", "Driving", "Number", "Name", "Surname", "Forename", "Contact", "Reference", "Ref", "Tax", "NI", "NINO",
     };
 
     private static UkHit? Build(Group v, RiskLevel level, DetectionConfidence confidence)

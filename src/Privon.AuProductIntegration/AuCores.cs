@@ -754,7 +754,7 @@ public static class AuName
 
     private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
     {
-        "TFN", "Tax", "Medicare", "Passport", "Phone", "Tel", "Telephone", "Cell", "Mobile", "Fax", "Contact", "WhatsApp", "Email", "E-mail", "Address", "DOB", "Date", "Account", "BSB",
+        "TFN", "Tax", "Medicare", "Passport", "NI", "NINO", "Phone", "Tel", "Telephone", "Cell", "Mobile", "Fax", "Contact", "WhatsApp", "Email", "E-mail", "Address", "DOB", "Date", "Account", "BSB",
         "ABN", "ACN", "Licence", "License", "Postcode", "Postal", "Code", "State", "Street", "Name", "DL", "Customer", "Client", "Applicant", "Patient", "Card",
     };
 

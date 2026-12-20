@@ -610,7 +610,7 @@ public static class InName
     private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
     {
         "PAN", "Aadhaar", "Aadhar", "UID", "UIDAI", "VID", "TAN", "GSTIN", "EPIC", "DL", "Passport", "Mobile", "Mob", "Phone", "Tel", "Contact", "WhatsApp", "Email", "E-mail",
-        "Address", "DOB", "Date", "Account", "IFSC", "UPI", "VPA", "Bank", "Name", "Father", "Mother", "Pincode", "PIN", "Flat", "House", "Plot", "Road", "Street", "Voter",
+        "Address", "DOB", "Date", "Account", "IFSC", "UPI", "NI", "NINO", "VPA", "Bank", "Name", "Father", "Mother", "Pincode", "PIN", "Flat", "House", "Plot", "Road", "Street", "Voter",
         "Licence", "License", "Driving", "Branch", "Customer", "Applicant",
     };
 
