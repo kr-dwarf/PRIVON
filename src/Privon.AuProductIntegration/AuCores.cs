@@ -298,7 +298,8 @@ internal static class AuHits
 /// </summary>
 public static class AuTfn
 {
-    private const string Grouped = "[0-9]{3}" + AuPatterns.SepLoose + "[0-9]{3}" + AuPatterns.SepLoose + "[0-9]{2,3}";
+    // Behind a label the eight-digit number is also read in groups of two, three, three (12 345 678), as well as three, three, two or three (docs/au-pack.md, amendments).
+    private const string Grouped = "[0-9]{3}" + AuPatterns.SepLoose + "[0-9]{3}" + AuPatterns.SepLoose + "[0-9]{2,3}|[0-9]{2}" + AuPatterns.SepLoose + "[0-9]{3}" + AuPatterns.SepLoose + "[0-9]{3}";
 
     private const string LongLabel = @"tax[ ]file[ ](?:number|no\.?|num\.?)";
 
@@ -426,7 +427,7 @@ public static class AuMedicare
 /// </summary>
 public static class AuDrivingLicence
 {
-    private static string Value(bool cut) => "(?<v>[A-Za-z]{0,2}-?(?:[0-9]{5,10}|[0-9]{2,5}(?:" + AuPatterns.MoreDigits(2, 5, cut) + "){1,3}))";
+    private static string Value(bool cut) => "(?<v>(?:[A-Za-z]{0,2}-?|(?-i:[A-Z]{1,2})[ ])(?:[0-9]{5,10}|[0-9]{2,5}(?:" + AuPatterns.MoreDigits(2, 5, cut) + "){1,3}))";
 
     private const string Long =
         @"(?:(?:driver(?:['’]s|s)?|driving)[ ]licen[cs]e(?:[ ](?:card|no\.?|number|num\.?))?|licen[cs]e[ ](?:no\.?|number|num\.?))";
@@ -734,7 +735,7 @@ public static class AuName
     // A full stop is part of a token inside it (J.R.) or after a one- or two-letter abbreviation (J., Jr., Dr., St.). After a longer word it ends the sentence, not the name.
     private const string Token = @"(?:d['’])?\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:(?:\p{L}\p{M}*){1,2}|(?i:Mohd|Moh|Smt|Geo|Chas|Thos|Jas|Robt|Benj|Jno|Ste|Mme|Mlle|Mrs|Prof)))\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
-    private const string Tokens = Token + "(?:[  ](?:(?:de[ ]la|de|du|des|la|le|van|von|di|da)[ ])?" + Token + "){0,4}";
+    private const string Tokens = Token + "(?:[  ](?:(?:van[ ]der|van[ ]den|van[ ]de|von[ ]der|von[ ]dem|der|den|de[ ]la|de|du|des|la|le|van|von|di|da)[ ])?" + Token + "){0,4}";
 
     private static readonly Regex Specific = AuPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:full[ ]name|first[ ]name|last[ ]name|middle[ ]name|given[ ]names?|family[ ]name|legal[ ]name|maiden[ ]name|surname|" +

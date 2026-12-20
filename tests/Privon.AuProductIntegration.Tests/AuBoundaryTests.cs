@@ -113,4 +113,28 @@ public sealed class AuBoundaryTests
     [InlineData("Medicare: 2123456701/2", "2123456701/2")]
     [InlineData("Medicare: 2123 45670 1 2", "2123 45670 1 2")]
     public void AMedicareIrn_IsStillReadWhenNothingAdjacentIsATimeOrADay(string text, string value) => Exactly(text, "au.medicare", value);
+    // ---- AU-WP01 controller order (before QA): the three shapes recorded as limits are checked against G1-1. A value behind its own label that stays in clear is a protection
+    // omission; first failures kept in the record (written before the fix) ----
+
+    [Theory]
+    [InlineData("TFN: 12 345 678", "12 345 678")]
+    [InlineData("Tax file number 12-345-678", "12-345-678")]
+    [InlineData("TFN: 12 345 678 12 March", "12 345 678")]
+    public void ALabelledEightDigitTfnInGroupsOfTwoThreeThree_IsProtected(string text, string value) => Exactly(text, "au.tfn", value);
+
+    [Theory]
+    [InlineData("Driver licence: AB 12 345", "AB 12 345")]
+    [InlineData("DL: AB 12345678", "AB 12345678")]
+    [InlineData("Driver licence: AB12 345", "AB12 345")]
+    [InlineData("Driver licence: 12345678 and more", "12345678")]
+    public void ALabelledLicenceWithABlankAfterItsLetters_IsProtected_AndNeverTakesALowercaseWord(string text, string value) => Exactly(text, "au.driver_licence", value);
+
+    [Theory]
+    [InlineData("Full name: Jane van der Berg", "Jane van der Berg")]
+    [InlineData("Full name: Jan van den Berg", "Jan van den Berg")]
+    [InlineData("Full name: Jane van de Berg", "Jane van de Berg")]
+    [InlineData("Full name: Jane von der Heide", "Jane von der Heide")]
+    [InlineData("Full name: Jane van der Berg. Thanks!", "Jane van der Berg")]
+    [InlineData("Full name: Jane Citizen. Thanks!", "Jane Citizen")]
+    public void ALabelledNameWithACompoundParticle_IsProtectedWhole(string text, string value) => Exactly(text, "au.name", value);
 }
