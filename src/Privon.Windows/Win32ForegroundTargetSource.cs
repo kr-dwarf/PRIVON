@@ -80,30 +80,23 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
     }
 
     /// <summary>
-    /// PRIVON 0.4.8 -- the product name in the version resource of the file behind <paramref name="fileHandle"/>, which the caller holds open without write or delete sharing
-    /// (so the file cannot change under this read). The path is used only to reach the version resource and must still name that very file. An empty string means the file has
-    /// no product name; <see langword="null"/> means it could not be read. It is a fact about a signed file only when the caller has verified that file's signature as trusted.
+    /// PRIVON 0.4.8. The ProductName inside the version resource of the file that was just verified, read through the SAME handle the verifier was given (no path is opened
+    /// again, so there is nothing to swap) and only from bytes the signature covers -- see <see cref="EmbeddedProductName"/>. An empty string means the file names no single
+    /// product; <see langword="null"/> means it could not be read. It is a fact about a signed file only when the caller has verified that file's signature as trusted.
     /// </summary>
-    internal static string? ReadSignedProductName(nint fileHandle, string imagePath)
+    internal static string? ReadSignedProductName(nint fileHandle)
     {
-        if (!TryGetFileIdentityFromHandle(fileHandle, out uint heldVolume, out uint heldHigh, out uint heldLow)
-            || !TryGetFileIdentity(imagePath, out uint volume, out uint high, out uint low)
-            || volume != heldVolume || high != heldHigh || low != heldLow)
-        {
-            return null;
-        }
-
         try
         {
-            return System.Diagnostics.FileVersionInfo.GetVersionInfo(imagePath).ProductName ?? string.Empty;
+            using var handle = new Microsoft.Win32.SafeHandles.SafeFileHandle(fileHandle, ownsHandle: false);
+            using var file = new FileStream(handle, FileAccess.Read, bufferSize: 1);
+            return EmbeddedProductName.Read(file);
         }
         catch (Exception)
         {
             return null;
         }
     }
-
-    internal static string? ReadSignedProductName(nint fileHandle) => null;
 
     public nint GetForegroundWindow() => NativeMethods.GetForegroundWindow();
 
@@ -295,7 +288,7 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
                     // answer is still truthful and returned, but no reuse is possible next time, and
                     // fileHandle is closed below since ownership was never transferred.
                     // Read while the verified file is still held open (no write or delete sharing).
-                    signedProductName = ReadSignedProductName(fileHandle, imagePath);
+                    signedProductName = ReadSignedProductName(fileHandle);
                     // A name that could not be read (null) is not kept with the evidence: the next observation verifies and reads again, so one passing failure cannot
                     // leave the target unsupported for as long as the process lives. A file that has no product name reports an empty one, which is kept.
                     if (signedProductName is not null)

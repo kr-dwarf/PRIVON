@@ -93,7 +93,9 @@ PRIVON은 Windows용 로컬 우선(local-first) 개인정보 보호 유틸리티
   서명이 신뢰되고 서명자가 "Anthropic, PBC"인 것만 해당합니다. v0.4.7-beta 이하에서는 MSIX
   패키지로 설치된 Claude Desktop을 허용하지 않습니다. v0.4.8 소스(미공개)는 공식 MSIX 패키지도
   정확한 패키지 패밀리 이름으로 허용합니다(실행 중인 파일이 Anthropic이 서명한 Desktop 앱일 때만) — 구현되었으나 **실제 기기에서 검증하지 않았습니다**
-  ([desktop-target-identity.md](docs/desktop-target-identity.md) 참고). 서명이 없거나 다른 서명의
+  ([desktop-target-identity.md](docs/desktop-target-identity.md) 참고). v0.4.8부터는 비패키지
+  빌드도 Desktop 앱이어야 하므로, 같은 발행자가 서명한 Claude Code 명령줄은 두 설치 형태 모두에서
+  대상이 아닙니다. 서명이 없거나 다른 서명의
   빌드와 이름만 비슷한 실행 파일, 인식되지 않는 ID는 허용하지 않으며, 그런 앱이 전경일 때 한 복사는
   처리되지 않습니다. **검증 상태:** ChatGPT 데스크톱 경로는
   v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta와 v0.4.6-beta·v0.4.7-beta 후보(영국·브라질·인도·캐나다·호주 값 포함)에서 실제 기기로 관찰했고, 패키지가 아닌 Claude Desktop 경로는

@@ -108,7 +108,9 @@ not the original phone number.
   an MSIX package is not accepted. The source for v0.4.8 (not released) also accepts the
   official MSIX package by its exact package family name, and only when the running executable is
   signed by Anthropic and is the desktop application -- implemented, **not verified on a real
-  device** (see [desktop-target-identity.md](docs/desktop-target-identity.md)). An unsigned or
+  device** (see [desktop-target-identity.md](docs/desktop-target-identity.md)). From v0.4.8 the
+  non-packaged build must be the desktop application too, so the Claude Code command line, signed by
+  the same publisher, is not a target in either form. An unsigned or
   differently signed build and name-only lookalikes are not accepted, and unrecognized identities
   are not accepted; copies made while such an app is in front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
   machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and the v0.4.6-beta and v0.4.7-beta candidates (including UK, Brazil, India, Canada and Australia values); the non-packaged

@@ -94,7 +94,7 @@ internal static class TargetGate
     /// (PFN_COMPARISON). PACKAGE_CONTEXT: a process started inside the package context (for example a child of Claude.exe such as an MCP server or the Claude Code command line)
     /// inherits the family name, so the family name ALONE IS NOT ENOUGH (Controller, 2026-12-21). The running executable must also carry a trusted signature of
     /// <see cref="SupportedClaudeOrganization"/> and sign itself as the desktop application (<see cref="SupportedClaudeDesktopProductName"/>; the command line signs
-    /// "Claude Code", the package's helpers carry no product name). Anything not definitely established fails closed. A guarded read or write re-inspects the same facts.
+    /// "Claude Code", the package's helpers carry no product name; the unpackaged rule asks the same of its executable). Anything not definitely established fails closed. A guarded read or write re-inspects the same facts.
     /// </summary>
     private const string SupportedClaudePackageFamilyName = "Claude_pzs8sxrjxfjjc";
 
@@ -157,15 +157,20 @@ internal static class TargetGate
         snapshot.IsResolved
         && string.Equals(snapshot.ProcessName, SupportedClaudeProcessName, StringComparison.OrdinalIgnoreCase)
         && snapshot.PackageIdentity == PackageIdentityResolution.NoPackage
-        && snapshot.ExecutableSignature == ExecutableSignatureResolution.Trusted
-        && string.Equals(snapshot.SignerOrganization, SupportedClaudeOrganization, StringComparison.Ordinal);
+        && IsClaudeDesktopExecutable(snapshot);
 
     private static bool IsSupportedPackagedClaudeTarget(ForegroundTargetSnapshot snapshot) =>
         snapshot.IsResolved
         && string.Equals(snapshot.ProcessName, SupportedClaudeProcessName, StringComparison.OrdinalIgnoreCase)
         && snapshot.PackageIdentity == PackageIdentityResolution.Resolved
         && string.Equals(snapshot.PackageFamilyName, SupportedClaudePackageFamilyName, StringComparison.Ordinal)
-        && snapshot.ExecutableSignature == ExecutableSignatureResolution.Trusted
+        && IsClaudeDesktopExecutable(snapshot);
+
+    // What both installation forms require of the running executable (Controller, 2026-12-21): a trusted signature of the publisher, and the product name the DESKTOP
+    // application signs into itself. Claude Code, the command line, carries the same publisher's signature and the same process name and is excluded here: it signs
+    // "Claude Code". The match is exact, so every other product, and an unreadable or missing name, is excluded with it.
+    private static bool IsClaudeDesktopExecutable(ForegroundTargetSnapshot snapshot) =>
+        snapshot.ExecutableSignature == ExecutableSignatureResolution.Trusted
         && string.Equals(snapshot.SignerOrganization, SupportedClaudeOrganization, StringComparison.Ordinal)
         && string.Equals(snapshot.SignedProductName, SupportedClaudeDesktopProductName, StringComparison.Ordinal);
 }
