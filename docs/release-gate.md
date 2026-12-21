@@ -694,3 +694,17 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - tag `v0.4.7-beta` → `main` `c6ab28a79dcac8307a6719772e212bba0a8c58e8`(pull request #31, 문서만; 제품 변경은 pull request #30). `src`·`extension`·`tests`·`tools`·`third-party`·`.github`·`LICENSE`는 QA 후보 `co2`(`4e4b740`)와 같다.
 - `PRIVON-0.4.7-beta-win-x64.zip` 69,828,304바이트, SHA-256 `89381e209df10d96fdc5a61d59d454961cfb6c327490342f5cef45e6875eddfb`. 12개 파일 중 11개는 `co2` ZIP과 같고 `PRIVON.exe`(버전 표기·commit)만 다르다. 공개 뒤 다시 내려받아 `.sha256`과 일치를 확인했다.
 - 위의 "공개되지 않았다" 서술은 그 시점의 기록으로 보존한다. 전체 release gate 통과로 표시하지 않았다. 공개 ZIP 자체의 실기기 실행은 하지 않았고, NOT_RUN 항목·기존 한계(D2c, `NI` 뒤 U+00A0·붙여 쓴 입력 등)·열린 항목(O-3, W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 처리 중 종료 미측정, T1 필수 검사 승격 보류, 작업 집합 150 MB 초과 조사)은 그대로 유지한다.
+
+## 0.4.8 플랫폼·호환성 (2026-12-21~, 개발 중)
+
+**0.4.8은 공개되지 않았다.** 기준: `main` `079d8c3`. Controller 승인 범위: Edge·Antigravity 지원 가능성 재평가, ChatGPT·Claude 공식 설치 형태별 신원 검증 정리, 설치 형태·경로·서명·업데이트 호환성 확인. 지원 여부는 실제 검증 근거로 정하며, 기존 OPEN/HOLD는 종결하지 않는다. 설치 형태별 판정 기준은 [desktop-target-identity.md](desktop-target-identity.md)다.
+
+| 항목 | 상태 |
+|---|---|
+| Claude MSIX 패키지 | 0.4.7까지는 패키지 신원이 있는 프로세스를 Claude로 인정하지 않아 **보호되지 않았다**(트레이는 비지원 앱으로 표시, 보호를 주장하지 않음). `TargetGate`에 패키지 규칙 추가: 프로세스 `claude` + PFN `Claude_pzs8sxrjxfjjc` 완전 일치(ChatGPT 패키지와 같은 방식). `Privon.Windows`·서명 검증·감시 경로는 변경하지 않음. 서명까지 요구하는 방식은 모든 신원 수집 경로를 바꿔야 해서 택하지 않음 |
+| RED | 시험만 올린 `1164a0e`의 CI `Windows managed tests (T1)`에서 `ClaudeFromTheMsixPackage_IsClaude` 2건만 실패(나머지 App 2,863 통과) |
+| ChatGPT | 변경 없음(`OpenAI.Codex`; Store·오프라인 MSIX 같은 신원). ChatGPT Classic은 계속 미지원 |
+| Edge | 미지원 유지: Edge 스토어 확장 0.1.0(현행 0.3.2), 브라우저 경로 실기기 미검증. 재게시와 실제 브라우저 검증이 선행 조건 |
+| Antigravity | 미지원 유지: 신원 확인은 가능(`Google LLC` 서명), 새 AI 대상 추가는 별도 제품 결정 |
+| 실기기 | **미검증.** MSIX·비패키지 Claude 모두 격리 QA에서 확인해야 지원 주장을 할 수 있다(QA 계정에 해당 설치 필요) |
+| 남는 위험 | 개발자 모드가 켜진 PC에서는 로컬 등록한 서명 없는 패키지가 같은 패키지 이름을 주장할 수 있다(ChatGPT 규칙과 동일, 결과는 그 앱이 앞에 있을 때의 클립보드 치환). Claude Code CLI는 고전 콘솔 창을 직접 소유할 때 비패키지 규칙에 해당할 수 있다(기존 동작) |

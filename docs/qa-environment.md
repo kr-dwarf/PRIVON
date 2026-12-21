@@ -78,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1
 
 | 항목 | 요구 |
 |---|---|
-| 지원 앱 | ChatGPT Windows Desktop(Microsoft Store 패키지), Claude Desktop(**비패키지·Anthropic, PBC 서명** 빌드), Chrome |
+| 지원 앱 | ChatGPT Windows Desktop(Microsoft Store 패키지), Claude Desktop(**Anthropic, PBC 서명의 비패키지 설치**와, 0.4.8부터 **MSIX 패키지** 설치), Chrome. 설치 형태별 판정 기준은 [desktop-target-identity.md](desktop-target-identity.md) |
 | 계정 | 개인정보가 없는 전용 테스트 계정만. 없으면 해당 경로는 BLOCKED (실제 계정 로그인 금지) |
 | Chrome | 일상 프로필 대신 **새 테스트 프로필**: `chrome.exe --user-data-dir=<QA 임시 폴더>`, 로그인 없음, PRIVON 확장은 압축 해제 로드. 프로필 파일은 열지 않는다 |
 | 트레이 | 트레이 조작은 아래 §7의 키보드 절차를 쓰거나 사람이 직접 한다 |

@@ -88,12 +88,21 @@ internal static class TargetGate
     private const string SupportedClaudeOrganization = "Anthropic, PBC";
 
     /// <summary>
+    /// PRIVON 0.4.8 -- CLAUDE_PACKAGED_RULE (docs/desktop-target-identity.md). The Claude desktop app is also distributed as an MSIX package (download MSIX, enterprise
+    /// deployment, machine-wide provisioning, Microsoft Store). That form carries a package identity, so <see cref="IsSupportedClaudeTarget"/> (unpackaged only) never matched
+    /// it and it went unprotected. It is identified the way the ChatGPT package is: the exact package family name, compared with <see cref="StringComparison.Ordinal"/>
+    /// (PFN_COMPARISON). The family name carries a hash of the publisher, so no other publisher's signed package can present it. The signature of a packaged process is not
+    /// inspected by <c>Privon.Windows</c> and is not part of this rule. Process name stays a necessary, insufficient pre-filter (the MSIX entry point is "Claude.exe").
+    /// </summary>
+    private const string SupportedClaudePackageFamilyName = "Claude_pzs8sxrjxfjjc";
+
+    /// <summary>
     /// PRIVON 0.3.0 Gate 1B -- TARGET_RESULT: the typed multi-target authorization operation.
     /// Returns the exact matched <see cref="SupportedTarget"/>, or <see langword="null"/> for
     /// "unsupported" -- never a sentinel enum value (see <see cref="SupportedTarget"/>'s own doc).
-    /// The two rules below are evaluated independently and are structurally mutually exclusive
-    /// (<see cref="PackageIdentityResolution.Resolved"/> vs <see cref="PackageIdentityResolution.NoPackage"/>
-    /// can never both hold for one snapshot), so at most one can ever match. This is the ONLY
+    /// The rules below are evaluated independently and are structurally mutually exclusive: the
+    /// two packaged rules require different exact package family names, and the unpackaged rule
+    /// requires <see cref="PackageIdentityResolution.NoPackage"/>, so at most one can ever match. This is the ONLY
     /// operation TargetGate exposes that knows about signer/publisher/PFN policy; it owns no native
     /// process handle, no native file handle, no native trust-verification call of any kind, and no
     /// reuse/cache lifetime -- those are exclusively <c>Privon.Windows</c>'s mechanical concern (see
@@ -103,7 +112,7 @@ internal static class TargetGate
     {
         if (IsSupportedChatGptTarget(snapshot))
             return SupportedTarget.ChatGpt;
-        if (IsSupportedClaudeTarget(snapshot))
+        if (IsSupportedClaudeTarget(snapshot) || IsSupportedPackagedClaudeTarget(snapshot))
             return SupportedTarget.Claude;
         return null;
     }
@@ -142,4 +151,10 @@ internal static class TargetGate
         && snapshot.PackageIdentity == PackageIdentityResolution.NoPackage
         && snapshot.ExecutableSignature == ExecutableSignatureResolution.Trusted
         && string.Equals(snapshot.SignerOrganization, SupportedClaudeOrganization, StringComparison.Ordinal);
+
+    private static bool IsSupportedPackagedClaudeTarget(ForegroundTargetSnapshot snapshot) =>
+        snapshot.IsResolved
+        && string.Equals(snapshot.ProcessName, SupportedClaudeProcessName, StringComparison.OrdinalIgnoreCase)
+        && snapshot.PackageIdentity == PackageIdentityResolution.Resolved
+        && string.Equals(snapshot.PackageFamilyName, SupportedClaudePackageFamilyName, StringComparison.Ordinal);
 }
