@@ -611,7 +611,7 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - 첫 Draft 이후의 변경: 없음(ZIP·노트 그대로 공개). 공개 ZIP 자체는 실기기에서 실행하지 않았다(실기기 검증은 같은 제품 소스의 QA 후보 `au2`).
 - 판정: 전체 release gate 통과로 표시하지 않았다. 열린 항목: O-3(호주 최고 민감도 값 포함), W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 첫 보호 지연 G2, 실기기 처리 중 종료 미측정, US/UK Level 3 이메일 확대 보류, 교차팩 호스트 조각, T1 필수 검사 승격 보류. **0.4.7 우선 개선 대상: 호주를 끈 상태에서 `van der Berg` 같은 조사 이름의 성이 남는 기존 팩 동작(공개 v0.4.5-beta와 같은 코드).** 기존 Microsoft 구성요소 조건과 잔여 위험 기록은 그대로 유지한다.
 
-## 0.4.7 (COMMON-WP01) 후보 상태 (2026-12-20~, main 병합·공개 전)
+## 0.4.7 (COMMON-WP01) 후보 상태와 공개 (2026-12-20~21)
 
 **0.4.7은 공개되지 않았다.** 기준: `main` `1d55d80`(v0.4.6-beta). 범위는 Controller 승인(COMMON-WP01): ① 이름 검출 공통화 ② 이메일 중첩 개선 ③ 첫 보호 지연 개선. 위의 0.4.6-beta 판정과 기록은 그대로 보존한다.
 
@@ -688,3 +688,9 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - **README:** Controller 지시로 공개 전에 `README.md`·`README.ko.md`를 0.4.7 기준으로 갱신했다(공통 변경 절, 남은 한계, 검증 현황). 공개 날짜·해시 같은 공개 기록은 공개 뒤에 적는다.
 - **패키지:** `6fa4a17`에서 만든 ZIP과 GitHub Draft는 README 갱신으로 `main`이 움직이므로 공개에 쓰지 않는다. 갱신이 병합된 `main`의 정확한 commit에서 다시 패키징해 QA 후보 `co2`와 대조한 뒤 Draft를 교체한다.
 - **공개 상태:** 0.4.7은 **공개되지 않았다**. 태그는 만들지 않았고 공개는 Controller의 별도 승인(Microsoft 구성요소 조건 확인 포함)이 필요하다. 전체 release gate 통과로 표시하지 않으며 위의 NOT_RUN·열린 항목·기존 한계는 그대로다.
+
+### 0.4.7-beta 공개 provenance
+- 2026-12-21T05:49:42Z(KST 12월 21일) Controller 승인으로 GitHub Releases에 pre-release로 공개: https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.7-beta
+- tag `v0.4.7-beta` → `main` `c6ab28a79dcac8307a6719772e212bba0a8c58e8`(pull request #31, 문서만; 제품 변경은 pull request #30). `src`·`extension`·`tests`·`tools`·`third-party`·`.github`·`LICENSE`는 QA 후보 `co2`(`4e4b740`)와 같다.
+- `PRIVON-0.4.7-beta-win-x64.zip` 69,828,304바이트, SHA-256 `89381e209df10d96fdc5a61d59d454961cfb6c327490342f5cef45e6875eddfb`. 12개 파일 중 11개는 `co2` ZIP과 같고 `PRIVON.exe`(버전 표기·commit)만 다르다. 공개 뒤 다시 내려받아 `.sha256`과 일치를 확인했다.
+- 위의 "공개되지 않았다" 서술은 그 시점의 기록으로 보존한다. 전체 release gate 통과로 표시하지 않았다. 공개 ZIP 자체의 실기기 실행은 하지 않았고, NOT_RUN 항목·기존 한계(D2c, `NI` 뒤 U+00A0·붙여 쓴 입력 등)·열린 항목(O-3, W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 처리 중 종료 미측정, T1 필수 검사 승격 보류, 작업 집합 150 MB 초과 조사)은 그대로 유지한다.
