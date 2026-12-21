@@ -53,10 +53,22 @@ public sealed class DesktopTargetIdentityMatrixTests
     public void ClaudeUnpackaged_SignedByAnthropic_IsStillClaude() =>
         Assert.Equal(SupportedTarget.Claude, TargetGate.Match(Unpackaged("claude", ExecutableSignatureResolution.Trusted, Anthropic)));
 
-    // Unchanged by 0.4.8 and recorded as an open question: the unpackaged rule (0.3.0) does not look at the product name.
+    // 0.4.8 (Controller): the unpackaged form needs the desktop application's signed product name too, and the command line is excluded in both forms.
     [Fact]
-    public void TheUnpackagedRule_IsNotChangedBy048() =>
-        Assert.Equal(SupportedTarget.Claude, TargetGate.Match(Unpackaged("claude", ExecutableSignatureResolution.Trusted, Anthropic, product: "Claude Code")));
+    public void TheClaudeCodeCommandLine_IsUnsupported_InBothForms()
+    {
+        AssertUnsupportedClaude(Unpackaged("claude", ExecutableSignatureResolution.Trusted, Anthropic, product: "Claude Code"));
+        AssertUnsupportedClaude(MsixClaude(product: "Claude Code"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("claude")]
+    [InlineData("Claude ")]
+    [InlineData("Claude Helper")]
+    public void AnUnpackagedExecutableThatIsNotTheDesktopApplication_IsUnsupported(string? product) =>
+        AssertUnsupportedClaude(Unpackaged("claude", ExecutableSignatureResolution.Trusted, Anthropic, product));
 
     [Fact]
     public void ChatGptFromTheCodexPackage_IsStillChatGpt_AndNeedsNoSignature() =>

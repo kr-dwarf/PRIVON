@@ -184,6 +184,8 @@ public class Gate0D_TargetGateAndClaudeRuleTests
                 "PackageFamilyName" => (string?)null,
                 "ExecutableSignature" => executableSignatureValue,
                 "SignerOrganization" => signerOrganization,
+                // PRIVON 0.4.8: the Claude rules also need the signed product name; every case here carries the desktop application's, so each still tests only its own condition.
+                "SignedProductName" => "Claude",
                 _ => parameters[i].HasDefaultValue
                     ? parameters[i].DefaultValue
                     : (parameters[i].ParameterType.IsValueType ? Activator.CreateInstance(parameters[i].ParameterType) : null),

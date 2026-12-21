@@ -103,6 +103,8 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
         }
     }
 
+    internal static string? ReadSignedProductName(nint fileHandle) => null;
+
     public nint GetForegroundWindow() => NativeMethods.GetForegroundWindow();
 
     public bool TryGetWindowThreadProcessId(nint hwnd, out uint processId)

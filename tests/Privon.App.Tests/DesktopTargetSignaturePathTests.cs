@@ -8,7 +8,8 @@ namespace Privon.App.Tests;
 // SYNTHETIC IDENTITIES ONLY (PRIVON 0.4.8). How the facts the packaged Claude rule needs are gathered: which processes get their signature inspected, that a guarded read or
 // write re-captures the same facts the authorization used, and that the signed product name comes from the very file that was verified. A Release build of Privon.Windows
 // grants this project no internal access (on purpose), so the internal members are reached by reflection; the behaviour that needs a fake source or verifier is tested in
-// Privon.Windows.IntegrationTests (DesktopTargetSignatureRecheckTests). The only real object used here is this test process's own executable.
+// Privon.Windows.IntegrationTests (DesktopTargetSignatureRecheckTests). The only real objects used here are this test process's own
+// executable and small temporary files of synthetic bytes.
 public sealed class DesktopTargetSignaturePathTests
 {
     private const string CodexFamily = "OpenAI.Codex_2p2nqsd0c76g0";
@@ -20,7 +21,8 @@ public sealed class DesktopTargetSignaturePathTests
     private static T? Call<T>(string type, string method, params object?[] arguments)
     {
         var found = Windows.GetType("Privon.Windows." + type, throwOnError: true)!
-            .GetMethod(method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .SingleOrDefault(m => m.Name == method && m.GetParameters().Length == arguments.Length);
         Assert.True(found is not null, $"{type}.{method} does not exist");
         return (T?)found!.Invoke(null, arguments);
     }
@@ -96,30 +98,16 @@ public sealed class DesktopTargetSignaturePathTests
     public void TwoSnapshotsThatDifferOnlyInTheSignedProduct_DoNotMatch(string? product) =>
         Assert.False(Call<bool>("ForegroundIdentityCapture", "Matches", Authorized() with { SignedProductName = product }, Authorized()));
 
-    // ---- the signed product name is read from the verified file ----
+    // ---- the signed product name is read from INSIDE the verified file ----
 
-    [Fact]
-    public void TheSignedProductName_IsReadFromTheFileThatIsHeldOpen()
-    {
-        string path = Environment.ProcessPath!;
-        string expected = FileVersionInfo.GetVersionInfo(path).ProductName!;
-        Assert.False(string.IsNullOrEmpty(expected));
-        using var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-
-        Assert.Equal(expected, Call<string>("Win32ForegroundTargetSource", "ReadSignedProductName", held.SafeFileHandle.DangerousGetHandle(), path));
-    }
-
-    // "This file has no product name" is a fact and may be kept with the evidence; "the name could not be read" is not, and is read again next time.
-    [Fact]
-    public void AFileWithoutAProductName_YieldsAnEmptyName_NotAnUnreadOne()
+    private static string? ProductNameOf(byte[] file)
     {
         string path = Path.Combine(Path.GetTempPath(), "privon-" + Guid.NewGuid().ToString("N") + ".bin");
-        File.WriteAllBytes(path, [1, 2, 3]);
+        File.WriteAllBytes(path, file);
         try
         {
             using var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-
-            Assert.Equal("", Call<string>("Win32ForegroundTargetSource", "ReadSignedProductName", held.SafeFileHandle.DangerousGetHandle(), path));
+            return Call<string>("Win32ForegroundTargetSource", "ReadSignedProductName", held.SafeFileHandle.DangerousGetHandle());
         }
         finally
         {
@@ -127,16 +115,56 @@ public sealed class DesktopTargetSignaturePathTests
         }
     }
 
+    // Version strings from the resource loader may come from an unsigned .mui file beside the executable; only the bytes of the verified file count.
+    [Fact]
+    public void TheResourceLoaderIsNotAsked_SoAnExternalMuiFileCannotName()
+    {
+        string source = SourceText("Privon.Windows", "Win32ForegroundTargetSource.cs");
+
+        Assert.DoesNotContain("FileVersionInfo", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetFileVersionInfo", source, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Claude")]
+    [InlineData("Claude Code")]
+    public void TheProductName_IsTheOneInTheFilesVersionResource(string product) =>
+        Assert.Equal(product, ProductNameOf(SyntheticPe.WithVersionResource([product])));
+
+    [Fact]
+    public void TablesThatAgree_GiveThatName() =>
+        Assert.Equal("Claude", ProductNameOf(SyntheticPe.WithVersionResource(["Claude", "Claude"])));
+
+    [Fact]
+    public void TablesThatDisagree_GiveNoName() =>
+        Assert.Equal("", ProductNameOf(SyntheticPe.WithVersionResource(["Claude", "Claude Code"])));
+
+    [Fact]
+    public void AResourceThatReachesIntoTheUnhashedCertificateTable_GivesNoName() =>
+        Assert.Equal("", ProductNameOf(SyntheticPe.WithVersionResource(["Claude"], certificateCoversResource: true)));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(64)]
+    [InlineData(300)]
+    [InlineData(600)]
+    public void ATruncatedOrForeignFile_GivesNoName_AndThrowsNothing(int length) =>
+        Assert.Equal("", ProductNameOf(SyntheticPe.WithVersionResource(["Claude"]).Take(length).ToArray()));
+
+    // "This file has no product name" is a fact about its bytes and may be kept with the evidence; "the file could not be read" is not, and is read again next time.
     [Fact]
     public void EvidenceWhoseProductNameCouldNotBeRead_IsNotKept() =>
         Assert.Contains("if (signedProductName is not null)\n                        transferred = TryRetainEvidence(",
             SourceText("Privon.Windows", "Win32ForegroundTargetSource.cs").Replace("\r\n", "\n"), StringComparison.Ordinal);
 
     [Fact]
-    public void AHandleOfAnotherFile_YieldsNoProductName()
+    public void ThisProcesssExecutable_ReportsTheSameNameAsItsOwnResources()
     {
-        using var held = File.Open(typeof(DesktopTargetSignaturePathTests).Assembly.Location, FileMode.Open, FileAccess.Read, FileShare.Read);
+        string path = Environment.ProcessPath!;
+        using var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 
-        Assert.Null(Call<string>("Win32ForegroundTargetSource", "ReadSignedProductName", held.SafeFileHandle.DangerousGetHandle(), Environment.ProcessPath!));
+        Assert.Equal(FileVersionInfo.GetVersionInfo(path).ProductName,
+            Call<string>("Win32ForegroundTargetSource", "ReadSignedProductName", held.SafeFileHandle.DangerousGetHandle()));
     }
 }
