@@ -35,7 +35,7 @@ PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영�
 powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -ZipPath <zip> -SourceArchive <source.zip> -Handoff <지시서.md> -Attach <기대값.txt>,<문장.txt> -BaselineOut <교환 폴더 밖의 경로>
 ```
 
-- **첨부는 문서만:** `-Handoff`·`-Attach`는 `.md`·`.txt`·`.csv`·`.json`만 받고, 진단 로그·링크·교환 폴더 안의 파일은 거부한다. `INPUT:`처럼 보이는 줄이 정해진 형태가 아니면 중단한다.
+- **첨부는 문서만:** `-Handoff`·`-Attach`는 `.md`·`.txt`·`.csv`·`.json`만 받고, 진단 로그·링크·교환 폴더 안의 파일은 거부한다. 대문자 `INPUT:`이 있는 줄이나 `input:`으로 시작하는 줄이 정해진 형태가 아니면 중단한다.
 - **지시서와 그것이 쓰는 파일은 함께 반출한다.** 지시서는 [qa-handoff-template.md](qa-handoff-template.md)를 따르고, QA가 읽어야 하는 파일을 `INPUT: <파일 이름>` 줄로 선언한다. 선언한 파일이 반출 목록에 없으면 `qa-stage.ps1`이 폴더를 만들지 않고 중단한다. 지시서와 첨부는 `in\`에 들어가고 BASELINE에 해시가 남는다(따로 손으로 복사하지 않는다. 손으로 넣은 파일은 `qa-verify.ps1`이 거부한다).
 
 - 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `tools\qa-verify.ps1`, `tools\qa-env-check.ps1`, 참고용 `HASHES.txt`)와 `out\`.
@@ -137,7 +137,7 @@ QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름�
   설명은 `#`로 시작하는 줄에 쓴다. 검토 스크립트는 `|`가 있는 그 밖의 줄을 읽지 못하면 문제로 처리하고, QA가 적은 판정은 믿지 않고 다시 계산한다.
 - **복사 직전마다 전경 창을 확인한다.** 지원 앱이 아니었던 시도는 `<번호> | cfg=<구성> | mail=<ON 또는 OFF> | fg=<전경 창> | INVALID ATTEMPT | <이유>` 한 줄로 남기고 다시 한다(지우지 않으며 관측으로 세지 않는다). 결정창이 뜨면 누르기 전에 그 사실과 클립보드 상태를 적는다.
 - **설정은 좌표 짐작으로 누르지 않는다.** UI Automation으로 이름을 확인한 체크박스만 조작하고 바꾼 뒤의 상태를 적는다.
-- **증거 목록:** `out\evidence\MANIFEST-SHA256.txt`(`<sha256>  <상대 경로>`)를 마지막에 만든다.
+- **증거 목록:** `out\evidence\MANIFEST-SHA256.txt`(`<sha256>  <상대 경로>`)를 마지막에 만든다. TRX를 포함해 `evidence\`의 모든 파일을 넣는다(숨김 파일이 섞여 있으면 검토가 실패한다).
 
 ### 결과 검토 (개발 계정)
 
@@ -145,4 +145,4 @@ QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름�
 powershell -ExecutionPolicy Bypass -File tools\qa-review.ps1 -ResultDir <out> -Expected <기대값.txt> -PreserveTo <보존 폴더> [-CandidateZip <QA ZIP> -ReleaseZip <공개할 ZIP>]
 ```
 
-증거 해시, TRX 합계, 기대값 대비 관측(일치·불일치·**NOT_RUN 목록**), ZIP 항목 차이를 읽기만 해서 보여 주고 결과 폴더는 바꾸지 않는다. 기대값 파일은 `EXP|<구성>|<ON 또는 OFF>|<복사한 글>|<기대 결과 또는 (unchanged)>` 줄로 쓴다. 종료 코드는 0(확인한 범위에서 일치하고 모든 기대값을 관측), 1(문제 있음), 2(문제는 없으나 **미완료**: 관측하지 않은 기대값이나 기대값 없는 사례가 있음)이다. 이 스크립트의 결과는 대조 결과일 뿐 판정이 아니며, 관측하지 않은 항목은 PASS로 세지 않는다.
+증거 해시, TRX 합계, 기대값 대비 관측(일치·불일치·**NOT_RUN 목록**), ZIP 항목 차이를 읽기만 해서 보여 주고 결과 폴더는 바꾸지 않는다. 기대값 파일은 `EXP|<구성>|<ON 또는 OFF>|<복사한 글>|<기대 결과 또는 (unchanged)>` 줄로 쓴다. 종료 코드는 0(확인한 범위에서 일치하고 모든 기대값을 관측), 1(문제 있음), 2(문제는 없으나 **미완료**: 관측하지 않은 기대값이나 기대값 없는 사례가 있거나, 사례 줄이 있는데 `-Expected`가 없음)이다. 이 스크립트의 결과는 대조 결과일 뿐 판정이 아니며, 관측하지 않은 항목은 PASS로 세지 않는다.

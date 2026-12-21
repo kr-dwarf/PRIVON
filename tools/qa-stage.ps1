@@ -65,7 +65,7 @@ $dup = @($stagedNames + 'HASHES.txt' + 'tools' | Group-Object | Where-Object { $
 if ($dup.Count -gt 0) { Fail ("Two staged files have the same name (or use HASHES.txt): " + ($dup -join ', ')) }
 if ($Handoff) {
     # Any line that looks like a declaration must be a plain one: "INPUT: <file name>" (optionally as a - or * list item, the name optionally in backticks).
-    $declared = @(Get-Content -LiteralPath $Handoff -Encoding UTF8 | Where-Object { $_ -match '(?<![A-Za-z])INPUT[*_`]*\s*[:\uFF1A]' } | ForEach-Object {
+    $declared = @(Get-Content -LiteralPath $Handoff -Encoding UTF8 | Where-Object { $_ -cmatch '(?<![A-Za-z])INPUT[*_`]*\s*[:\uFF1A]' -or $_ -match '^[\s>#|*_`-]*(?:\d+[.)][\s*_`]*)?input[*_`]*\s*[:\uFF1A]' } | ForEach-Object {
             if ($_ -cmatch '^\s*(?:[-*]\s+)?INPUT:\s*`?([^`\s\\/|*<>]+)`?\s*$') { $Matches[1] } else { Fail "The hand-off has an INPUT line that is not 'INPUT: <file name>': $_" }
         })
     $missing = @($declared | Where-Object { $stagedNames -notcontains $_ })

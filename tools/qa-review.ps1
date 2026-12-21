@@ -13,7 +13,7 @@
       -CandidateZip  the ZIP QA ran, and -ReleaseZip the ZIP that will be published: entry-by-entry comparison (reported, not judged)
       -PreserveTo    a folder that does not exist yet and is not inside -ResultDir
 
-    Evidence written before this form (0.4.7 and earlier) does not pass the case-line check.
+    A line without the cfg=, mail= and fg= fields (the form used up to 0.4.7) does not pass the case-line check.
     Files must be UTF-8 (or carry a byte order mark). Case lines are read from evidence\cases-*.txt (see docs/qa-environment.md, "Report").
     Every line that contains | must be one of:
       <id> | cfg=<config> | mail=<ON or OFF> | fg=<window> | in: <copied text> | out: <clipboard after> | <MATCH or DIFF or OBS> | <n> ms
@@ -23,7 +23,8 @@
 
     Exit code 0: everything checked is consistent and every expected value was observed.
     Exit code 1: a problem (hash, manifest, unreadable line, failed or aborted test run, a case that differs from its expected value).
-    Exit code 2: no problem found, but INCOMPLETE: an expected value was not observed, or a case has no expected value.
+    Exit code 2: no problem found, but INCOMPLETE: an expected value was not observed, a case has no expected value, or there are
+    case lines and no -Expected file.
 #>
 [CmdletBinding()]
 param(
@@ -76,9 +77,11 @@ if ($trx.Count -eq 0) { Write-Host 'none (no automated run in this result)' }
 else {
     $total = 0; $passed = 0; $failed = 0; $notRun = 0
     foreach ($file in $trx) {
+        if (-not $verified.ContainsKey($file.FullName)) { Problem "test result file not verified by the manifest: $($file.Name)" }
         try { [xml]$x = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 } catch { Problem "not a readable trx: $($file.Name)"; continue }
         $summary = $x.TestRun.ResultSummary; $c = $summary.Counters
         if ($null -eq $c) { Problem "no result counters in $($file.Name)"; continue }
+        if ([int]$c.total -eq 0) { Problem "no test ran in $($file.Name)" }
         if ($summary.outcome -ne 'Completed') { Problem "test run outcome is '$($summary.outcome)' in $($file.Name)" }
         foreach ($bad in 'error', 'timeout', 'aborted') { if ([int]$c.$bad -gt 0) { Problem "$($c.$bad) $bad in $($file.Name)" } }
         $skipped = [int]$c.total - [int]$c.executed
@@ -117,6 +120,10 @@ foreach ($file in @(Get-ChildItem -LiteralPath $evidence -Filter 'cases-*.txt' -
     }
 }
 Write-Host "case lines=$caseCount   invalid attempts (not observations)=$invalid"
+if (-not $Expected -and $caseCount -gt 0) {
+    Write-Host 'No -Expected file: the case lines were not compared with anything.'
+    $script:incomplete += $caseCount
+}
 
 if ($Expected) {
     Section 'Expected values'
