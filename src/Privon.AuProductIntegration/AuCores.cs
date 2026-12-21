@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.AuProductIntegration;
 
@@ -102,8 +103,9 @@ internal static class AuPatterns
     /// <summary>A street-type word (whole word, case-insensitive).</summary>
     public const string StreetTypeName = "(?i:" + StreetTypeWordList + @")(?![\p{L}\p{M}])";
 
+    // Not RegexOptions.Compiled (0.4.7): compiling every expression of a pack to IL at its first use cost seconds of CPU at the first protection after a country is switched on; the interpreter builds at once and is fast enough for clipboard-sized text.
     public static Regex Make(string pattern, bool ignoreCase = false) =>
-        new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
+        new(pattern, RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
 
     public static string Digits(string s)
     {
@@ -735,13 +737,17 @@ public static class AuName
     // A full stop is part of a token inside it (J.R.) or after a one- or two-letter abbreviation (J., Jr., Dr., St.). After a longer word it ends the sentence, not the name.
     private const string Token = @"(?:d['’])?\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:(?:\p{L}\p{M}*){1,2}|(?i:Mohd|Moh|Smt|Geo|Chas|Thos|Jas|Robt|Benj|Jno|Ste|Mme|Mlle|Mrs|Prof)))\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
-    private const string Tokens = Token + "(?:[  ](?:(?:van[ ]der|van[ ]den|van[ ]de|von[ ]der|von[ ]dem|der|den|de[ ]la|de|du|des|la|le|van|von|di|da)[ ])?" + Token + "){0,4}";
+    private const string Tokens = Token + "(?:[  ](?:" + GlobalNameParticles.Alternation + "[ ])?" + Token + "){0,4}";
 
     private static readonly Regex Specific = AuPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:full[ ]name|first[ ]name|last[ ]name|middle[ ]name|given[ ]names?|family[ ]name|legal[ ]name|maiden[ ]name|surname|" +
         @"(?:applicant|customer|client|patient|employee|beneficiary|member|cardholder|account[ ]holder|holder)(?:'s|’s)?[ ]name|" +
         @"name[ ]of[ ](?:the[ ])?(?:applicant|customer|client|account[ ]holder|cardholder|patient|beneficiary|employee|member))" +
         AuPatterns.GapReq + "(?<v>" + Tokens + ")");
+
+    // COMMON-WP01 D1: a SURNAME that begins with a lower-case particle ("Surname: van der Berg"): the label names a surname, the first word is a particle and a capitalised word follows.
+    private static readonly Regex SurnameLed = AuPatterns.Make(
+        @"(?<![\p{L}\p{N}_])(?i:last[ ]name|family[ ]name|surname)" + AuPatterns.GapReq + "(?<v>(?:" + GlobalNameParticles.Alternation + "[ ])+" + Tokens + ")");
 
     private static readonly Regex Role = AuPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:applicant|customer|client|patient|beneficiary|cardholder)" + AuPatterns.GapReq + "(?<v>" + Tokens + ")");
@@ -756,7 +762,7 @@ public static class AuName
         "ABN", "ACN", "Licence", "License", "Postcode", "Postal", "Code", "State", "Street", "Name", "DL", "Customer", "Client", "Applicant", "Patient", "Card",
     };
 
-    private static void Add(List<AuHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level)
+    private static void Add(List<AuHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level, bool led = false)
     {
         foreach (Match m in pattern.Matches(text))
         {
@@ -769,13 +775,16 @@ public static class AuName
                 int next = value.IndexOfAny([' ', ' '], pos);
                 string token = next < 0 ? value[pos..] : value[pos..next];
                 int after = v.Index + (next < 0 ? value.Length : next);
-                if (Stop.Contains(token) || (after < text.Length && text[after] is ':' or '=')) break;
+                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0, text, after) || (after < text.Length && text[after] is ':' or '=')) break;
                 end = next < 0 ? value.Length : next;
                 words++;
                 if (next < 0) break;
                 pos = next + 1;
             }
 
+            end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
+            words -= dropped;
+            if (led && GlobalNameParticles.AllParticles(value[..end])) continue;
             if (words < minimumWords) continue;
             hits.Add(new AuHit(v.Index, end, value[..end], level, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
@@ -786,6 +795,7 @@ public static class AuName
         var hits = new List<AuHit>();
         Add(hits, Specific, text, 1, RiskLevel.Level2);
         Add(hits, Role, text, 2, RiskLevel.Level2);
+        Add(hits, SurnameLed, text, 1, RiskLevel.Level2, led: true);
         Add(hits, Generic, text, 1, RiskLevel.Level1);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
         Add(hits, Honorific, text, 1, RiskLevel.Level1);
         return AuHits.Merge(hits);

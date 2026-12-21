@@ -13,8 +13,11 @@ public static class GlobalEmailAddressSpans
 {
     private static readonly EmailDetector Email = new();
 
-    private sealed class Spans(int[] starts, int[] ends, int[] maxEndUpTo)
+    private sealed class Spans(int[] starts, int[] ends, int[] maxEndUpTo, DetectionCandidate[] candidates)
     {
+        /// <summary>The addresses themselves, in the same (position) order as <see cref="Starts"/>.</summary>
+        public DetectionCandidate[] Candidates { get; } = candidates;
+
         public int[] Starts { get; } = starts;
 
         public int[] Ends { get; } = ends;
@@ -24,6 +27,13 @@ public static class GlobalEmailAddressSpans
     }
 
     private static readonly ConditionalWeakTable<DetectionContext, Spans> Cache = new();
+
+    /// <summary>Every address the Global e-mail detector reports in the scan, in position order (the detector runs at most once per context).</summary>
+    public static IReadOnlyList<DetectionCandidate> Addresses(DetectionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Cache.GetValue(context, Build).Candidates;
+    }
 
     /// <summary>The addresses that overlap [<paramref name="start"/>, <paramref name="end"/>) in the raw text, in position order (start and end are raw UTF-16 offsets).</summary>
     public static IReadOnlyList<(int Start, int End)> Overlapping(DetectionContext context, int start, int end)
@@ -346,7 +356,8 @@ public static class GlobalEmailAddressSpans
 
     private static Spans Build(DetectionContext context)
     {
-        var found = Email.Detect(context).Select(c => (c.Span.Start, c.Span.End)).OrderBy(x => x.Start).ToArray();
+        var candidates = Email.Detect(context).OrderBy(c => c.Span.Start).ThenBy(c => c.Span.Length).ToArray();
+        var found = candidates.Select(c => (c.Span.Start, c.Span.End)).ToArray();
         var starts = new int[found.Length];
         var ends = new int[found.Length];
         var maxEnd = new int[found.Length];
@@ -359,6 +370,6 @@ public static class GlobalEmailAddressSpans
             maxEnd[i] = running;
         }
 
-        return new Spans(starts, ends, maxEnd);
+        return new Spans(starts, ends, maxEnd, candidates);
     }
 }

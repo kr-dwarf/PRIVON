@@ -155,3 +155,9 @@ None is embedded: no PIN or address database, no STD-code list, no bank, IFSC or
 - **Checked before the final Gate judgment:** the blanks between placeholders in a chained output are blanks of the input (text outside the candidate spans is identical, character for character); US/UK Level 3 values that overlap an address behave as in the published packs and are outside the supported corpus; the host fragment left when the address values of two packs are glued to one token is a new limit of this work package compared with `in4` and is recorded (see `docs/release-gate.md`).
 - **Not yet run:** CPU and memory, the real-use rate of the grouped Aadhaar question, exit during processing on a real machine.
 - **Decided (Controller, after in2):** a Level 3 value that overlaps an address keeps Level 3 and covers the whole address (see *E-mail addresses*).
+
+## 0.4.7 changes (COMMON-WP01, development tree; not part of v0.4.6-beta)
+
+- **Names with particles:** the lower-case particle list is shared by the U.K., India, Canada and Australia packs (`GlobalNameParticles`: `van der`, `van den`, `van de`, `von der`, `von dem`, `der`, `den`, `de la`, `de`, `du`, `des`, `la`, `le`, `van`, `von`, `di`, `da`), so `Full name: Jane van der Berg` is one name in every pack; a particle that ends a name cut before the next field's label is dropped from it. The India pack's other name rules are unchanged. See [uk-pack.md](uk-pack.md), *0.4.7 changes*.
+- **E-mail overlap:** the rule of *E-mail addresses* above now also holds across packs and for the U.S. and U.K. packs through one step after the shared resolver (`CountryPackEmailCompletion`); this pack's own result is unchanged where it already covered the address. See [uk-pack.md](uk-pack.md).
+- **First protection:** the pack's expressions are not compiled to IL at first use any more (`docs/release-gate.md`, 0.4.7).

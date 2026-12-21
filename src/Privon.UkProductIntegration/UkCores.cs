@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.UkProductIntegration;
 
@@ -24,7 +25,8 @@ internal static class UkPatterns
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
-    public const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant;
+    // Not RegexOptions.Compiled (0.4.7): compiling every expression of a pack to IL at its first use cost seconds of CPU at the first protection after a country is switched on; the interpreter builds at once and is fast enough for clipboard-sized text.
+    public const RegexOptions Options = RegexOptions.CultureInvariant;
 
     /// <summary>One blank inside a number: a space, a no-break space or a narrow no-break space.</summary>
     public const string Blank = @"[ \u00A0\u202F]";
@@ -50,6 +52,7 @@ internal static class UkPatterns
     public const string GapReq =
         @"(?:[ \t\u00A0]{0,6}" + Colon + @"[ \t\u00A0]{0,6}" + Line + @"|[ ]{0,6}\t[ \t]{0,6}" + Line + @"|[ \t]{0,6}\r?\n[ \t|]{0,6})";
 
+    // Not RegexOptions.Compiled (0.4.7): see the note on Options above.
     public static Regex Make(string pattern, bool ignoreCase = false) =>
         new(pattern, ignoreCase ? Options | RegexOptions.IgnoreCase : Options, Timeout);
 
@@ -801,11 +804,15 @@ public static class UkName
 {
     private const string Token = @"\p{Lu}[\p{L}'\u2019\-]{1,24}";
 
-    private const string Tokens = Token + "(?:[ ]" + Token + "){0,3}";
+    private const string Tokens = Token + "(?:[ ](?:" + GlobalNameParticles.Alternation + "[ ])?" + Token + "){0,3}";
 
     private static readonly Regex Specific = UkPatterns.Make(
         UkPatterns.Before + @"(?i:full[ ]name|first[ ]name|last[ ]name|given[ ]name|family[ ]name|middle[ ]name|forename|surname|patient(?:[ ]name)?|customer[ ]name|account[ ]holder(?:[ ]name)?)" +
         UkPatterns.GapReq + "(?<v>" + Tokens + ")");
+
+    // COMMON-WP01 D1: a SURNAME that begins with a lower-case particle ("Surname: van der Berg"): the label names a surname, the first word is a particle and a capitalised word follows.
+    private static readonly Regex SurnameLed = UkPatterns.Make(
+        UkPatterns.Before + @"(?i:last[ ]name|family[ ]name|surname)" + UkPatterns.GapReq + "(?<v>(?:" + GlobalNameParticles.Alternation + "[ ])+" + Tokens + ")");
 
     private static readonly Regex Generic = UkPatterns.Make(
         UkPatterns.Before + @"(?i:name)" + UkPatterns.GapReq + "(?<v>" + Tokens + ")");
@@ -819,7 +826,7 @@ public static class UkName
         "Post", "UTR", "Licence", "License", "Driving", "Number", "Name", "Surname", "Forename", "Contact", "Reference", "Ref", "Tax",
     };
 
-    private static UkHit? Build(Group v, RiskLevel level, DetectionConfidence confidence)
+    private static UkHit? Build(Group v, string text, RiskLevel level, DetectionConfidence confidence, bool led = false)
     {
         // Keep the leading tokens up to the first word that names another field.
         string value = v.Value;
@@ -830,13 +837,16 @@ public static class UkName
         {
             int next = value.IndexOf(' ', pos);
             string token = next < 0 ? value[pos..] : value[pos..next];
-            if (Stop.Contains(token)) break;
+            if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, tokens > 0, text, v.Index + (next < 0 ? value.Length : next))) break;
             end = next < 0 ? value.Length : next;
             tokens++;
             if (next < 0) break;
             pos = next + 1;
         }
 
+        end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
+        tokens -= dropped;
+        if (led && GlobalNameParticles.AllParticles(value[..end])) return null;
         if (tokens == 0 || end == 0) return null;
         string kept = value[..end];
         return new UkHit(v.Index, kept.Length, kept, level, confidence, ResolutionEvidence.SC);
@@ -847,17 +857,22 @@ public static class UkName
         var hits = new List<UkHit>();
         foreach (Match m in Specific.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level2, DetectionConfidence.Medium) is { } h) hits.Add(h);
+            if (Build(m.Groups["v"], text, RiskLevel.Level2, DetectionConfidence.Medium) is { } h) hits.Add(h);
+        }
+
+        foreach (Match m in SurnameLed.Matches(text))
+        {
+            if (Build(m.Groups["v"], text, RiskLevel.Level2, DetectionConfidence.Medium, led: true) is { } h) hits.Add(h);
         }
 
         foreach (Match m in Generic.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
+            if (Build(m.Groups["v"], text, RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
         }
 
         foreach (Match m in Honorific.Matches(text))
         {
-            if (Build(m.Groups["v"], RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);
+            if (Build(m.Groups["v"], text, RiskLevel.Level1, DetectionConfidence.Medium) is { } h) hits.Add(h);
         }
 
         return UkHits.Merge(hits);

@@ -31,7 +31,8 @@ internal static class JpPatterns
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
-    public const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant;
+    // Not RegexOptions.Compiled (0.4.7): compiling every expression of a pack to IL at its first use cost seconds of CPU at the first protection after a country is switched on; the interpreter builds at once and is fast enough for clipboard-sized text.
+    public const RegexOptions Options = RegexOptions.CultureInvariant;
     public const RegexOptions IgnoreCaseOptions = Options | RegexOptions.IgnoreCase;
 
     /// <summary>One hyphen-like character: ASCII hyphen, U+2010..2015, minus sign U+2212, the prolonged sound mark U+30FC (full-width hyphen-minus is folded to '-').</summary>
@@ -54,6 +55,7 @@ internal static class JpPatterns
     public const string GapReq =
         @"(?:[ \t]{0,6}(?:[:=#|,、]|は|が)[ \t]{0,6}" + Line + @"|[ ]{0,6}\t[ \t]{0,6}" + Line + @"|[ \t]{0,6}\r?\n[ \t|]{0,6})";
 
+    // Not RegexOptions.Compiled (0.4.7): see the note on Options above.
     public static Regex Make(string pattern, bool ignoreCase = false) =>
         new(pattern, ignoreCase ? IgnoreCaseOptions : Options, Timeout);
 

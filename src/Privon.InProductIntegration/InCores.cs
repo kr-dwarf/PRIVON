@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Detectors;
 
 namespace Privon.InProductIntegration;
 
@@ -56,8 +57,9 @@ internal static class InPatterns
         @"(?:" + NumberWordRequired + @"[ \t ]{0,6}(?:" + Separator + @")?[ \t ]{0,6}" + Line +
         @"|[ \t ]{0,6}" + Separator + @"[ \t ]{0,6}" + Line + @"|[ ]{0,6}\t[ \t]{0,6}" + Line + @"|[ \t]{0,6}\r?\n[ \t|]{0,6})";
 
+    // Not RegexOptions.Compiled (0.4.7): compiling every expression of a pack to IL at its first use cost seconds of CPU at the first protection after a country is switched on; the interpreter builds at once and is fast enough for clipboard-sized text.
     public static Regex Make(string pattern, bool ignoreCase = false) =>
-        new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
+        new(pattern, RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
 
     public static string Digits(string s)
     {
@@ -589,7 +591,7 @@ public static class InName
     // A full stop is part of a token inside it (R.K.) or after a one- or two-letter abbreviation (R., Jr., Dr.). After a longer word it ends the sentence, not the name.
     private const string Token = @"\p{Lu}(?:[\p{L}\p{M}'’\-]|\.(?=\p{L})){0,24}(?:(?<=(?<![\p{L}\p{M}])(?:(?:\p{L}\p{M}*){1,2}|(?i:Mohd|Moh|Smt|Geo|Chas|Thos|Jas|Robt|Benj|Jno|Ste|Mme|Mlle|Mrs|Prof)))\.)?(?![\p{L}\p{M}]{0,30}\p{N})";
 
-    private const string Tokens = Token + "(?:[ \u00A0/]" + Token + "){0,4}";
+    private const string Tokens = Token + "(?:[ \u00A0/](?:" + GlobalNameParticles.Alternation + "[ ])?" + Token + "){0,4}";
 
     private static readonly Regex Specific = InPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:full[ ]name|first[ ]name|last[ ]name|middle[ ]name|surname|(?:father|mother|spouse|husband|wife|guardian|parent|applicant|customer|candidate|patient|employee|beneficiary|nominee)(?:'s|’s|s)?[ ]name|name[ ]of[ ](?:the[ ])?(?:applicant|customer|account[ ]holder|patient|beneficiary|candidate|employee|father|mother|spouse|guardian|holder|nominee)|account[ ]holder(?:(?:'s|’s)?[ ]name)?)" +
@@ -597,6 +599,10 @@ public static class InName
 
     private static readonly Regex Relation = InPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:s/o|d/o|w/o|c/o|son[ ]of|daughter[ ]of|wife[ ]of|care[ ]of)[ ]{1,2}(?<v>" + Tokens + ")");
+
+    // COMMON-WP01 D1: a SURNAME that begins with a lower-case particle ("Surname: van der Berg"): the label names a surname, the first word is a particle and a capitalised word follows.
+    private static readonly Regex SurnameLed = InPatterns.Make(
+        @"(?<![\p{L}\p{N}_])(?i:last[ ]name|surname)" + InPatterns.GapReq + "(?<v>(?:" + GlobalNameParticles.Alternation + "[ ])+" + Tokens + ")");
 
     private static readonly Regex Role = InPatterns.Make(
         @"(?<![\p{L}\p{N}_])(?i:applicant|customer|patient|beneficiary|nominee|cardholder)" + InPatterns.GapReq + "(?<v>" + Tokens + ")");
@@ -616,7 +622,7 @@ public static class InName
     private static bool IsRelationWord(string token, string text, int after) =>
         token.Length == 1 && token[0] is 'S' or 'D' or 'W' or 'C' && after + 1 < text.Length && text[after] == '/' && text[after + 1] is 'o' or 'O';
 
-    private static void Add(List<InHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level)
+    private static void Add(List<InHit> hits, Regex pattern, string text, int minimumWords, RiskLevel level, bool led = false)
     {
         foreach (Match m in pattern.Matches(text))
         {
@@ -629,13 +635,16 @@ public static class InName
                 int next = value.IndexOf(' ', pos);
                 string token = next < 0 ? value[pos..] : value[pos..next];
                 int after = v.Index + (next < 0 ? value.Length : next);
-                if (Stop.Contains(token) || (after < text.Length && text[after] is ':' or '=') || IsRelationWord(token, text, after)) break;
+                if (Stop.Contains(token) || GlobalNameParticles.StartsNextField(token, words > 0, text, after) || (after < text.Length && text[after] is ':' or '=') || IsRelationWord(token, text, after)) break;
                 end = next < 0 ? value.Length : next;
                 words++;
                 if (next < 0) break;
                 pos = next + 1;
             }
 
+            end = GlobalNameParticles.TrimTrailing(value, end, out int dropped);
+            words -= dropped;
+            if (led && GlobalNameParticles.AllParticles(value[..end])) continue;
             if (words < minimumWords) continue;
             hits.Add(new InHit(v.Index, end, value[..end], level, DetectionConfidence.Medium, ResolutionEvidence.SC));
         }
@@ -647,6 +656,7 @@ public static class InName
         Add(hits, Specific, text, 1, RiskLevel.Level2);
         Add(hits, Relation, text, 1, RiskLevel.Level2);
         Add(hits, Role, text, 2, RiskLevel.Level2);
+        Add(hits, SurnameLed, text, 1, RiskLevel.Level2, led: true);
         Add(hits, Generic, text, 1, RiskLevel.Level1);       // Level 1 + Medium = the user is asked (Low would be a Bypass)
         Add(hits, Honorific, text, 1, RiskLevel.Level1);
         return InHits.Merge(hits);

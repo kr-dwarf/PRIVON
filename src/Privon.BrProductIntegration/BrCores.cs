@@ -60,8 +60,9 @@ internal static class BrPatterns
         @"(?:" + NumberWord + @"[ \t\u00A0]{0,6}" + Separator + @"[ \t\u00A0]{0,6}" + Line +
         @"|[ \u00A0]{0,3}(?:n[º°]\.?|n\.[º°])[ \t\u00A0]{0,6}" + Line + @"|[ ]{0,6}\t[ \t]{0,6}" + Line + @"|[ \t]{0,6}\r?\n[ \t|]{0,6})";
 
+    // Not RegexOptions.Compiled (0.4.7): compiling every expression of a pack to IL at its first use cost seconds of CPU at the first protection after a country is switched on; the interpreter builds at once and is fast enough for clipboard-sized text.
     public static Regex Make(string pattern, bool ignoreCase = false) =>
-        new(pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
+        new(pattern, RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None), Timeout);
 
     public static string Digits(string s)
     {
