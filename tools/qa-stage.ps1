@@ -47,22 +47,33 @@ if (-not (Test-Path -LiteralPath $ZipPath)) { Fail "ZIP not found: $ZipPath" }
 $shaFile = "$ZipPath.sha256"
 if (-not (Test-Path -LiteralPath $shaFile)) { Fail "Checksum file not found next to the ZIP: $shaFile" }
 if ($SourceArchive -and -not (Test-Path -LiteralPath $SourceArchive)) { Fail "Source archive not found: $SourceArchive" }
+$rootFull = [IO.Path]::GetFullPath($ExchangeRoot).TrimEnd('\')
 # powershell -File passes "a,b" as one string; accept both forms
 $Attach = @($Attach | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 foreach ($a in $Attach) { if (-not (Test-Path -LiteralPath $a -PathType Leaf)) { Fail "Attachment not found: $a" } }
 if ($Handoff -and -not (Test-Path -LiteralPath $Handoff -PathType Leaf)) { Fail "Hand-off document not found: $Handoff" }
 $extra = @($(if ($Handoff) { $Handoff })) + $Attach
+# Attachments reach a shared folder: documents only (no key, store, log, binary or archive), never a link, never something taken from the exchange root itself.
+foreach ($x in $extra) {
+    $item = Get-Item -LiteralPath $x -Force
+    if (@('.md', '.txt', '.csv', '.json') -notcontains $item.Extension.ToLowerInvariant() -or $item.Name -match '^privon-diagnostic-') { Fail "Only .md .txt .csv .json documents can be attached: $($item.Name)" }
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { Fail "An attachment must not be a link: $($item.Name)" }
+    if ($item.FullName.StartsWith($rootFull + '\', [StringComparison]::OrdinalIgnoreCase)) { Fail "An attachment must not come from the exchange root: $($item.Name)" }
+}
 $stagedNames = @(@($ZipPath, $shaFile) + @($(if ($SourceArchive) { $SourceArchive })) + $extra | ForEach-Object { Split-Path -Leaf $_ })
-$dup = @($stagedNames + 'HASHES.txt' | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object Name)
+$dup = @($stagedNames + 'HASHES.txt' + 'tools' | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object Name)
 if ($dup.Count -gt 0) { Fail ("Two staged files have the same name (or use HASHES.txt): " + ($dup -join ', ')) }
 if ($Handoff) {
-    $declared = @(Get-Content -LiteralPath $Handoff -Encoding UTF8 | ForEach-Object { if ($_ -match '^\s*(?:[-*]\s+)?INPUT:\s*`?([^`\s]+)`?') { $Matches[1] } })
+    # Any line that looks like a declaration must be a plain one: "INPUT: <file name>" (optionally as a - or * list item, the name optionally in backticks).
+    $declared = @(Get-Content -LiteralPath $Handoff -Encoding UTF8 | Where-Object { $_ -match '(?<![A-Za-z])INPUT[*_`]*\s*[:\uFF1A]' } | ForEach-Object {
+            if ($_ -cmatch '^\s*(?:[-*]\s+)?INPUT:\s*`?([^`\s\\/|*<>]+)`?\s*$') { $Matches[1] } else { Fail "The hand-off has an INPUT line that is not 'INPUT: <file name>': $_" }
+        })
     $missing = @($declared | Where-Object { $stagedNames -notcontains $_ })
     if ($missing.Count -gt 0) { Fail ("The hand-off declares inputs that would not be staged: " + ($missing -join ', ') + ". Pass them with -Attach.") }
     Write-Host "Hand-off inputs declared: $($declared.Count), all staged."
+    foreach ($a in $Attach) { if ($declared -notcontains (Split-Path -Leaf $a)) { Write-Host "note: attached but not declared as INPUT: $(Split-Path -Leaf $a)" -ForegroundColor Yellow } }
 }
 if (-not $BaselineOut) { $BaselineOut = Join-Path (Get-Location) "qa-baseline-$Version.txt" }
-$rootFull = [IO.Path]::GetFullPath($ExchangeRoot).TrimEnd('\')
 $baseFull = [IO.Path]::GetFullPath($BaselineOut)
 if ($baseFull.StartsWith($rootFull + '\', [StringComparison]::OrdinalIgnoreCase)) { Fail "-BaselineOut must be outside the exchange root (it travels by a separate channel): $BaselineOut" }
 if (Test-Path -LiteralPath $BaselineOut) { Fail "Baseline file already exists, not overwriting: $BaselineOut" }
