@@ -18,10 +18,15 @@
           process by name alone. It refuses to run from an elevated (administrator) session. A mismatch is reported as REFUSED and the record is kept.
           Unregistered PRIVON/QA processes are only listed. Storage folders are never touched.
 
+      -PreservedBackup <name>[,<name>]
+          Names of PRIVON_BACKUP_* folders kept on purpose from EARLIER rounds. Next to a PRIVON folder they get a one-line question
+          instead of the interrupted-session warning; every other PRIVON_BACKUP_* folder still warns, and without a PRIVON folder the
+          "original store is parked" note is shown for them too. Only an exact folder name is accepted.
+
     State file: %LOCALAPPDATA%\QA-STATE-PRIVON\registered-processes.csv
 #>
 [CmdletBinding()]
-param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute)
+param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute, [string[]]$PreservedBackup = @())
 $ErrorActionPreference = 'Continue'
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -120,9 +125,15 @@ Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'PRIVON*' -ErrorAction Silent
     "{0}  items={1}  lastwrite={2}" -f $_.Name, @(Get-ChildItem $_.FullName -Force -ErrorAction SilentlyContinue).Count, $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
 }
 $names = @(Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'PRIVON*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
-$bak = @($names | Where-Object { $_ -like 'PRIVON_BACKUP_*' })
-if ($bak.Count -gt 0 -and $names -contains 'PRIVON') { 'WARNING: a PRIVON_BACKUP_* folder exists AND a PRIVON folder exists -> a previous QA session may have been interrupted. Do not run PRIVON; follow docs/qa-environment.md "Interrupted session".' }
-elseif ($bak.Count -gt 0) { 'NOTE: PRIVON_BACKUP_* exists and no PRIVON folder: the original store is parked; restore it before ending QA.' }
+$kept = @($PreservedBackup | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($k in $kept) { if ($names -notcontains $k -or $k -notlike 'PRIVON_BACKUP_*') { "-PreservedBackup name is not a PRIVON_BACKUP_* folder here, ignored: $k" } }
+$allBak = @($names | Where-Object { $_ -like 'PRIVON_BACKUP_*' })
+$unknownBak = @($allBak | Where-Object { $kept -notcontains $_ })
+if ($names -contains 'PRIVON') {
+    if ($unknownBak.Count -gt 0) { 'WARNING: a PRIVON_BACKUP_* folder exists AND a PRIVON folder exists -> a previous QA session may have been interrupted. Do not run PRIVON; follow docs/qa-environment.md "Interrupted session".' }
+    foreach ($b in @($allBak | Where-Object { $kept -contains $_ })) { "NOTE: preserved backup $b exists next to a PRIVON folder. You named it as kept from an earlier round; if it belongs to THIS round, stop and follow docs/qa-environment.md `"Interrupted session`"." }
+}
+elseif ($allBak.Count -gt 0) { 'NOTE: PRIVON_BACKUP_* exists and no PRIVON folder: the original store is parked; restore it before ending QA.' }
 
 Section 'PRIVON / QA processes'
 $registered = @(); if (Test-Path $stateFile) { $registered = @(Import-Csv $stateFile) }

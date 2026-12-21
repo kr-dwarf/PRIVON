@@ -2,7 +2,7 @@
 # PRIVON .gitignore
 # Conservative: only ignore generated build/release output, local machine
 # state, and local user data. Legitimate repository content (src/, tests/,
-# docs/, tools/, server/) is never ignored here.
+# docs/, tools/) is never ignored here.
 # =============================================================================
 
 # --- .NET build output ------------------------------------------------------
