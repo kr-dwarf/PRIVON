@@ -17,10 +17,10 @@
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
 - **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta).
-- **Status:** beta. This document describes the v0.4.7-beta line, a **pre-release**. Until v0.4.7-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.4.6-beta (December 20, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Status:** beta. This document describes the v0.4.7-beta line, published as a **pre-release** on December 21, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.7-beta release line, a
+> 1.0-level stability. This document describes the v0.4.7-beta release line, published as a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
 > v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and v0.4.6-beta have already been published on GitHub (see
@@ -450,7 +450,7 @@ Australia detection is **not enabled automatically** -- not on a new installatio
 
 ### Changes shared by the country packs (v0.4.7-beta)
 
-> **New in v0.4.7-beta** (work package COMMON-WP01). v0.4.6-beta and earlier do not contain these changes. No new pack, setting or placeholder type.
+> **New in v0.4.7-beta** (work package COMMON-WP01), published as a pre-release. v0.4.6-beta and earlier do not contain these changes. No new pack, setting or placeholder type.
 
 - **Names with a particle.** With the U.S., United Kingdom, India, Canada or Australia pack on, `Full name: Jane van der Berg` is protected whole (in v0.4.6-beta, with Australia off and the United Kingdom, India or Canada pack on, only `Jane` could be replaced). A surname that starts with a particle is read after a surname label (`Surname: van der Berg`). Without such a label a lower-case surname (`Full name: van der Berg`) is not read by the United Kingdom, India, Canada and Australia packs; with the U.S. pack on it is replaced or asked about.
 - **E-mail addresses, U.S. and U.K. values.** A highest-sensitivity value that overlaps an address replaces the whole address. A lower-sensitivity value that partly overlaps a longer address is protected whole, and that replacement covers the address too, even with the E-mail setting off (`Tel: 020 7946 0123@mail.test` becomes `Tel: [전화번호1]`). Parts of an address that no value covers follow the E-mail setting, including a host fragment such as `@a.in.` left when two countries' address values are glued together.
@@ -726,7 +726,7 @@ signing, and this release line has no automatic updater.)
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
 
-> **v0.4.7-beta verification status: partial — the release gate is not complete.** The product changes are those of pull request #30; the release notes name the exact released commit, whose `src`, `extension`, `tests`, `tools`, `.github` and
+> **v0.4.7-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `c6ab28a79dcac8307a6719772e212bba0a8c58e8` (pull request #31, documents only; the product changes are those of pull request #30); its `src`, `extension`, `tests`, `tools`, `.github` and
 > `third-party` trees and `LICENSE` are identical to the QA candidate `co2` (`4e4b74039f5e6aed1cc6f6dd7dd3bac8353ad680`; only documents differ). For the pull-request head, the build, safe tests, CodeQL and the managed suites passed in GitHub Actions (9 of 9 checks).
 > Isolated QA of `co2` ran 13 managed test projects on a QA account (9,071 tests, 0 failures) and the real-machine cases (synthetic values, ChatGPT desktop path): no mismatch where an expected value existed, all 62 expected values required by the QA instructions matched, and the earlier regression tables (Australia alone 41, every pack on 42) gave the same output.
 > **Not verified:** the published ZIP itself on a real device, exit during processing, the first protection immediately after switching packs on in Settings, the repeated 2 KB scan time on a real device, pasting very long text in the ChatGPT input box, the Chrome web path, non-packaged Claude Desktop, Windows 10.
@@ -933,6 +933,18 @@ mean "works perfectly in every environment."
   processing on a real device, the Chrome web path and non-packaged Claude Desktop, which are implemented but not
   verified on a real device) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
 <!-- PROVENANCE_CHECKED 2026-12-17: the v0.4.4-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 56218b6) and a fresh download of the release ZIP (69,762,986 bytes, SHA-256 78ca70cf...0e42) against the .sha256 asset content. -->
+
+**v0.4.7-beta**
+
+- Published on GitHub Releases as a pre-release on December 21, 2026 (KST) (2026-12-21T05:49:42Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.7-beta>
+- Tagged commit: `c6ab28a79dcac8307a6719772e212bba0a8c58e8` (a `main` commit)
+- Release ZIP `PRIVON-0.4.7-beta-win-x64.zip` (69,828,304 bytes) SHA-256:
+  `89381e209df10d96fdc5a61d59d454961cfb6c327490342f5cef45e6875eddfb`
+- The release was not marked as passing the full release gate. The open and unverified items (including exit during
+  processing on a real device, the Chrome web path and non-packaged Claude Desktop, which are implemented but not
+  verified on a real device) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
+<!-- PROVENANCE_CHECKED 2026-12-21: the v0.4.7-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit c6ab28a) and a fresh download of the release ZIP (69,828,304 bytes, SHA-256 89381e20...ddfb) against the .sha256 asset content. -->
 
 **v0.4.6-beta**
 

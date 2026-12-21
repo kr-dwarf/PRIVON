@@ -17,11 +17,11 @@
 - **범위:** 클립보드 우선입니다. 붙여넣기와 전송은 사용자가 직접 하며, PRIVON은 전송을 막지 않고 AI 앱 입력창에 최종적으로 무엇이 들어가는지는 보장하지 않습니다.
 - **지원하지 않는 동작·알려진 한계:** [PRIVON이 보장하지 않는 것](#privon이-보장하지-않는-것)과 [검증 현황](#검증-현황)을 보세요. 예: 시크릿/토큰은 인식되는 키 이름이 있어야 탐지하고, Claude Desktop은 비패키지·Anthropic 서명 빌드여야 하며, 보호 쓰기가 실패하면 원문이 클립보드에 남을 수 있습니다.
 - **국가 팩:** 미국·일본·영국 탐지는 선택 사항이며 직접 켜기 전에는 꺼져 있습니다. 브라질 탐지(같은 규칙)는 v0.4.3-beta에서 새로 추가되었으며, v0.4.2-beta 이하에는 브라질 팩이 없습니다. 인도 탐지(같은 규칙)는 v0.4.4-beta에서 새로 추가되었으며, v0.4.3-beta 이하에는 인도 팩이 없습니다. 캐나다 탐지(같은 규칙)는 v0.4.5-beta에서 새로 추가되었으며, v0.4.4-beta 이하에는 캐나다 팩이 없습니다. 호주 탐지(같은 규칙)는 v0.4.6-beta에서 새로 추가되었으며, v0.4.5-beta 이하에는 호주 팩이 없습니다. v0.4.7-beta는 새 팩 없이 [팩들이 함께 쓰는 규칙](#국가-팩-공통-변경-v047-beta)을 바꿉니다.
-- **상태:** 베타. 이 문서는 **pre-release**인 v0.4.7-beta 계열을 설명합니다. [Releases 페이지](https://github.com/kr-dwarf/PRIVON/releases)에 v0.4.7-beta가 올라오기 전까지 최신 공개 버전은 v0.4.6-beta(2026년 12월 20일 KST)입니다. 무엇이 검증되었고 무엇이 아닌지는 [공개 기록](#공개-기록)과 [검증 현황](#검증-현황)을 보세요. 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
+- **상태:** 베타. 이 문서는 2026년 12월 21일(KST) **pre-release**로 공개된 v0.4.7-beta 계열을 설명합니다. 무엇이 검증되었고 무엇이 아닌지는 [공개 기록](#공개-기록)과 [검증 현황](#검증-현황)을 보세요. 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
 
 > PRIVON은 실사용 환경에서의 검증을 위해 배포되는 공개 베타입니다. 1.0 수준의 안정성을
-> 보장하지는 않습니다. 이 문서는 v0.4.7-beta 릴리스 계열을 설명하며, 이 계열은 pre-release이고
-> 릴리스 검증이 끝나지 않았습니다([검증 현황](#검증-현황) 참고). 이전 버전인
+> 보장하지는 않습니다. 이 문서는 v0.4.7-beta 릴리스 계열을 설명하며, 이 계열은 pre-release로
+> 공개되었으나 릴리스 검증이 끝나지 않았습니다([검증 현황](#검증-현황) 참고). 이전 버전인
 > v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta는 이미 GitHub에 공개되었습니다(아래 공개 기록 참고). 실제로 공개된 릴리스는
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) 페이지에서 확인하세요.
 > 검증된 상태는 [공개 기록](#공개-기록)을 참고하세요.
@@ -392,7 +392,7 @@ IBAN 규칙은 1차 출처로 대조하지 않았습니다. NHS/Health and Care 
 
 ### 국가 팩 공통 변경 (v0.4.7-beta)
 
-> **v0.4.7-beta에서 바뀐 점입니다**(작업 패키지 COMMON-WP01). v0.4.6-beta 이하에는 없습니다. 새 팩·설정·자리표시자 종류는 없습니다.
+> **v0.4.7-beta에서 바뀐 점입니다**(작업 패키지 COMMON-WP01, pre-release로 공개). v0.4.6-beta 이하에는 없습니다. 새 팩·설정·자리표시자 종류는 없습니다.
 
 - **조사가 든 이름.** 미국·영국·인도·캐나다·호주 팩 중 하나가 켜져 있으면 `Full name: Jane van der Berg`를 통째로 보호합니다(v0.4.6-beta는 호주를 끄고 영국·인도·캐나다 팩을 켜면 `Jane`만 치환할 수 있었습니다). 조사로 시작하는 성은 성 라벨 뒤에서 읽습니다(`Surname: van der Berg`). 그런 라벨 없이 소문자로 시작하는 성(`Full name: van der Berg`)은 영국·인도·캐나다·호주 팩이 읽지 않으며, 미국 팩이 켜져 있으면 치환하거나 질문합니다.
 - **이메일 주소(미국·영국 값).** 최상위 민감도 값이 주소와 겹치면 주소 전체를 치환합니다. 민감도가 낮은 값이 더 긴 주소와 일부 겹치면 값을 통째로 보호하며, 이메일 설정이 꺼져 있어도 그 치환이 주소까지 덮습니다(`Tel: 020 7946 0123@mail.test`는 `Tel: [전화번호1]`). 어떤 값도 덮지 않은 주소 부분은 이메일 설정을 따르며, 두 나라의 주소 값이 이어 붙어 남던 `@a.in.` 같은 호스트 조각도 같습니다.
@@ -636,7 +636,7 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
 이 검증은 테스트된 범위와 조건 안에서의 결과이며, "모든 환경에서 완벽하게 동작함"을
 의미하지 않습니다.
 
-> **v0.4.7-beta 검증 현황: 부분 완료 — release gate는 끝나지 않았습니다.** 제품 변경은 pull request #30의 내용입니다. 정확한 공개 commit은 릴리스 노트에 적으며, 그 `src`·`extension`·`tests`·`tools`·`.github`·`third-party` 트리와 `LICENSE`는 QA 후보 `co2`(`4e4b74039f5e6aed1cc6f6dd7dd3bac8353ad680`)와 같습니다(문서만 다름).
+> **v0.4.7-beta 검증 현황: 부분 완료 — pre-release로 공개되었고 release gate는 끝나지 않았습니다.** 공개 commit은 `c6ab28a79dcac8307a6719772e212bba0a8c58e8`(pull request #31, 문서만 변경. 제품 변경은 pull request #30)이며, 그 `src`·`extension`·`tests`·`tools`·`.github`·`third-party` 트리와 `LICENSE`는 QA 후보 `co2`(`4e4b74039f5e6aed1cc6f6dd7dd3bac8353ad680`)와 같습니다(문서만 다름).
 > pull request head에서 빌드, 안전 테스트, CodeQL, 관리 테스트가 GitHub Actions에서 통과했습니다(검사 9개 중 9개). `co2` 격리 QA는 QA 계정에서 관리 테스트 프로젝트 13개(9,071건, 실패 0)와 실기기 시험(합성 값, ChatGPT 데스크톱 경로)을 실행했습니다: 기대값이 있는 항목의 불일치 0, QA 지시서가 요구한 기대값 62건 모두 일치, 이전 회귀 표(호주 단독 41, 모든 팩 42)의 출력 동일.
 > **검증하지 않음:** 공개 ZIP 자체의 실기기 실행, 처리 중 종료, 설정에서 팩을 켠 직후의 첫 보호, 2 KB 반복 스캔 시간의 실기기 값, ChatGPT 입력창의 아주 긴 붙여넣기, Chrome 웹 경로, 비패키지 Claude Desktop, Windows 10.
 > 전용 테스트 계정 조건은 Controller의 답변이 근거입니다. O-3은 열려 있습니다([release-gate.md](docs/release-gate.md)).
@@ -793,6 +793,16 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
 - 이 릴리스는 전체 release gate 통과로 표시되지 않았습니다. 열린 항목과 검증하지 못한 항목(실제 기기의 처리 중 종료, 실제 기기에서 검증하지 못한 Chrome 웹 경로와
   비패키지 Claude Desktop 포함)은 릴리스 노트와 [docs/release-gate.md](docs/release-gate.md)에 적혀 있습니다.
 <!-- PROVENANCE_CHECKED 2026-12-17: 위 v0.4.4-beta 값은 공개 GitHub Release(게시 시각, prerelease), tag(commit 56218b6), 릴리스 ZIP을 새로 내려받은 값(69,762,986 바이트, SHA-256 78ca70cf...0e42)을 .sha256 자산 내용과 대조했습니다. -->
+
+**v0.4.7-beta**
+
+- 2026년 12월 21일(KST) GitHub Releases에 pre-release로 공개되었습니다(2026-12-21T05:49:42Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.7-beta>
+- tag 대상 commit: `c6ab28a79dcac8307a6719772e212bba0a8c58e8` (`main` commit)
+- 릴리스 ZIP `PRIVON-0.4.7-beta-win-x64.zip`(69,828,304 bytes) SHA-256:
+  `89381e209df10d96fdc5a61d59d454961cfb6c327490342f5cef45e6875eddfb`
+- 이 릴리스는 전체 release gate 통과로 표시되지 않았습니다. 열린 항목과 검증하지 못한 항목(실제 기기의 처리 중 종료, 실제 기기에서 검증하지 못한 Chrome 웹 경로와 비패키지 Claude Desktop 포함)은 릴리스 노트와 [docs/release-gate.md](docs/release-gate.md)에 있습니다.
+<!-- PROVENANCE_CHECKED 2026-12-21: 위 v0.4.7-beta 값은 공개 GitHub Release(게시 시각, prerelease), tag(commit c6ab28a), 릴리스 ZIP을 새로 내려받은 값(69,828,304 바이트, SHA-256 89381e20...ddfb)을 .sha256 자산 내용과 비교해 확인했습니다. -->
 
 **v0.4.6-beta**
 
