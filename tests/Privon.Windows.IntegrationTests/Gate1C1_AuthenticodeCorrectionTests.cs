@@ -33,17 +33,6 @@ public class Gate1C1_AuthenticodeCorrectionTests
         return File.ReadAllText(Path.Combine(dir.FullName, "src", "Privon.Windows", fileName));
     }
 
-    private static int CountOccurrences(string haystack, string needle)
-    {
-        int count = 0;
-        int index = 0;
-        while ((index = haystack.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            index += needle.Length;
-        }
-        return count;
-    }
 
     // ==================================================================
     // RED-1 / RED-2 -- FILE OBJECT CONTINUITY / NO PATH-BASED CERTIFICATE EXTRACTION

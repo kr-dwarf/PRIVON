@@ -23,17 +23,6 @@ public sealed class BridgeDetectorIdentityTests
         ("PhoneDetector", "kr.phone", 300, ResolutionEvidence.S, PiiType.Phone),
     ];
 
-    private static IReadOnlyList<IDetector> DefaultDetectors() => DefaultDetectorsField();
-
-    private static IReadOnlyList<IDetector> DefaultDetectorsField()
-    {
-        // Observed through the production pipeline's own composition, never reconstructed.
-        var pipeline = DetectionPipeline.CreateDefault();
-        var detection = pipeline.Detect(string.Empty);
-        Assert.NotNull(detection);
-        return DetectorsOfDefaultRegistry();
-    }
-
     // The nine detectors are read back through the production registry seam.
     private static IReadOnlyList<IDetector> DetectorsOfDefaultRegistry() =>
     [

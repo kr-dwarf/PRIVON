@@ -43,7 +43,6 @@ internal sealed class Win32ProcessTopologySource : IProcessTopologySource
 
     private const uint WaitObject0 = 0x00000000;
     private const uint WaitTimeout = 0x00000102;
-    private const uint WaitFailed = 0xFFFFFFFF;
 
     private readonly IExecutableSignatureVerifier _verifier = new Win32ExecutableSignatureVerifier();
 

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Privon.Core;
 using Privon.Detection;
 using Privon.Detection.Detectors;

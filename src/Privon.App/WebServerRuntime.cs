@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Security.Principal;
 using Privon.Browser;
 using Privon.Windows;

@@ -110,9 +110,6 @@ internal sealed class CountryChoiceService
         return new CountryChoiceService(new PrivonLocalCountryChoiceStore(store), new PrivonLocalCountryActivationStore(store), authorityUsable, offerJapan, offerUk, offerBr, offerIn, offerCa, offerAu);
     }
 
-    /// <summary>The stored United States choice as the store can verify it right now.</summary>
-    public CountryChoiceRead LoadUnitedStates() => _store.Load(UnitedStatesId);
-
     /// <summary>
     /// Stores the user's choice and returns the verified read-back. Throws when it cannot be stored or the read-back is not the requested choice
     /// (no usable key, a newer-format record, an IO failure, or a record that does not verify). A failure part-way can leave one of the two records (the

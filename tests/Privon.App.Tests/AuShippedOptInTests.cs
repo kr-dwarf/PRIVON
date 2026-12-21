@@ -22,8 +22,6 @@ public sealed class AuShippedOptInTests : IDisposable
 {
     private const string AuText =
         "Full name: Jane Citizen\nTFN: 123 456 782\nMedicare: 2123 45670 1\nPassport: N1234567\nTel: 0412 345 678\n45 George St, Sydney NSW 2000";
-    private const string CaText =
-        "Full name: Marie Tremblay\nSIN: 123 456 782\nTel: +1 416 555 0199\nPassport: AB123456\n123 Main St, Toronto ON M5V 2T6";
     private const string InText = "Aadhaar: 2341 2341 2346\nPAN: ABCPD1234E\nMobile: +91 98765 43210";
     private const string BrText = "Nome completo: Maria da Silva\nCPF: 111.444.777-35\nCelular: (11) 91234-5678";
     private const string UkText = "National Insurance number: AB 12 34 56 C\nTel: 020 7946 0123";
@@ -89,9 +87,6 @@ public sealed class AuShippedOptInTests : IDisposable
 
     private static int AuHits(DetectionPipeline p, string text = AuText) =>
         p.Detect(text).Candidates.Count(c => c.DetectorId.Value.StartsWith("au.", StringComparison.Ordinal));
-
-    private static int CaHits(DetectionPipeline p, string text = CaText) =>
-        p.Detect(text).Candidates.Count(c => c.DetectorId.Value.StartsWith("ca.", StringComparison.Ordinal));
 
     private static int InHits(DetectionPipeline p, string text = InText) =>
         p.Detect(text).Candidates.Count(c => c.DetectorId.Value.StartsWith("in.", StringComparison.Ordinal));

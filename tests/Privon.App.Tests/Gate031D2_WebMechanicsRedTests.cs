@@ -31,9 +31,6 @@ namespace Privon.App.Tests;
 // entirely -- WebDecisionContext.ChallengeProof is a WebChallengeProof? now, per Gate 031F3.
 public class Gate031D2_WebMechanicsRedTests
 {
-    private static Assembly BrowserAssembly => typeof(WebForegroundEvidence).Assembly;
-    private static Assembly AppAssembly => typeof(TargetGate).Assembly;
-
     // ==================================================================
     // R1 -- REAL_PROTOCOL_FRAMING_GREEN (Gate 031F1R). The wire format ambiguities Gate 031F1
     // correctly refused to guess at are now frozen by explicit commander decision (protocol
