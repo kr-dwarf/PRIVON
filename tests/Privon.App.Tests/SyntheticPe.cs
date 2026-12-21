@@ -9,19 +9,27 @@ internal static class SyntheticPe
     private const int FileAlignment = 0x200;
     private const int SectionRva = 0x1000;
 
-    public static byte[] WithVersionResource(string[] productNames, bool certificateCoversResource = false)
+    public static byte[] WithVersionResource(string[] productNames, bool certificateCoversResource = false, int versionEntries = 1)
     {
         byte[] version = Block("VS_VERSION_INFO", new byte[52], text: false,
             Block("StringFileInfo", [], text: true,
                 productNames.Select((name, index) => Block($"040904B{index}", [], text: true, StringEntry("ProductName", name))).ToArray()));
 
-        // resource section: three directories (16 bytes header + one 8-byte entry each), one data entry (16 bytes), then the data
+        // resource section: three directories (16 bytes header + 8 bytes per entry), one data entry (16 bytes), then the data. The language directory may name that one data
+        // entry many times.
+        int dataEntry = 0x30 + 16 + 8 * versionEntries;
+        int data = dataEntry + 16;
         var section = new MemoryStream();
         var w = new BinaryWriter(section);
         Directory(w, id: 16, child: 0x18, isDirectory: true);   // at 0x00: RT_VERSION
         Directory(w, id: 1, child: 0x30, isDirectory: true);    // at 0x18
-        Directory(w, id: 0x409, child: 0x48, isDirectory: false); // at 0x30
-        w.Write(SectionRva + 0x58); w.Write(version.Length); w.Write(0); w.Write(0); // at 0x48: data entry
+        w.Write(0); w.Write(0); w.Write(0); w.Write((ushort)0); w.Write((ushort)versionEntries); // at 0x30
+        for (int i = 0; i < versionEntries; i++)
+        {
+            w.Write(0x409 + i); w.Write(dataEntry);
+        }
+
+        w.Write(SectionRva + data); w.Write(version.Length); w.Write(0); w.Write(0);
         w.Write(version);
         int virtualSize = (int)section.Length;
         int rawSize = (virtualSize + FileAlignment - 1) / FileAlignment * FileAlignment;
@@ -39,7 +47,7 @@ internal static class SyntheticPe
         h.BaseStream.Position = optional + 112 + 2 * 8; h.Write(SectionRva); h.Write(virtualSize);                          // resource directory
         if (certificateCoversResource)
         {
-            h.BaseStream.Position = optional + 112 + 4 * 8; h.Write(FileAlignment + 0x58); h.Write(rawSize - 0x58);         // certificate table over the data
+            h.BaseStream.Position = optional + 112 + 4 * 8; h.Write(FileAlignment + data); h.Write(rawSize - data);         // certificate table over the data
         }
 
         h.BaseStream.Position = optional + 240;

@@ -143,6 +143,15 @@ public sealed class DesktopTargetSignaturePathTests
     public void AResourceThatReachesIntoTheUnhashedCertificateTable_GivesNoName() =>
         Assert.Equal("", ProductNameOf(SyntheticPe.WithVersionResource(["Claude"], certificateCoversResource: true)));
 
+    // A real executable has a handful of version resources. The walk is bounded, so a file that names one over and over cannot make the check read without end.
+    [Fact]
+    public void AFewEntries_AreRead() =>
+        Assert.Equal("Claude", ProductNameOf(SyntheticPe.WithVersionResource(["Claude"], versionEntries: 40)));
+
+    [Fact]
+    public void AWalkThatExceedsItsReadBudget_GivesNoName() =>
+        Assert.Equal("", ProductNameOf(SyntheticPe.WithVersionResource(["Claude"], versionEntries: 200)));
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

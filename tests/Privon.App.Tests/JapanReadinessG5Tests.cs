@@ -798,8 +798,8 @@ public sealed class ReadmeContractTests
     [Fact]
     public void TheClaudeTarget_IsDescribedByItsTwoForms_AndTheMsixFormAsUnverified()
     {
-        // behavior pinned by TargetGate: the unpackaged rule (NoPackage + Trusted signature + "Anthropic, PBC") and, from 0.4.8, the packaged rule (exact package family name;
-        // DesktopTargetIdentityMatrixTests). Until 0.4.7 this contract said "non-packaged only"; 0.4.8 changed the behaviour on the Controller's approval.
+        // behavior pinned by TargetGate: both forms need a Trusted signature of "Anthropic, PBC" and, from 0.4.8, the desktop application's product name; the unpackaged form
+        // has no package identity, the packaged form needs the exact package family name (DesktopTargetIdentityMatrixTests). Until 0.4.7 this contract said "non-packaged only"; 0.4.8 changed the behaviour on the Controller's approval.
         string en = Read("README.md");
         Assert.Contains("non-MSIX", en, StringComparison.Ordinal);
         Assert.Contains("Anthropic, PBC", en, StringComparison.Ordinal);
