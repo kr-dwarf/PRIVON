@@ -16,14 +16,14 @@
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
-- **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none.
-- **Status:** beta. This document describes the v0.4.6-beta line, published as a **pre-release** on December 20, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta).
+- **Status:** beta. This document describes the v0.4.7-beta line, a **pre-release**. Until v0.4.7-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.4.6-beta (December 20, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.6-beta release line, published as a
+> 1.0-level stability. This document describes the v0.4.7-beta release line, a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
-> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta and v0.4.4-beta have already been published on GitHub (see
+> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and v0.4.6-beta have already been published on GitHub (see
 > [Release provenance](#release-provenance)). The
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page lists the releases that are
 > actually published, and [Release provenance](#release-provenance) records the verified
@@ -98,9 +98,9 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the QA target for v0.4.6-beta (its release verification
+- Windows 11 (64-bit, win-x64) — the QA target for v0.4.7-beta (its release verification
   is incomplete; see Verification Status). Earlier beta releases documented Windows 10 / 11; no new
-  Windows 10 verification is claimed for v0.4.6-beta.
+  Windows 10 verification is claimed for v0.4.7-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the authenticated **Claude Desktop** application: the
   non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
@@ -108,7 +108,7 @@ not the original phone number.
   package, an unsigned or differently signed build, and name-only lookalikes are not
   accepted, and unrecognized identities are not accepted; copies made while such an app is in
   front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
-  machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and the v0.4.6-beta candidates (including UK, Brazil, India, Canada and Australia values); the non-packaged
+  machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and the v0.4.6-beta and v0.4.7-beta candidates (including UK, Brazil, India, Canada and Australia values); the non-packaged
   Claude Desktop path is **implemented but not verified on a real device**, with UK or Brazil values or any
   other (no such installation was available for QA).
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
@@ -116,7 +116,7 @@ not the original phone number.
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
   malformed, or other origins are not supported. **Verification state:** the extension and its
   authorization logic are covered by automated tests; the path has **not been verified on a real
-  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta or v0.4.6-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
+  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta or v0.4.7-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
   not verified.
 - **How to read the verification states above:** they say what has been verified and what this project claims. They are
   not an on/off switch. The product does not disable the non-packaged Claude Desktop or Chrome web paths: when the
@@ -388,13 +388,13 @@ only: Hindi and other Indian-language labels, digits and names are **not support
 - **E-mail addresses.** A highest-sensitivity value (Aadhaar, PAN, UPI ID …) that lies in or touches an e-mail address replaces the **whole address** with the value's placeholder, whatever the
   E-mail setting is. A value of lower sensitivity (a phone number, an address line) that only partly overlaps an address is protected whole and the rest of the address follows the E-mail
   setting (with E-mail off, `CNPJ: 11.222.333/0001-81@mail.test` becomes `CNPJ: [CNPJ1]@mail.test`); one that lies wholly inside an address follows the E-mail setting. The same rules apply to the Brazil
-  pack (its behaviour in this respect changes from v0.4.3-beta). **Known limits:** when the address values of two countries are glued to one e-mail-like text, a host fragment such as `@a.in.` can stay;
+  pack (its behaviour in this respect changes from v0.4.3-beta). **Known limits up to v0.4.6-beta** ([changed in v0.4.7-beta](#changes-shared-by-the-country-packs-v047-beta)): when the address values of two countries are glued to one e-mail-like text, a host fragment such as `@a.in.` can stay;
   the U.S. and U.K. packs do not widen a value that overlaps an address (the value itself is replaced; the rest of the address is not).
-- **Status:** isolated QA on a real machine (QA candidates `in4` and `in5`, synthetic data, ChatGPT Desktop) found the cases above as described; the first protection after switching a country on can take a few seconds (under review).
+- **Status:** isolated QA on a real machine (QA candidates `in4` and `in5`, synthetic data, ChatGPT Desktop) found the cases above as described; the first protection after switching a country on can take a few seconds (shortened in v0.4.7-beta, see below).
 - If the copy holds no highest-sensitivity value, **nothing in it is rewritten until you decide** when a question is pending (the existing behaviour, see
   [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)).
 - **Changed in v0.4.5-beta:** the India name reading no longer takes the sentence that follows a name after a full stop (v0.4.4-beta did: `Full Name: Rahul Sharma. Thanks` replaced `Rahul Sharma. Thanks`). A full stop belongs to a name inside a token (`R.K.`), after an abbreviation of one or two letters or after a short closed list of name abbreviations (Mohd, Smt, Geo, Chas, Ste, Mme …). Two capitalised words with no separator after a name label are still read as one name.
-- The six countries' records share files. If a record is damaged, all country packs turn off; **check all six switches**. The tray menu's "India Detection" line reports saved
+- The seven countries' records share files. If a record is damaged, all country packs turn off; **check all seven switches**. The tray menu's "India Detection" line reports saved
   settings only. What is and is not covered, and the official basis, is in [docs/in-pack.md](docs/in-pack.md).
 
 ### Canada personal information detection (optional, off by default)
@@ -421,7 +421,7 @@ digits only: labels, digits and names in other scripts are **not supported** (te
 - **The text next to a value is kept.** A date, a time, a count, an order number or a word of the sentence next to a value stays as written (`On 12 March, 123 Main St, Toronto ON M5V 2T6` replaces only the address). When an input is ambiguous it is protected rather than cut, so a little too much can be replaced (for example `12 people` after a blank-written health number); the limits are listed in [docs/ca-pack.md](docs/ca-pack.md).
 - **E-mail addresses** follow the same rules as the India and Brazil packs: a highest-sensitivity value in or touching an address replaces the whole address; the other values follow the E-mail setting.
 - If the copy holds no highest-sensitivity value, **nothing in it is rewritten until you decide** when a question is pending (see [When Confirmation Is Needed](#when-confirmation-is-needed-needsdecision)).
-- The six countries' records share files. If a record is damaged, all country packs turn off; **check all six switches**. The tray menu's "Canada Detection" line reports saved settings only. What is and is not covered, and the official basis, is in [docs/ca-pack.md](docs/ca-pack.md).
+- The seven countries' records share files. If a record is damaged, all country packs turn off; **check all seven switches**. The tray menu's "Canada Detection" line reports saved settings only. What is and is not covered, and the official basis, is in [docs/ca-pack.md](docs/ca-pack.md).
 
 ### Australia personal information detection (optional, off by default)
 
@@ -445,8 +445,18 @@ Australia detection is **not enabled automatically** -- not on a new installatio
 - The TFN and Medicare checks are second-hand (the official algorithms could not be read), so they are used only to decide whether to **ask** about a number with no label; nine or ten digits written together with no label are not read.
 - **The text next to a value is kept.** A date, a time, a count or a word of the sentence next to a value stays as written; when an input is ambiguous it is protected rather than cut.
 - With every country on, a shape another country's pack also reads (a passport or licence label, say) may carry that pack's placeholder; the original is covered either way.
-- A name written with a particle such as `van der Berg` is protected whole when Australia is on. With Australia off, the other packs' name reading (unchanged since v0.4.5-beta) replaces only the first name; improving it is planned for 0.4.7.
+- A name written with a particle such as `van der Berg` is protected whole when Australia is on. With Australia off, v0.4.6-beta could replace only the first name; [v0.4.7-beta](#changes-shared-by-the-country-packs-v047-beta) protects the whole name.
 - The seven countries' records share files. If a record is damaged, all country packs turn off; **check all seven switches**. Details and the official basis: [docs/au-pack.md](docs/au-pack.md).
+
+### Changes shared by the country packs (v0.4.7-beta)
+
+> **New in v0.4.7-beta** (work package COMMON-WP01). v0.4.6-beta and earlier do not contain these changes. No new pack, setting or placeholder type.
+
+- **Names with a particle.** With the U.S., United Kingdom, India, Canada or Australia pack on, `Full name: Jane van der Berg` is protected whole (in v0.4.6-beta, with Australia off and the United Kingdom, India or Canada pack on, only `Jane` could be replaced). A surname that starts with a particle is read after a surname label (`Surname: van der Berg`). Without such a label a lower-case surname (`Full name: van der Berg`) is not read by the United Kingdom, India, Canada and Australia packs; with the U.S. pack on it is replaced or asked about.
+- **E-mail addresses, U.S. and U.K. values.** A highest-sensitivity value that overlaps an address replaces the whole address. A lower-sensitivity value that partly overlaps a longer address is protected whole, and that replacement covers the address too, even with the E-mail setting off (`Tel: 020 7946 0123@mail.test` becomes `Tel: [전화번호1]`). Parts of an address that no value covers follow the E-mail setting, including a host fragment such as `@a.in.` left when two countries' address values are glued together.
+- **Remaining e-mail limit.** A U.K. phone number that overlaps an `(at)`-style address which itself holds another phone number is not widened: with the E-mail setting on, part of the number (`020 7946`) stays; with it off, both numbers stay. The Japan pack was not changed.
+- **A name before a National Insurance number.** `NI` or `NINO` ends a name only after its first word and only before a colon or a value shaped like the number. **Limit:** when `NI` is followed by a non-breaking space (with Australia or every pack on), or the text is glued together, the name can absorb `NI` and the number can be left unprotected.
+- **Speed and memory.** The first protection with every pack on took about 0.36 s in isolated QA (about 4.2 s with v0.4.6-beta on the same PC). Repeated and very large scans are somewhat slower, and working memory was about 158 to 205 MB, above the project's 150 MB investigation threshold though lower than with v0.4.6-beta.
 
 ### Chrome connection and reconnection
 
@@ -527,7 +537,7 @@ PRIVON does not claim or guarantee any of the following:
   cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
   managers); PRIVON does not remove it from those places. This residual exposure (known
   internally as O-3) remains open.
-- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and v0.4.6-beta the status named
+- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta and v0.4.7-beta the status named
   "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
   that the text in a composer was read back or matched, and a composer-level check is not
   part of the released status.
@@ -634,7 +644,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the intended QA target for v0.4.6-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.4.7-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -674,10 +684,10 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.4.6-beta"
+.\tools\publish-release.ps1 -Version "0.4.7-beta"
 ```
 
-(The command above shows the invocation shape; the published v0.4.6-beta package was made this
+(The command above shows the invocation shape; published packages are made this
 way, see [Release provenance](#release-provenance). The script produces a ZIP and a SHA-256
 checksum only; it performs no code
 signing, and this release line has no automatic updater.)
@@ -715,6 +725,12 @@ signing, and this release line has no automatic updater.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.4.7-beta verification status: partial — the release gate is not complete.** The product changes are those of pull request #30; the release notes name the exact released commit, whose `src`, `extension`, `tests`, `tools`, `.github` and
+> `third-party` trees and `LICENSE` are identical to the QA candidate `co2` (`4e4b74039f5e6aed1cc6f6dd7dd3bac8353ad680`; only documents differ). For the pull-request head, the build, safe tests, CodeQL and the managed suites passed in GitHub Actions (9 of 9 checks).
+> Isolated QA of `co2` ran 13 managed test projects on a QA account (9,071 tests, 0 failures) and the real-machine cases (synthetic values, ChatGPT desktop path): no mismatch where an expected value existed, all 62 expected values required by the QA instructions matched, and the earlier regression tables (Australia alone 41, every pack on 42) gave the same output.
+> **Not verified:** the published ZIP itself on a real device, exit during processing, the first protection immediately after switching packs on in Settings, the repeated 2 KB scan time on a real device, pasting very long text in the ChatGPT input box, the Chrome web path, non-packaged Claude Desktop, Windows 10.
+> The dedicated-test-account condition rests on the Controller's answer. O-3 remains open (see [release-gate.md](docs/release-gate.md)).
 
 > **v0.4.6-beta verification status: partial — published as a pre-release, the release gate is
 > not complete.** The released commit is `b2cd5803da0d15592a56bccfa2069f3c395b67e2` (the squash merge of pull request #28); its `src`
