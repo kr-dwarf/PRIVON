@@ -109,6 +109,29 @@ public sealed class DesktopTargetSignaturePathTests
         Assert.Equal(expected, Call<string>("Win32ForegroundTargetSource", "ReadSignedProductName", held.SafeFileHandle.DangerousGetHandle(), path));
     }
 
+    // "This file has no product name" is a fact and may be kept with the evidence; "the name could not be read" is not, and is read again next time.
+    [Fact]
+    public void AFileWithoutAProductName_YieldsAnEmptyName_NotAnUnreadOne()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "privon-" + Guid.NewGuid().ToString("N") + ".bin");
+        File.WriteAllBytes(path, [1, 2, 3]);
+        try
+        {
+            using var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+            Assert.Equal("", Call<string>("Win32ForegroundTargetSource", "ReadSignedProductName", held.SafeFileHandle.DangerousGetHandle(), path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void EvidenceWhoseProductNameCouldNotBeRead_IsNotKept() =>
+        Assert.Contains("if (signedProductName is not null)\n                        transferred = TryRetainEvidence(",
+            SourceText("Privon.Windows", "Win32ForegroundTargetSource.cs").Replace("\r\n", "\n"), StringComparison.Ordinal);
+
     [Fact]
     public void AHandleOfAnotherFile_YieldsNoProductName()
     {
