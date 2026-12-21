@@ -103,8 +103,10 @@ internal sealed class FakeForegroundTargetSource : IForegroundTargetSource, IDis
     /// </summary>
     public bool TryResolveConfirmedForegroundIdentity(
         uint expectedProcessId, out string? processName, out PackageIdentityResolution packageIdentity,
-        out string? packageFamilyName, out ExecutableSignatureResolution executableSignature, out string? signerOrganization)
+        out string? packageFamilyName, out ExecutableSignatureResolution executableSignature, out string? signerOrganization,
+        out string? signedProductName)
     {
+        signedProductName = null;
         CallLog.Add(nameof(TryResolveConfirmedForegroundIdentity));
         ConfirmedIdentityCallCount++;
 

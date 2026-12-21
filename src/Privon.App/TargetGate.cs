@@ -98,6 +98,9 @@ internal static class TargetGate
     /// </summary>
     private const string SupportedClaudePackageFamilyName = "Claude_pzs8sxrjxfjjc";
 
+    /// <summary>The package families whose processes need executable signature evidence to be authorized.</summary>
+    internal static IReadOnlyList<string> PackageFamiliesRequiringSignature { get; } = [SupportedClaudePackageFamilyName];
+
     /// <summary>
     /// PRIVON 0.3.0 Gate 1B -- TARGET_RESULT: the typed multi-target authorization operation.
     /// Returns the exact matched <see cref="SupportedTarget"/>, or <see langword="null"/> for

@@ -83,5 +83,15 @@ internal interface IForegroundTargetSource
         out PackageIdentityResolution packageIdentity,
         out string? packageFamilyName,
         out ExecutableSignatureResolution executableSignature,
-        out string? signerOrganization);
+        out string? signerOrganization,
+        out string? signedProductName);
+}
+
+/// <summary>
+/// PRIVON 0.4.8 -- a source that can also inspect the executable signature of a PACKAGED process, for the package families it is told about. Which families need it is the
+/// caller's policy; this assembly knows none. Telling a source about a family only ever adds verification.
+/// </summary>
+internal interface IPackagedSignatureInspection
+{
+    void InspectSignatureFor(string packageFamilyName);
 }

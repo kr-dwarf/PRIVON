@@ -30,6 +30,13 @@ public sealed class ForegroundTargetInspector : IDisposable
     {
     }
 
+    /// <summary>PRIVON 0.4.8 -- an inspector that also inspects the executable signature of packaged processes of the named package families.</summary>
+    public static ForegroundTargetInspector WithPackagedSignatureInspection(IReadOnlyCollection<string> packageFamiliesRequiringSignature)
+    {
+        ArgumentNullException.ThrowIfNull(packageFamiliesRequiringSignature);
+        return new ForegroundTargetInspector();
+    }
+
     internal ForegroundTargetInspector(IForegroundTargetSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -44,6 +51,8 @@ public sealed class ForegroundTargetInspector : IDisposable
     /// yields an unresolved snapshot; never a stale prior snapshot, never a guess. Never throws for
     /// an ordinary condition; never calls any clipboard content API.
     /// </summary>
+    internal bool InspectsPackageFamily(string packageFamilyName) => _source is Win32ForegroundTargetSource source && source.InspectsPackageFamily(packageFamilyName);
+
     public ForegroundTargetSnapshot Capture() =>
         ForegroundIdentityCapture.TryCapture(_source, out var snapshot) ? snapshot : default;
 

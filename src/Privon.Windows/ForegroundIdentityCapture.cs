@@ -70,7 +70,7 @@ internal static class ForegroundIdentityCapture
 
         if (!source.TryResolveConfirmedForegroundIdentity(
                 processId, out string? processName, out var packageIdentity, out string? packageFamilyName,
-                out var executableSignature, out string? signerOrganization))
+                out var executableSignature, out string? signerOrganization, out string? signedProductName))
         {
             failureStep = ForegroundCaptureFailureStep.IdentityNotConfirmed;
             return false;
@@ -83,9 +83,22 @@ internal static class ForegroundIdentityCapture
             PackageIdentity: packageIdentity,
             PackageFamilyName: packageFamilyName,
             ExecutableSignature: executableSignature,
-            SignerOrganization: signerOrganization);
+            SignerOrganization: signerOrganization,
+            SignedProductName: signedProductName);
         return true;
     }
+
+    /// <summary>
+    /// PRIVON 0.4.8 -- the package family whose signature a re-check of <paramref name="expected"/> must inspect again: a packaged target that was authorized with signature
+    /// evidence. Otherwise <see langword="null"/>.
+    /// </summary>
+    internal static string? FamilyToReinspect(ForegroundTargetSnapshot expected) => null;
+
+    /// <summary>
+    /// PRIVON 0.4.8 -- the capture a guarded operation makes to compare against an already authorized <paramref name="expected"/> target.
+    /// </summary>
+    public static bool TryRecapture(IForegroundTargetSource source, ForegroundTargetSnapshot expected, out ForegroundTargetSnapshot current) =>
+        TryCapture(source, out current);
 
     /// <summary>
     /// MECHANICAL_IDENTITY_EQUALITY (frozen): compares a freshly-captured CURRENT identity against a

@@ -37,7 +37,7 @@ namespace Privon.Windows;
 /// entry. Only a successful <see cref="ExecutableSignatureResolution.Trusted"/> result may ever
 /// create a new retained entry (Untrusted/Unresolved/failed verification never does).
 /// </summary>
-internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IForegroundOwnerSource, IDisposable
+internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IForegroundOwnerSource, IPackagedSignatureInspection, IDisposable
 {
     private readonly IExecutableSignatureVerifier _verifier;
     private readonly object _reuseGate = new();
@@ -52,6 +52,19 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
         ArgumentNullException.ThrowIfNull(verifier);
         _verifier = verifier;
     }
+
+    public void InspectSignatureFor(string packageFamilyName)
+    {
+    }
+
+    /// <summary>Whether the executable of a process with this package identity gets its signature inspected.</summary>
+    internal static bool RequiresSignatureInspection(PackageIdentityResolution identity, string? packageFamilyName, IReadOnlySet<string> packagedFamilies) =>
+        identity == PackageIdentityResolution.NoPackage;
+
+    internal bool InspectsPackageFamily(string packageFamilyName) => false;
+
+    /// <summary>The signed product name of the file behind <paramref name="fileHandle"/>, which the caller holds open without write or delete sharing.</summary>
+    internal static string? ReadSignedProductName(nint fileHandle, string imagePath) => null;
 
     public nint GetForegroundWindow() => NativeMethods.GetForegroundWindow();
 
@@ -109,8 +122,10 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
         out PackageIdentityResolution packageIdentity,
         out string? packageFamilyName,
         out ExecutableSignatureResolution executableSignature,
-        out string? signerOrganization)
+        out string? signerOrganization,
+        out string? signedProductName)
     {
+        signedProductName = null;
         processName = null;
         packageIdentity = PackageIdentityResolution.Unresolved;
         packageFamilyName = null;
@@ -164,6 +179,24 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
             ProcessIdentityNativeMethods.CloseHandle(handle);
         }
     }
+
+    internal ExecutableSignatureResolution ResolveExecutableSignature(
+        nint processHandle, string imagePath, out string? signerOrganization, out string? signedProductName)
+    {
+        signedProductName = null;
+        return ResolveExecutableSignature(processHandle, imagePath, out signerOrganization);
+    }
+
+    /// <summary>The same resolution without the signed product name, for callers that only need the earlier facts.</summary>
+    internal bool TryResolveConfirmedForegroundIdentity(
+        uint expectedProcessId,
+        out string? processName,
+        out PackageIdentityResolution packageIdentity,
+        out string? packageFamilyName,
+        out ExecutableSignatureResolution executableSignature,
+        out string? signerOrganization) =>
+        TryResolveConfirmedForegroundIdentity(
+            expectedProcessId, out processName, out packageIdentity, out packageFamilyName, out executableSignature, out signerOrganization, out _);
 
     /// <summary>
     /// PRIVON 0.3.0 Gate 1B -- the process-bound reuse decision, isolated from

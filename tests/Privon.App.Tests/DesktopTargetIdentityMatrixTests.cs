@@ -12,14 +12,29 @@ public sealed class DesktopTargetIdentityMatrixTests
     private const string ChatGptClassicFamily = "OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0";
     private const string ClaudeFamily = "Claude_pzs8sxrjxfjjc";
     private const string Anthropic = "Anthropic, PBC";
+    private const string DesktopProduct = "Claude"; // the signed product name of the official desktop executable; the command line signs "Claude Code"
 
-    // What Privon.Windows reports for a packaged process: the package identity, and no signature inspection (it is made for unpackaged processes only).
-    private static ForegroundTargetSnapshot Packaged(string processName, string? family, PackageIdentityResolution identity = PackageIdentityResolution.Resolved) =>
-        new(IsResolved: true, ProcessId: 4242, ProcessName: processName, PackageIdentity: identity, PackageFamilyName: family);
+    private static ForegroundTargetSnapshot Packaged(
+        string processName, string? family, PackageIdentityResolution identity = PackageIdentityResolution.Resolved,
+        ExecutableSignatureResolution signature = ExecutableSignatureResolution.NotInspected, string? organization = null, string? product = null) =>
+        new(IsResolved: true, ProcessId: 4242, ProcessName: processName, PackageIdentity: identity, PackageFamilyName: family,
+            ExecutableSignature: signature, SignerOrganization: organization, SignedProductName: product);
 
-    private static ForegroundTargetSnapshot Unpackaged(string processName, ExecutableSignatureResolution signature, string? organization) =>
+    // What Privon.Windows reports for the official MSIX desktop executable once its signature has been inspected.
+    private static ForegroundTargetSnapshot MsixClaude(
+        string processName = "claude", string? family = ClaudeFamily, ExecutableSignatureResolution signature = ExecutableSignatureResolution.Trusted,
+        string? organization = Anthropic, string? product = DesktopProduct) =>
+        Packaged(processName, family, PackageIdentityResolution.Resolved, signature, organization, product);
+
+    private static ForegroundTargetSnapshot Unpackaged(string processName, ExecutableSignatureResolution signature, string? organization, string? product = DesktopProduct) =>
         new(IsResolved: true, ProcessId: 4242, ProcessName: processName, PackageIdentity: PackageIdentityResolution.NoPackage,
-            ExecutableSignature: signature, SignerOrganization: organization);
+            ExecutableSignature: signature, SignerOrganization: organization, SignedProductName: product);
+
+    private static void AssertUnsupportedClaude(ForegroundTargetSnapshot snapshot)
+    {
+        Assert.Null(TargetGate.Match(snapshot));
+        Assert.Equal(TargetGateRejection.ClaudeRequirementsNotMet, TargetGateDiagnosis.Describe(snapshot));
+    }
 
     // ---- supported forms ----
 
@@ -28,7 +43,7 @@ public sealed class DesktopTargetIdentityMatrixTests
     [InlineData("Claude")] // the MSIX entry point is app\Claude.exe
     public void ClaudeFromTheMsixPackage_IsClaude(string processName)
     {
-        var snapshot = Packaged(processName, ClaudeFamily);
+        var snapshot = MsixClaude(processName);
 
         Assert.Equal(SupportedTarget.Claude, TargetGate.Match(snapshot));
         Assert.Equal(TargetGateRejection.None, TargetGateDiagnosis.Describe(snapshot));
@@ -38,11 +53,45 @@ public sealed class DesktopTargetIdentityMatrixTests
     public void ClaudeUnpackaged_SignedByAnthropic_IsStillClaude() =>
         Assert.Equal(SupportedTarget.Claude, TargetGate.Match(Unpackaged("claude", ExecutableSignatureResolution.Trusted, Anthropic)));
 
+    // Unchanged by 0.4.8 and recorded as an open question: the unpackaged rule (0.3.0) does not look at the product name.
     [Fact]
-    public void ChatGptFromTheCodexPackage_IsStillChatGpt() =>
+    public void TheUnpackagedRule_IsNotChangedBy048() =>
+        Assert.Equal(SupportedTarget.Claude, TargetGate.Match(Unpackaged("claude", ExecutableSignatureResolution.Trusted, Anthropic, product: "Claude Code")));
+
+    [Fact]
+    public void ChatGptFromTheCodexPackage_IsStillChatGpt_AndNeedsNoSignature() =>
         Assert.Equal(SupportedTarget.ChatGpt, TargetGate.Match(Packaged("ChatGPT", CodexFamily)));
 
-    // ---- the package family is the whole identity of the packaged form: nothing close to it counts ----
+    // ---- the package family name alone is not enough: the running executable must be Anthropic's desktop application ----
+
+    [Theory]
+    [InlineData(ExecutableSignatureResolution.NotInspected)]
+    [InlineData(ExecutableSignatureResolution.Untrusted)]
+    [InlineData(ExecutableSignatureResolution.Unresolved)]
+    public void TheClaudePackage_WithoutATrustedSignature_IsUnsupported(ExecutableSignatureResolution signature) =>
+        AssertUnsupportedClaude(MsixClaude(signature: signature));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Google LLC")]
+    [InlineData("anthropic, pbc")]
+    [InlineData(" Anthropic, PBC")]
+    [InlineData("Anthropic PBC")]
+    public void TheClaudePackage_SignedByAnyoneElse_IsUnsupported(string? organization) =>
+        AssertUnsupportedClaude(MsixClaude(organization: organization));
+
+    [Theory]
+    [InlineData("Claude Code")] // the command line, run inside the package context
+    [InlineData(null)]
+    [InlineData("")]            // the package's helper executables carry no version information
+    [InlineData("claude")]
+    [InlineData("Claude ")]
+    [InlineData("Claude Helper")]
+    public void AnAnthropicSignedExecutableThatIsNotTheDesktopApplication_IsUnsupported(string? product) =>
+        AssertUnsupportedClaude(MsixClaude(product: product));
+
+    // ---- the package family is compared exactly ----
 
     [Theory]
     [InlineData("claude_pzs8sxrjxfjjc")]          // case
@@ -54,13 +103,8 @@ public sealed class DesktopTargetIdentityMatrixTests
     [InlineData("")]
     [InlineData(null)]
     [InlineData(CodexFamily)]
-    public void ClaudeProcessInAnyOtherPackage_IsUnsupported(string? family)
-    {
-        var snapshot = Packaged("claude", family);
-
-        Assert.Null(TargetGate.Match(snapshot));
-        Assert.Equal(TargetGateRejection.ClaudeRequirementsNotMet, TargetGateDiagnosis.Describe(snapshot));
-    }
+    public void TheDesktopExecutableInAnyOtherPackage_IsUnsupported(string? family) =>
+        AssertUnsupportedClaude(MsixClaude(family: family));
 
     [Theory]
     [InlineData(PackageIdentityResolution.Unresolved)]
@@ -74,12 +118,12 @@ public sealed class DesktopTargetIdentityMatrixTests
     [InlineData("Antigravity")]
     [InlineData("ChatGPT")]
     [InlineData("chrome")]
-    public void TheClaudeFamily_DoesNotAuthorizeAnotherProcessName(string processName) =>
-        Assert.Null(TargetGate.Match(Packaged(processName, ClaudeFamily)));
+    public void TheClaudeFacts_DoNotAuthorizeAnotherProcessName(string processName) =>
+        Assert.Null(TargetGate.Match(MsixClaude(processName)));
 
     [Fact]
-    public void AnUnresolvedSnapshot_WithTheClaudeFamily_IsUnsupported() =>
-        Assert.Null(TargetGate.Match(Packaged("claude", ClaudeFamily) with { IsResolved = false }));
+    public void AnUnresolvedSnapshot_WithEveryClaudeFact_IsUnsupported() =>
+        Assert.Null(TargetGate.Match(MsixClaude() with { IsResolved = false }));
 
     // ---- official but deliberately unsupported ----
 
@@ -91,5 +135,5 @@ public sealed class DesktopTargetIdentityMatrixTests
 
     [Fact]
     public void AntigravitySignedByItsPublisher_IsUnsupported() =>
-        Assert.Null(TargetGate.Match(Unpackaged("Antigravity", ExecutableSignatureResolution.Trusted, "Google LLC")));
+        Assert.Null(TargetGate.Match(Unpackaged("Antigravity", ExecutableSignatureResolution.Trusted, "Google LLC", product: "Antigravity")));
 }
