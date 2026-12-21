@@ -18,10 +18,14 @@
           process by name alone. It refuses to run from an elevated (administrator) session. A mismatch is reported as REFUSED and the record is kept.
           Unregistered PRIVON/QA processes are only listed. Storage folders are never touched.
 
+      -PreservedBackup <name>[,<name>]
+          Names of PRIVON_BACKUP_* folders kept on purpose from earlier rounds. They are still listed, but they do not raise the
+          interrupted-session warning. Only an exact folder name is accepted; any other PRIVON_BACKUP_* folder still warns.
+
     State file: %LOCALAPPDATA%\QA-STATE-PRIVON\registered-processes.csv
 #>
 [CmdletBinding()]
-param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute)
+param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute, [string[]]$PreservedBackup = @())
 $ErrorActionPreference = 'Continue'
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -120,7 +124,9 @@ Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'PRIVON*' -ErrorAction Silent
     "{0}  items={1}  lastwrite={2}" -f $_.Name, @(Get-ChildItem $_.FullName -Force -ErrorAction SilentlyContinue).Count, $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
 }
 $names = @(Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'PRIVON*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
-$bak = @($names | Where-Object { $_ -like 'PRIVON_BACKUP_*' })
+$kept = @($PreservedBackup | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($k in $kept) { if ($names -contains $k -and $k -like 'PRIVON_BACKUP_*') { "preserved backup acknowledged (no interrupted-session warning for it): $k" } else { "-PreservedBackup name is not a PRIVON_BACKUP_* folder here, ignored: $k" } }
+$bak = @($names | Where-Object { $_ -like 'PRIVON_BACKUP_*' -and $kept -notcontains $_ })
 if ($bak.Count -gt 0 -and $names -contains 'PRIVON') { 'WARNING: a PRIVON_BACKUP_* folder exists AND a PRIVON folder exists -> a previous QA session may have been interrupted. Do not run PRIVON; follow docs/qa-environment.md "Interrupted session".' }
 elseif ($bak.Count -gt 0) { 'NOTE: PRIVON_BACKUP_* exists and no PRIVON folder: the original store is parked; restore it before ending QA.' }
 

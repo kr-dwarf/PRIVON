@@ -1,7 +1,7 @@
 # QA 환경 운영안
 
 PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영안이다. 새로운 하네스를 만들지 않는다. 기존 테스트, Windows 기본 기능,
-그리고 세 개의 작은 보조 스크립트(`tools/qa-stage.ps1` 전달, `tools/qa-verify.ps1` 전달물 검증, `tools/qa-env-check.ps1` 환경 점검·프로세스 등록/정리)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
+그리고 네 개의 작은 보조 스크립트(`tools/qa-stage.ps1` 전달, `tools/qa-verify.ps1` 전달물 검증, `tools/qa-env-check.ps1` 환경 점검·프로세스 등록/정리, `tools/qa-review.ps1` 돌아온 결과의 읽기 전용 대조)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
 
 ## 1. 원칙
 
@@ -32,8 +32,10 @@ PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영�
 본계정에서 한 번 실행한다. 누락·덮어쓰기·해시 불일치·폴더 바꿔치기를 막는다.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -ZipPath <zip> -SourceArchive <source.zip> -BaselineOut <교환 폴더 밖의 경로>
+powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -ZipPath <zip> -SourceArchive <source.zip> -Handoff <지시서.md> -Attach <기대값.txt>,<문장.txt> -BaselineOut <교환 폴더 밖의 경로>
 ```
+
+- **지시서와 그것이 쓰는 파일은 함께 반출한다.** 지시서는 [qa-handoff-template.md](qa-handoff-template.md)를 따르고, QA가 읽어야 하는 파일을 `INPUT: <파일 이름>` 줄로 선언한다. 선언한 파일이 반출 목록에 없으면 `qa-stage.ps1`이 폴더를 만들지 않고 중단한다. 지시서와 첨부는 `in\`에 들어가고 BASELINE에 해시가 남는다(따로 손으로 복사하지 않는다. 손으로 넣은 파일은 `qa-verify.ps1`이 거부한다).
 
 - 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `tools\qa-verify.ps1`, `tools\qa-env-check.ps1`, 참고용 `HASHES.txt`)와 `out\`.
 - 스크립트는 ZIP과 `.sha256`의 일치, ZIP 안 금지 파일(master.key, PDB, 테스트 바이너리, 진단 로그, `*.bin`)을 반출 전에 검사하고, 복사 후 모든 파일의 해시를 원본과 대조한다. 기존 `<label>` 폴더는 덮어쓰지 않는다.
@@ -45,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -Zi
 
 ## 4. 세션 시작·종료 점검
 
-QA 계정에서 세션 시작과 종료에 각각 실행한다. 읽기 전용이며 결과를 보고서에 붙인다.
+QA 계정에서 세션 시작과 종료에 각각 실행한다. 읽기 전용이며 결과를 보고서에 붙인다. 이전 회차에서 **의도적으로 남긴** `PRIVON_BACKUP_*` 폴더는 `-PreservedBackup <정확한 폴더 이름>`으로 알려 주면 "중단된 이전 세션" 경고에서만 빠진다(목록에는 그대로 나온다). 어떤 폴더인지 확실하지 않으면 쓰지 않는다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1
@@ -127,3 +129,18 @@ QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름�
 ## 9. 보고
 
 보고서 하나 + 증거 폴더(`out\`). 판정은 PASS / FAIL / BLOCKED / NOT_RUN만 쓴다. 개인정보가 노출된 사고는 사실만 기록하고 내용을 다시 열람하거나 공유하지 않는다.
+
+- **실기기 사례 한 줄 형식**(`out\evidence\cases-*.txt`, 합성 문장만):
+  `<번호> | cfg=<구성> | mail=<ON\|OFF> | fg=<전경 창> | in: <복사한 글> | out: <보호 뒤 클립보드> | <MATCH\|DIFF\|OBS> | <ms>`
+  글 안의 줄 바꿈은 `\n`으로 쓴다. 구성 이름은 지시서와 기대값 파일의 것을 그대로 쓴다.
+- **복사 직전마다 전경 창을 확인한다.** 지원 앱이 아니었던 시도는 `INVALID ATTEMPT`로 남기고 다시 한다(지우지 않는다). 결정창이 뜨면 누르기 전에 그 사실과 클립보드 상태를 적는다.
+- **설정은 좌표 짐작으로 누르지 않는다.** UI Automation으로 이름을 확인한 체크박스만 조작하고 바꾼 뒤의 상태를 적는다.
+- **증거 목록:** `out\evidence\MANIFEST-SHA256.txt`(`<sha256>  <상대 경로>`)를 마지막에 만든다.
+
+### 결과 검토 (개발 계정)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\qa-review.ps1 -ResultDir <out> -Expected <기대값.txt> -PreserveTo <보존 폴더> [-CandidateZip <QA ZIP> -ReleaseZip <공개할 ZIP>]
+```
+
+증거 해시, TRX 합계, 기대값 대비 관측(일치·불일치·**NOT_RUN 목록**), ZIP 항목 차이를 읽기만 해서 보여 주고 결과 폴더는 바꾸지 않는다. 기대값 파일은 `EXP|<구성>|<ON\|OFF>|<복사한 글>|<기대 결과 또는 (unchanged)>` 줄로 쓴다. 이 스크립트의 결과는 대조 결과일 뿐 판정이 아니며, 관측하지 않은 항목은 PASS로 세지 않는다.

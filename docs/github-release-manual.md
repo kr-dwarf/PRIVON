@@ -59,6 +59,8 @@ Decide by impact; nothing is waived and every decision is written in the PR/Rele
 | Product source, project/package references, or build inputs | Differential QA of the affected areas in the QA account before publishing (the tiers in `qa-environment.md`), plus a build/test run of the merged commit. Reusing evidence is allowed only for areas whose inputs are unchanged. |
 | The ZIP's file list, the runtime/native files, or the embedded version rule | Compare the ZIP entries with the QA'd candidate and run an install/upgrade/recovery check of the new ZIP. |
 
+`tools\qa-review.ps1 -ResultDir <out> -CandidateZip <QA zip> -ReleaseZip <release zip>` prints the entry-by-entry comparison; the decision stays with the table above.
+
 If you cannot tell whether an input changed, treat it as changed.
 
 ## 4. Version and documents
@@ -79,6 +81,7 @@ git pull --ff-only
 powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1 -Version <X.Y.Z-beta>
 ```
 
+- Before packaging, confirm that the version-controlled documents of section 4 already name the version being packaged; a document change after packaging moves `main` and the ZIP and Draft have to be rebuilt.
 - Use only `tools/publish-release.ps1`. It refuses a dirty working tree, builds from an isolated detached worktree at the
   exact commit, embeds `<Version>+<commit SHA>` in the executable and verifies it, scans for forbidden artifacts, renames the
   executable to `PRIVON.exe`, creates `release/PRIVON-<Version>-win-x64.zip` and its `.sha256`, and re-verifies the checksum.

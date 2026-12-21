@@ -12,7 +12,7 @@ when the experiment ends, and only after every commit and uncommitted file in it
 |---|---|
 | `src/` | product source |
 | `tests/` | tests (tiers in [qa-environment.md](qa-environment.md)) |
-| `tools/` | official build/packaging script (`publish-release.ps1`) and the three small QA helpers (`qa-stage.ps1`, `qa-verify.ps1`, `qa-env-check.ps1`); measurement/experiment projects |
+| `tools/` | official build/packaging script (`publish-release.ps1`), the test tier check (`check-test-tiers.ps1`), the four small QA helpers (`qa-stage.ps1`, `qa-verify.ps1`, `qa-env-check.ps1`, `qa-review.ps1`) and measurement/experiment projects that are not part of the solution |
 | `docs/` | product and operating documents (no personal paths, credentials or internal logs) |
 | `extension/` | Chrome extension |
 | `.github/` | CI, Dependabot, issue/PR templates, CODEOWNERS |

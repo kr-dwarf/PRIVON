@@ -10,6 +10,8 @@
       - refuses to overwrite an existing <Version> folder
       - refuses an exchange path that is, or sits under, a reparse point (junction / symlink); re-checks the copied tree
       - copies tools\qa-verify.ps1 and tools\qa-env-check.ps1 into in\tools\ so QA can run the checked versions
+      - copies the hand-off document (-Handoff) and the files it needs (-Attach) into in\, so they are listed in the BASELINE like every other file;
+        refuses to stage when the hand-off declares an input (a line "INPUT: <file name>") that is not among the staged files
       - sets in\ to read-only for the QA account (owner, Administrators and SYSTEM keep full control; inheritance removed) and
         out\ to modify for the QA account, then shows the resulting ACL
       - writes the BASELINE (sha256  relative-name, one line per file in in\) to -BaselineOut, which must be OUTSIDE the exchange root
@@ -21,6 +23,8 @@ param(
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$ZipPath,
     [string]$SourceArchive,
+    [string]$Handoff,
+    [string[]]$Attach = @(),
     [string]$QaAccount = 'onall-dev',
     [string]$ExchangeRoot = 'C:\Users\Public\PRIVON-QA',
     [string]$BaselineOut
@@ -43,6 +47,20 @@ if (-not (Test-Path -LiteralPath $ZipPath)) { Fail "ZIP not found: $ZipPath" }
 $shaFile = "$ZipPath.sha256"
 if (-not (Test-Path -LiteralPath $shaFile)) { Fail "Checksum file not found next to the ZIP: $shaFile" }
 if ($SourceArchive -and -not (Test-Path -LiteralPath $SourceArchive)) { Fail "Source archive not found: $SourceArchive" }
+# powershell -File passes "a,b" as one string; accept both forms
+$Attach = @($Attach | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($a in $Attach) { if (-not (Test-Path -LiteralPath $a -PathType Leaf)) { Fail "Attachment not found: $a" } }
+if ($Handoff -and -not (Test-Path -LiteralPath $Handoff -PathType Leaf)) { Fail "Hand-off document not found: $Handoff" }
+$extra = @($(if ($Handoff) { $Handoff })) + $Attach
+$stagedNames = @(@($ZipPath, $shaFile) + @($(if ($SourceArchive) { $SourceArchive })) + $extra | ForEach-Object { Split-Path -Leaf $_ })
+$dup = @($stagedNames + 'HASHES.txt' | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object Name)
+if ($dup.Count -gt 0) { Fail ("Two staged files have the same name (or use HASHES.txt): " + ($dup -join ', ')) }
+if ($Handoff) {
+    $declared = @(Get-Content -LiteralPath $Handoff -Encoding UTF8 | ForEach-Object { if ($_ -match '^\s*(?:[-*]\s+)?INPUT:\s*`?([^`\s]+)`?') { $Matches[1] } })
+    $missing = @($declared | Where-Object { $stagedNames -notcontains $_ })
+    if ($missing.Count -gt 0) { Fail ("The hand-off declares inputs that would not be staged: " + ($missing -join ', ') + ". Pass them with -Attach.") }
+    Write-Host "Hand-off inputs declared: $($declared.Count), all staged."
+}
 if (-not $BaselineOut) { $BaselineOut = Join-Path (Get-Location) "qa-baseline-$Version.txt" }
 $rootFull = [IO.Path]::GetFullPath($ExchangeRoot).TrimEnd('\')
 $baseFull = [IO.Path]::GetFullPath($BaselineOut)
@@ -77,7 +95,7 @@ foreach ($t in 'qa-verify.ps1', 'qa-env-check.ps1') {
     if (-not (Test-Path -LiteralPath $src)) { Fail "Helper script missing next to qa-stage.ps1: $t" }
     Copy-Item -LiteralPath $src -Destination (Join-Path $tools $t)
 }
-$files = @($ZipPath, $shaFile) + @($(if ($SourceArchive) { $SourceArchive }))
+$files = @($ZipPath, $shaFile) + @($(if ($SourceArchive) { $SourceArchive })) + $extra
 foreach ($f in $files) { Copy-Item -LiteralPath $f -Destination (Join-Path $in (Split-Path -Leaf $f)) }
 
 $baseline = @()
