@@ -21,6 +21,8 @@ internal static class EmbeddedProductName
     private const int VersionResourceType = 16;
     private const int MaximumResourceBytes = 64 * 1024;
     private const int MaximumDirectoryEntries = 256;
+    // The whole walk, not each directory: entries may all point at the same subdirectory or data. A real executable needs a few reads per language.
+    private const int MaximumReads = 256;
 
     public static string? Read(Stream file)
     {
@@ -145,9 +147,14 @@ internal static class EmbeddedProductName
 
     private sealed class Image(Stream file, PEHeaders headers)
     {
+        private int _reads;
+
         /// <summary>Bytes at a virtual address, only if a section's raw data holds all of them and none lies in the certificate table.</summary>
         public byte[] Bytes(int address, int length)
         {
+            if (++_reads > MaximumReads)
+                throw new InvalidDataException();
+
             var certificates = headers.PEHeader!.CertificateTableDirectory; // the one "address" in the headers that is a file offset
             foreach (var section in headers.SectionHeaders)
             {
