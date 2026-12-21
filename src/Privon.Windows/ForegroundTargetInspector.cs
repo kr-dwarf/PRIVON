@@ -46,6 +46,8 @@ public sealed class ForegroundTargetInspector : IDisposable
         _source = source;
     }
 
+    internal bool InspectsPackageFamily(string packageFamilyName) => _source is Win32ForegroundTargetSource source && source.InspectsPackageFamily(packageFamilyName);
+
     /// <summary>
     /// BUG-004 Gate 2H.3 (E+): a one-line delegation to <see cref="ForegroundIdentityCapture.TryCapture"/>,
     /// the single coherent-capture primitive this assembly's guarded transports also use -- so
@@ -54,8 +56,6 @@ public sealed class ForegroundTargetInspector : IDisposable
     /// yields an unresolved snapshot; never a stale prior snapshot, never a guess. Never throws for
     /// an ordinary condition; never calls any clipboard content API.
     /// </summary>
-    internal bool InspectsPackageFamily(string packageFamilyName) => _source is Win32ForegroundTargetSource source && source.InspectsPackageFamily(packageFamilyName);
-
     public ForegroundTargetSnapshot Capture() =>
         ForegroundIdentityCapture.TryCapture(_source, out var snapshot) ? snapshot : default;
 

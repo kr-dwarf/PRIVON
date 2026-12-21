@@ -81,8 +81,8 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
 
     /// <summary>
     /// PRIVON 0.4.8 -- the product name in the version resource of the file behind <paramref name="fileHandle"/>, which the caller holds open without write or delete sharing
-    /// (so the file cannot change under this read). The path is used only to reach the version resource and must still name that very file; otherwise, or when there is no
-    /// product name, <see langword="null"/>. It is a fact about a signed file only when the caller has verified that file's signature as trusted.
+    /// (so the file cannot change under this read). The path is used only to reach the version resource and must still name that very file. An empty string means the file has
+    /// no product name; <see langword="null"/> means it could not be read. It is a fact about a signed file only when the caller has verified that file's signature as trusted.
     /// </summary>
     internal static string? ReadSignedProductName(nint fileHandle, string imagePath)
     {
@@ -95,10 +95,9 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
 
         try
         {
-            string? product = System.Diagnostics.FileVersionInfo.GetVersionInfo(imagePath).ProductName;
-            return string.IsNullOrEmpty(product) ? null : product;
+            return System.Diagnostics.FileVersionInfo.GetVersionInfo(imagePath).ProductName ?? string.Empty;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception)
         {
             return null;
         }
@@ -295,7 +294,10 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
                     // fileHandle is closed below since ownership was never transferred.
                     // Read while the verified file is still held open (no write or delete sharing).
                     signedProductName = ReadSignedProductName(fileHandle, imagePath);
-                    transferred = TryRetainEvidence(processHandle, fileHandle, signerOrganization, signedProductName);
+                    // A name that could not be read (null) is not kept with the evidence: the next observation verifies and reads again, so one passing failure cannot
+                    // leave the target unsupported for as long as the process lives. A file that has no product name reports an empty one, which is kept.
+                    if (signedProductName is not null)
+                        transferred = TryRetainEvidence(processHandle, fileHandle, signerOrganization, signedProductName);
                 }
                 else
                 {
