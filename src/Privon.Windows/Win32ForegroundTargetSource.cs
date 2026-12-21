@@ -376,7 +376,7 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
     /// <summary>
     /// 041-JP-TRIGGER-08. The process name and package identity of <paramref name="processId"/> from ONE pinned handle, exactly the two facts (and the two private helpers)
     /// that <see cref="TryResolveConfirmedForegroundIdentity"/> uses -- but with no foreground re-confirmation and NO signature inspection (a hint is never worth an
-    /// Authenticode verification, and the resulting snapshot therefore can never satisfy the Claude rule). Any ordinary failure is a plain <see langword="false"/>.
+    /// Authenticode verification, and the resulting snapshot therefore can never satisfy a rule that needs signer evidence, such as the unpackaged Claude rule). Any ordinary failure is a plain <see langword="false"/>.
     /// </summary>
     internal bool TryResolveProcessIdentity(uint processId, out ForegroundTargetSnapshot snapshot)
     {

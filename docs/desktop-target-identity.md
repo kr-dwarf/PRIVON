@@ -4,10 +4,11 @@ Which installation forms PRIVON acts on, on what evidence, and what is deliberat
 
 ## Rules
 
-- A packaged (MSIX / Microsoft Store) app is identified by its **exact package family name** (ordinal comparison). The family name contains a hash of the publisher, so another publisher cannot produce it for a signed package. No version or install path is compared, so app updates do not change the decision.
+- A packaged (MSIX / Microsoft Store) app is identified by its **exact package family name** (ordinal comparison). The family name contains a hash of the publisher, so another publisher cannot produce it for a signed package. No version or install path is compared, so app updates do not change the decision. The signature of the running executable is not inspected.
+- **The family name is inherited.** A process started inside a package context (for the Claude package: children of `Claude.exe` such as MCP servers from the user's configuration or the Claude Code command line) carries the same family name, and the packaged rule does not verify which binary is running; only the process name narrows it. The unpackaged Claude rule is stricter: it verifies the signer of the exact executable. The ChatGPT package rule has the same property.
 - An unpackaged app is identified by a **valid, trusted Authenticode signature with the exact signer organization** (checked offline against cached revocation data; anything not definitively trusted is unsupported). Path and file version are not compared, so an update into a new `app-<version>` folder does not change the decision.
 - The process name is only a pre-filter and is never sufficient.
-- Known residual: on a computer with Windows developer mode enabled, a locally registered unsigned package can claim another publisher's family name. This applies to both packaged rules. Its effect is that PRIVON rewrites the clipboard while that app is in front; it does not send anything anywhere.
+- Known residual: on a computer with Windows developer mode enabled, a locally registered unsigned package can claim another publisher's family name. This applies to both packaged rules. In both residual cases the effect is that PRIVON rewrites the clipboard (and reads the composer for verification) while that window is in front; it does not send anything anywhere, and it needs code already running as the same user.
 
 ## Desktop apps
 
@@ -16,8 +17,8 @@ Which installation forms PRIVON acts on, on what evidence, and what is deliberat
 | ChatGPT from the Microsoft Store (also enterprise deployment of the Store app and the offline MSIX) | `ChatGPT` | `OpenAI.Codex_2p2nqsd0c76g0` | (not compared) | Supported | Verified in earlier releases |
 | ChatGPT Classic (previous desktop app) | `ChatGPT Classic` | `OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0` | executable not signed | **Not supported** | — |
 | Claude, unpackaged (installer that places `claude.exe` under `AnthropicClaude\app-<version>`) | `claude` | none | `Anthropic, PBC` | Supported | **Not verified** |
-| Claude, MSIX package (download MSIX, enterprise deployment, machine-wide provisioning, Microsoft Store) | `Claude` | `Claude_pzs8sxrjxfjjc` | (not compared) | Supported from 0.4.8 | **Not verified** |
-| Claude Code command line (`claude.exe`, signed by Anthropic) | `claude` | none | `Anthropic, PBC` | Not a documented target. It matches the unpackaged rule only if it owns the foreground window itself (a classic console window); inside Windows Terminal the terminal owns the window | Not verified |
+| Claude, MSIX package (download MSIX, enterprise deployment, machine-wide provisioning). A Microsoft Store installation has not been observed; it is covered only if it carries the same family name | `claude` (compared without case) | `Claude_pzs8sxrjxfjjc` | (not compared) | Supported from 0.4.8 | **Not verified** |
+| Claude Code command line (`claude.exe`, signed by Anthropic) | `claude` | none | `Anthropic, PBC` | Not a documented target. A standalone install matches the unpackaged rule only if it owns the foreground window itself (a classic console window); inside Windows Terminal the terminal owns the window. Run by the MSIX desktop app it falls under the packaged rule | Not verified |
 | Antigravity (Google) | `Antigravity` | none | `Google LLC` | **Not supported** (identity could be checked the same way; adding a new AI target is a separate product decision) | — |
 
 ## Browsers

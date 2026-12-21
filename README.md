@@ -104,10 +104,12 @@ not the original phone number.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the authenticated **Claude Desktop** application: the
   non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
-  trusted and signed by "Anthropic, PBC". A Claude Desktop installed as an MSIX/Store
-  package, an unsigned or differently signed build, and name-only lookalikes are not
-  accepted, and unrecognized identities are not accepted; copies made while such an app is in
-  front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
+  trusted and signed by "Anthropic, PBC". In v0.4.7-beta and earlier a Claude Desktop installed as
+  an MSIX package is not accepted. The source for v0.4.8 (not released) also accepts the
+  official MSIX package by its exact package family name -- implemented, **not verified on a real
+  device** (see [desktop-target-identity.md](docs/desktop-target-identity.md)). An unsigned or
+  differently signed build and name-only lookalikes are not accepted, and unrecognized identities
+  are not accepted; copies made while such an app is in front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
   machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and the v0.4.6-beta and v0.4.7-beta candidates (including UK, Brazil, India, Canada and Australia values); the non-packaged
   Claude Desktop path is **implemented but not verified on a real device**, with UK or Brazil values or any
   other (no such installation was available for QA).

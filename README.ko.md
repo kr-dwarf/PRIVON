@@ -90,9 +90,12 @@ PRIVON은 Windows용 로컬 우선(local-first) 개인정보 보호 유틸리티
   새로 주장하지 않습니다.
 - 데스크톱 대상: 현재 허용된 **ChatGPT Windows Desktop Microsoft Store 패키지 ID**와
   인증된 **Claude Desktop** 앱: 패키지가 아닌(MSIX/Store가 아닌) Claude 실행 파일 중 Authenticode
-  서명이 신뢰되고 서명자가 "Anthropic, PBC"인 것만 해당합니다. MSIX/Store 패키지로 설치된 Claude
-  Desktop, 서명이 없거나 다른 서명의 빌드, 이름만 비슷한 실행 파일과 인식되지 않는 ID는 허용하지
-  않으며, 그런 앱이 전경일 때 한 복사는 처리되지 않습니다. **검증 상태:** ChatGPT 데스크톱 경로는
+  서명이 신뢰되고 서명자가 "Anthropic, PBC"인 것만 해당합니다. v0.4.7-beta 이하에서는 MSIX
+  패키지로 설치된 Claude Desktop을 허용하지 않습니다. v0.4.8 소스(미공개)는 공식 MSIX 패키지도
+  정확한 패키지 패밀리 이름으로 허용합니다 — 구현되었으나 **실제 기기에서 검증하지 않았습니다**
+  ([desktop-target-identity.md](docs/desktop-target-identity.md) 참고). 서명이 없거나 다른 서명의
+  빌드와 이름만 비슷한 실행 파일, 인식되지 않는 ID는 허용하지 않으며, 그런 앱이 전경일 때 한 복사는
+  처리되지 않습니다. **검증 상태:** ChatGPT 데스크톱 경로는
   v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta와 v0.4.6-beta·v0.4.7-beta 후보(영국·브라질·인도·캐나다·호주 값 포함)에서 실제 기기로 관찰했고, 패키지가 아닌 Claude Desktop 경로는
   **구현되어 있으나 실제 기기에서 검증하지 못했습니다** — 영국·브라질 값이든 그 밖의 값이든 마찬가지입니다(QA에 쓸 해당
   설치가 없었습니다).

@@ -89,10 +89,12 @@ internal static class TargetGate
 
     /// <summary>
     /// PRIVON 0.4.8 -- CLAUDE_PACKAGED_RULE (docs/desktop-target-identity.md). The Claude desktop app is also distributed as an MSIX package (download MSIX, enterprise
-    /// deployment, machine-wide provisioning, Microsoft Store). That form carries a package identity, so <see cref="IsSupportedClaudeTarget"/> (unpackaged only) never matched
+    /// deployment, machine-wide provisioning). That form carries a package identity, so <see cref="IsSupportedClaudeTarget"/> (unpackaged only) never matched
     /// it and it went unprotected. It is identified the way the ChatGPT package is: the exact package family name, compared with <see cref="StringComparison.Ordinal"/>
     /// (PFN_COMPARISON). The family name carries a hash of the publisher, so no other publisher's signed package can present it. The signature of a packaged process is not
-    /// inspected by <c>Privon.Windows</c> and is not part of this rule. Process name stays a necessary, insufficient pre-filter (the MSIX entry point is "Claude.exe").
+    /// inspected by <c>Privon.Windows</c> and is not part of this rule. PACKAGE_CONTEXT: a process started inside the package context (for example a child of Claude.exe such as an MCP
+    /// server or the Claude Code command line) inherits the family name, so this rule does not verify WHICH binary is running; the process name stays a necessary pre-filter
+    /// (the MSIX entry point is "Claude.exe").
     /// </summary>
     private const string SupportedClaudePackageFamilyName = "Claude_pzs8sxrjxfjjc";
 
