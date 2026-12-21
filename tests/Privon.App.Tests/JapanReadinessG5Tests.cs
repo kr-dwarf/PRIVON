@@ -796,16 +796,21 @@ public sealed class ReadmeContractTests
     }
 
     [Fact]
-    public void TheClaudeTarget_IsDescribedAsTheNonPackagedSignedBuildOnly()
+    public void TheClaudeTarget_IsDescribedByItsTwoForms_AndTheMsixFormAsUnverified()
     {
-        // behavior pinned by TargetGate.IsSupportedClaudeTarget (NoPackage + Trusted signature + "Anthropic, PBC")
+        // behavior pinned by TargetGate: the unpackaged rule (NoPackage + Trusted signature + "Anthropic, PBC") and, from 0.4.8, the packaged rule (exact package family name;
+        // DesktopTargetIdentityMatrixTests). Until 0.4.7 this contract said "non-packaged only"; 0.4.8 changed the behaviour on the Controller's approval.
         string en = Read("README.md");
         Assert.Contains("non-MSIX", en, StringComparison.Ordinal);
         Assert.Contains("Anthropic, PBC", en, StringComparison.Ordinal);
-        Assert.Contains("MSIX/Store package", en, StringComparison.Ordinal);
+        Assert.Contains("In v0.4.7-beta and earlier a Claude Desktop installed as an MSIX package is not accepted", en, StringComparison.Ordinal);
+        Assert.Contains("official MSIX package by its exact package family name", en, StringComparison.Ordinal);
+        Assert.Contains("**not verified on a real device**", en, StringComparison.Ordinal);
         string ko = Read("README.ko.md");
-        Assert.Contains("MSIX", ko, StringComparison.Ordinal);
         Assert.Contains("Anthropic, PBC", ko, StringComparison.Ordinal);
+        Assert.Contains("v0.4.7-beta 이하에서는 MSIX 패키지로 설치된 Claude Desktop을 허용하지 않습니다", ko, StringComparison.Ordinal);
+        Assert.Contains("정확한 패키지 패밀리 이름으로 허용합니다", ko, StringComparison.Ordinal);
+        Assert.Contains("**실제 기기에서 검증하지 않았습니다**", ko, StringComparison.Ordinal);
     }
 
     [Fact]
