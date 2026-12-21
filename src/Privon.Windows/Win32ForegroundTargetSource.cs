@@ -43,6 +43,10 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
     private readonly object _reuseGate = new();
     private RetainedSignerEvidence? _retained;
 
+    // PRIVON 0.4.8 -- the package families whose processes also get their executable signature inspected. Which families is the caller's policy (none by default);
+    // entries are only ever added. Guarded by _reuseGate.
+    private readonly HashSet<string> _packagedFamiliesToInspect = new(StringComparer.Ordinal);
+
     public Win32ForegroundTargetSource() : this(new Win32ExecutableSignatureVerifier())
     {
     }
@@ -55,16 +59,50 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
 
     public void InspectSignatureFor(string packageFamilyName)
     {
+        ArgumentException.ThrowIfNullOrEmpty(packageFamilyName);
+        lock (_reuseGate)
+        {
+            _packagedFamiliesToInspect.Add(packageFamilyName);
+        }
     }
 
     /// <summary>Whether the executable of a process with this package identity gets its signature inspected.</summary>
     internal static bool RequiresSignatureInspection(PackageIdentityResolution identity, string? packageFamilyName, IReadOnlySet<string> packagedFamilies) =>
-        identity == PackageIdentityResolution.NoPackage;
+        identity == PackageIdentityResolution.NoPackage
+        || (identity == PackageIdentityResolution.Resolved && packageFamilyName is not null && packagedFamilies.Contains(packageFamilyName));
 
-    internal bool InspectsPackageFamily(string packageFamilyName) => false;
+    internal bool InspectsPackageFamily(string packageFamilyName)
+    {
+        lock (_reuseGate)
+        {
+            return _packagedFamiliesToInspect.Contains(packageFamilyName);
+        }
+    }
 
-    /// <summary>The signed product name of the file behind <paramref name="fileHandle"/>, which the caller holds open without write or delete sharing.</summary>
-    internal static string? ReadSignedProductName(nint fileHandle, string imagePath) => null;
+    /// <summary>
+    /// PRIVON 0.4.8 -- the product name in the version resource of the file behind <paramref name="fileHandle"/>, which the caller holds open without write or delete sharing
+    /// (so the file cannot change under this read). The path is used only to reach the version resource and must still name that very file; otherwise, or when there is no
+    /// product name, <see langword="null"/>. It is a fact about a signed file only when the caller has verified that file's signature as trusted.
+    /// </summary>
+    internal static string? ReadSignedProductName(nint fileHandle, string imagePath)
+    {
+        if (!TryGetFileIdentityFromHandle(fileHandle, out uint heldVolume, out uint heldHigh, out uint heldLow)
+            || !TryGetFileIdentity(imagePath, out uint volume, out uint high, out uint low)
+            || volume != heldVolume || high != heldHigh || low != heldLow)
+        {
+            return null;
+        }
+
+        try
+        {
+            string? product = System.Diagnostics.FileVersionInfo.GetVersionInfo(imagePath).ProductName;
+            return string.IsNullOrEmpty(product) ? null : product;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
 
     public nint GetForegroundWindow() => NativeMethods.GetForegroundWindow();
 
@@ -153,9 +191,15 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
             // contract (Gate 1B): the re-confirmation must remain the LAST gate, unmoved.
             var resolvedSignature = ExecutableSignatureResolution.NotInspected;
             string? resolvedSignerOrganization = null;
-            if (resolvedIdentity == PackageIdentityResolution.NoPackage && fullImagePath is not null)
+            string? resolvedProductName = null;
+            bool inspect;
+            lock (_reuseGate)
             {
-                resolvedSignature = ResolveExecutableSignature(handle, fullImagePath, out resolvedSignerOrganization);
+                inspect = RequiresSignatureInspection(resolvedIdentity, resolvedPfn, _packagedFamiliesToInspect);
+            }
+            if (inspect && fullImagePath is not null)
+            {
+                resolvedSignature = ResolveExecutableSignature(handle, fullImagePath, out resolvedSignerOrganization, out resolvedProductName);
             }
 
             // FOREGROUND_CONFIRMATION -- still inside the handle's scope, deliberately.
@@ -172,19 +216,13 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
             packageFamilyName = resolvedPfn;
             executableSignature = resolvedSignature;
             signerOrganization = resolvedSignerOrganization;
+            signedProductName = resolvedProductName;
             return true;
         }
         finally
         {
             ProcessIdentityNativeMethods.CloseHandle(handle);
         }
-    }
-
-    internal ExecutableSignatureResolution ResolveExecutableSignature(
-        nint processHandle, string imagePath, out string? signerOrganization, out string? signedProductName)
-    {
-        signedProductName = null;
-        return ResolveExecutableSignature(processHandle, imagePath, out signerOrganization);
     }
 
     /// <summary>The same resolution without the signed product name, for callers that only need the earlier facts.</summary>
@@ -209,12 +247,21 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
     /// already pinned); this method never opens or closes it.
     /// </summary>
     internal ExecutableSignatureResolution ResolveExecutableSignature(
-        nint processHandle, string imagePath, out string? signerOrganization)
+        nint processHandle, string imagePath, out string? signerOrganization) =>
+        ResolveExecutableSignature(processHandle, imagePath, out signerOrganization, out _);
+
+    internal ExecutableSignatureResolution ResolveExecutableSignature(
+        nint processHandle, string imagePath, out string? signerOrganization, out string? signedProductName)
     {
         lock (_reuseGate)
         {
             if (TryReuseRetainedEvidence(processHandle, imagePath, out signerOrganization))
+            {
+                signedProductName = _retained!.SignedProductName;
                 return ExecutableSignatureResolution.Trusted;
+            }
+
+            signedProductName = null;
 
             // Any existing retained entry is no longer current the instant reuse misses for THIS
             // observation -- there is room for exactly one entry, never a dictionary.
@@ -246,7 +293,9 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
                     // duplicate/creation-time capture failed), this observation's own Trusted+org
                     // answer is still truthful and returned, but no reuse is possible next time, and
                     // fileHandle is closed below since ownership was never transferred.
-                    transferred = TryRetainEvidence(processHandle, fileHandle, signerOrganization);
+                    // Read while the verified file is still held open (no write or delete sharing).
+                    signedProductName = ReadSignedProductName(fileHandle, imagePath);
+                    transferred = TryRetainEvidence(processHandle, fileHandle, signerOrganization, signedProductName);
                 }
                 else
                 {
@@ -315,7 +364,7 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
     /// could not be duplicated, or process times could not be read) and the caller still owns --
     /// and must still close -- <paramref name="fileHandle"/>.
     /// </summary>
-    private bool TryRetainEvidence(nint processHandle, nint fileHandle, string signerOrganization)
+    private bool TryRetainEvidence(nint processHandle, nint fileHandle, string signerOrganization, string? signedProductName)
     {
         if (!TryGetFileIdentityFromHandle(fileHandle, out uint volumeSerial, out uint indexHigh, out uint indexLow))
             return false;
@@ -335,7 +384,7 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
 
         _retained = new RetainedSignerEvidence(
             duplicatedProcessHandle, fileHandle, volumeSerial, indexHigh, indexLow,
-            FileTimeToTicks(creation), signerOrganization);
+            FileTimeToTicks(creation), signerOrganization, signedProductName);
         return true;
     }
 
@@ -409,7 +458,7 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
     /// <summary>
     /// 041-JP-TRIGGER-08. The process name and package identity of <paramref name="processId"/> from ONE pinned handle, exactly the two facts (and the two private helpers)
     /// that <see cref="TryResolveConfirmedForegroundIdentity"/> uses -- but with no foreground re-confirmation and NO signature inspection (a hint is never worth an
-    /// Authenticode verification, and the resulting snapshot therefore can never satisfy a rule that needs signer evidence, such as the unpackaged Claude rule). Any ordinary failure is a plain <see langword="false"/>.
+    /// Authenticode verification, and the resulting snapshot therefore can never satisfy the Claude rules). Any ordinary failure is a plain <see langword="false"/>.
     /// </summary>
     internal bool TryResolveProcessIdentity(uint processId, out ForegroundTargetSnapshot snapshot)
     {
@@ -441,7 +490,7 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
     {
         public RetainedSignerEvidence(
             nint processHandle, nint fileHandle, uint volumeSerialNumber, uint fileIndexHigh,
-            uint fileIndexLow, long processCreationTimeTicks, string signerOrganization)
+            uint fileIndexLow, long processCreationTimeTicks, string signerOrganization, string? signedProductName)
         {
             ProcessHandle = processHandle;
             FileHandle = fileHandle;
@@ -450,6 +499,7 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
             FileIndexLow = fileIndexLow;
             ProcessCreationTimeTicks = processCreationTimeTicks;
             SignerOrganization = signerOrganization;
+            SignedProductName = signedProductName;
         }
 
         public nint ProcessHandle { get; }
@@ -459,6 +509,7 @@ internal sealed class Win32ForegroundTargetSource : IForegroundTargetSource, IFo
         public uint FileIndexLow { get; }
         public long ProcessCreationTimeTicks { get; }
         public string SignerOrganization { get; }
+        public string? SignedProductName { get; }
 
         public void Dispose()
         {

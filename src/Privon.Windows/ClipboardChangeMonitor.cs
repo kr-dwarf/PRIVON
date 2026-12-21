@@ -1787,7 +1787,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
     // family name (or any other product constant) exists anywhere in this assembly.
     private ForegroundGuardResult CheckForegroundTarget(ForegroundTargetSnapshot expected)
     {
-        if (!ForegroundIdentityCapture.TryCapture(_foregroundSource, out var current))
+        if (!ForegroundIdentityCapture.TryRecapture(_foregroundSource, expected, out var current))
             return ForegroundGuardResult.Unavailable;
 
         return ForegroundIdentityCapture.Matches(current, expected)

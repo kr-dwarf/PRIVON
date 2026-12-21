@@ -91,12 +91,15 @@ internal static class TargetGate
     /// PRIVON 0.4.8 -- CLAUDE_PACKAGED_RULE (docs/desktop-target-identity.md). The Claude desktop app is also distributed as an MSIX package (download MSIX, enterprise
     /// deployment, machine-wide provisioning). That form carries a package identity, so <see cref="IsSupportedClaudeTarget"/> (unpackaged only) never matched
     /// it and it went unprotected. It is identified the way the ChatGPT package is: the exact package family name, compared with <see cref="StringComparison.Ordinal"/>
-    /// (PFN_COMPARISON). The family name carries a hash of the publisher, so no other publisher's signed package can present it. The signature of a packaged process is not
-    /// inspected by <c>Privon.Windows</c> and is not part of this rule. PACKAGE_CONTEXT: a process started inside the package context (for example a child of Claude.exe such as an MCP
-    /// server or the Claude Code command line) inherits the family name, so this rule does not verify WHICH binary is running; the process name stays a necessary pre-filter
-    /// (the MSIX entry point is "Claude.exe").
+    /// (PFN_COMPARISON). PACKAGE_CONTEXT: a process started inside the package context (for example a child of Claude.exe such as an MCP server or the Claude Code command line)
+    /// inherits the family name, so the family name ALONE IS NOT ENOUGH (Controller, 2026-12-21). The running executable must also carry a trusted signature of
+    /// <see cref="SupportedClaudeOrganization"/> and sign itself as the desktop application (<see cref="SupportedClaudeDesktopProductName"/>; the command line signs
+    /// "Claude Code", the package's helpers carry no product name). Anything not definitely established fails closed. A guarded read or write re-inspects the same facts.
     /// </summary>
     private const string SupportedClaudePackageFamilyName = "Claude_pzs8sxrjxfjjc";
+
+    /// <summary>The product name the official Claude desktop executable signs into its version resource.</summary>
+    private const string SupportedClaudeDesktopProductName = "Claude";
 
     /// <summary>The package families whose processes need executable signature evidence to be authorized.</summary>
     internal static IReadOnlyList<string> PackageFamiliesRequiringSignature { get; } = [SupportedClaudePackageFamilyName];
@@ -161,5 +164,8 @@ internal static class TargetGate
         snapshot.IsResolved
         && string.Equals(snapshot.ProcessName, SupportedClaudeProcessName, StringComparison.OrdinalIgnoreCase)
         && snapshot.PackageIdentity == PackageIdentityResolution.Resolved
-        && string.Equals(snapshot.PackageFamilyName, SupportedClaudePackageFamilyName, StringComparison.Ordinal);
+        && string.Equals(snapshot.PackageFamilyName, SupportedClaudePackageFamilyName, StringComparison.Ordinal)
+        && snapshot.ExecutableSignature == ExecutableSignatureResolution.Trusted
+        && string.Equals(snapshot.SignerOrganization, SupportedClaudeOrganization, StringComparison.Ordinal)
+        && string.Equals(snapshot.SignedProductName, SupportedClaudeDesktopProductName, StringComparison.Ordinal);
 }

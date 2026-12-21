@@ -92,13 +92,22 @@ internal static class ForegroundIdentityCapture
     /// PRIVON 0.4.8 -- the package family whose signature a re-check of <paramref name="expected"/> must inspect again: a packaged target that was authorized with signature
     /// evidence. Otherwise <see langword="null"/>.
     /// </summary>
-    internal static string? FamilyToReinspect(ForegroundTargetSnapshot expected) => null;
+    internal static string? FamilyToReinspect(ForegroundTargetSnapshot expected) =>
+        expected.PackageIdentity == PackageIdentityResolution.Resolved && expected.ExecutableSignature != ExecutableSignatureResolution.NotInspected
+            ? expected.PackageFamilyName
+            : null;
 
     /// <summary>
     /// PRIVON 0.4.8 -- the capture a guarded operation makes to compare against an already authorized <paramref name="expected"/> target.
     /// </summary>
-    public static bool TryRecapture(IForegroundTargetSource source, ForegroundTargetSnapshot expected, out ForegroundTargetSnapshot current) =>
-        TryCapture(source, out current);
+    public static bool TryRecapture(IForegroundTargetSource source, ForegroundTargetSnapshot expected, out ForegroundTargetSnapshot current)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        // The same facts the authorization used: a source that cannot gather them reports NotInspected, which does not match.
+        if (FamilyToReinspect(expected) is { } family)
+            (source as IPackagedSignatureInspection)?.InspectSignatureFor(family);
+        return TryCapture(source, out current);
+    }
 
     /// <summary>
     /// MECHANICAL_IDENTITY_EQUALITY (frozen): compares a freshly-captured CURRENT identity against a
@@ -134,5 +143,6 @@ internal static class ForegroundIdentityCapture
         && current.PackageIdentity == expected.PackageIdentity
         && string.Equals(current.PackageFamilyName, expected.PackageFamilyName, StringComparison.Ordinal)
         && current.ExecutableSignature == expected.ExecutableSignature
-        && string.Equals(current.SignerOrganization, expected.SignerOrganization, StringComparison.Ordinal);
+        && string.Equals(current.SignerOrganization, expected.SignerOrganization, StringComparison.Ordinal)
+        && string.Equals(current.SignedProductName, expected.SignedProductName, StringComparison.Ordinal);
 }

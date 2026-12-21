@@ -106,7 +106,8 @@ not the original phone number.
   non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
   trusted and signed by "Anthropic, PBC". In v0.4.7-beta and earlier a Claude Desktop installed as
   an MSIX package is not accepted. The source for v0.4.8 (not released) also accepts the
-  official MSIX package by its exact package family name -- implemented, **not verified on a real
+  official MSIX package by its exact package family name, and only when the running executable is
+  signed by Anthropic and is the desktop application -- implemented, **not verified on a real
   device** (see [desktop-target-identity.md](docs/desktop-target-identity.md)). An unsigned or
   differently signed build and name-only lookalikes are not accepted, and unrecognized identities
   are not accepted; copies made while such an app is in front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real

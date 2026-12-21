@@ -338,7 +338,7 @@ public sealed class ComposerTextReader : IDisposable
     // product policy -- it compares CURRENT against the caller's EXPECTED snapshot only.
     private ForegroundGuardResult CheckForegroundTarget(ForegroundTargetSnapshot expected)
     {
-        if (!ForegroundIdentityCapture.TryCapture(_foregroundSource, out var current))
+        if (!ForegroundIdentityCapture.TryRecapture(_foregroundSource, expected, out var current))
             return ForegroundGuardResult.Unavailable;
 
         return ForegroundIdentityCapture.Matches(current, expected)

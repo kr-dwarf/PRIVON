@@ -69,7 +69,8 @@ internal interface IForegroundTargetSource
     /// PRIVON 0.3.0 Gate 1B -- <paramref name="executableSignature"/>/<paramref name="signerOrganization"/>
     /// extend this SAME single-handle capture with the executable's Authenticode signature fact, for
     /// the Claude Windows target. Signature inspection is attempted ONLY when
-    /// <paramref name="packageIdentity"/> resolves to <see cref="PackageIdentityResolution.NoPackage"/>
+    /// <paramref name="packageIdentity"/> resolves to <see cref="PackageIdentityResolution.NoPackage"/>, or (PRIVON 0.4.8) to a package family the source was told to inspect
+    /// (<see cref="IPackagedSignatureInspection"/>); <paramref name="signedProductName"/> is the signed version resource's product name of a trusted executable
     /// -- for every other package-identity outcome (including a failed/false overall call)
     /// <paramref name="executableSignature"/> stays at its safe default
     /// (<see cref="ExecutableSignatureResolution.NotInspected"/>) and <paramref name="signerOrganization"/>

@@ -34,7 +34,10 @@ public sealed class ForegroundTargetInspector : IDisposable
     public static ForegroundTargetInspector WithPackagedSignatureInspection(IReadOnlyCollection<string> packageFamiliesRequiringSignature)
     {
         ArgumentNullException.ThrowIfNull(packageFamiliesRequiringSignature);
-        return new ForegroundTargetInspector();
+        var source = new Win32ForegroundTargetSource();
+        foreach (string family in packageFamiliesRequiringSignature)
+            source.InspectSignatureFor(family);
+        return new ForegroundTargetInspector(source);
     }
 
     internal ForegroundTargetInspector(IForegroundTargetSource source)
