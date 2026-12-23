@@ -17,12 +17,14 @@ Which installation forms PRIVON acts on, on what evidence, and what is deliberat
 
 | App and installation form | Process | Package family | Signer | Decision | Real-device evidence |
 |---|---|---|---|---|---|
-| ChatGPT from the Microsoft Store (also enterprise deployment of the Store app and the offline MSIX) | `ChatGPT` | `OpenAI.Codex_2p2nqsd0c76g0` | (not compared) | Supported | Verified in earlier releases |
-| ChatGPT Classic (previous desktop app) | `ChatGPT Classic` | `OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0` | executable not signed | **Not supported** | — |
-| Claude, unpackaged (installer that places `claude.exe` under `AnthropicClaude\app-<version>`) | `claude` | none | `Anthropic, PBC`, product name `Claude` | Supported | **Not verified** |
-| Claude, MSIX package (download MSIX, enterprise deployment, machine-wide provisioning). A Microsoft Store installation has not been observed; it is covered only if it carries the same family name | `claude` (compared without case) | `Claude_pzs8sxrjxfjjc` | `Anthropic, PBC`, signed product name `Claude` | Supported from 0.4.8 | **Not verified** |
-| Claude Code command line (`claude.exe`, signed by Anthropic, product name `Claude Code`) | `claude` | any | `Anthropic, PBC` | **Not supported** (0.4.8: excluded in both forms, also when it owns a classic console window) | Not verified |
-| Antigravity (Google) | `Antigravity` | none | `Google LLC` | **Not supported** (identity could be checked the same way; adding a new AI target is a separate product decision) | — |
+| ChatGPT from the Microsoft Store (also enterprise deployment of the Store app and the offline MSIX) | `ChatGPT` | `OpenAI.Codex_2p2nqsd0c76g0` | (not compared) | Supported | Verified in earlier releases; protected again with the 0.4.8-beta candidate |
+| ChatGPT Classic (previous desktop app) | `ChatGPT Classic` | `OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0` | executable not signed | **Not supported** | Left unchanged (1.2026.190.0) |
+| Claude, unpackaged (installer that places `claude.exe` under `AnthropicClaude\app-<version>`) | `claude` | none | `Anthropic, PBC`, product name `Claude` | Supported | Protected: 19.39161.4 (0.4.8-beta candidate) |
+| Claude, MSIX package (download MSIX, enterprise deployment, machine-wide provisioning). A Microsoft Store installation has not been observed; it is covered only if it carries the same family name | `claude` (compared without case) | `Claude_pzs8sxrjxfjjc` | `Anthropic, PBC`, signed product name `Claude` | Supported from 0.4.8 | Protected: 4.23118.1.0 and 19.39161.4.0 (0.4.8-beta candidate) |
+| Claude Code command line (`claude.exe`, signed by Anthropic, product name `Claude Code`) | `claude` | any | `Anthropic, PBC` | **Not supported** (0.4.8: excluded in both forms, also when it owns a classic console window) | Left unchanged: standalone 2.1.356 in a classic console |
+| Antigravity (Google) | `Antigravity` | none | `Google LLC` | **Not supported** (identity could be checked the same way; adding a new AI target is a separate product decision) | Left unchanged (2.42.0) |
+
+Real-device evidence is from isolated QA on one computer with synthetic phone-number and e-mail values and no country pack on; the details and what was not run are in [release-gate.md](release-gate.md). Not observed: other windows the MSIX app opens (console or SSH prompts, a command line inside the package).
 
 ## Browsers
 
