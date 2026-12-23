@@ -37,75 +37,45 @@ internal sealed record CaReadinessPresentation(CaReadinessKind Kind, string Menu
 
 internal static class CaReadinessPresenter
 {
-    internal const string ScopeNote = "This line describes Canada detection only.";
+    // 0.5.0: the words come from CountryReadiness, shared by the packs whose lines read the same way.
+    private static readonly CountryNames Names = new("Canada", "Canada", "캐나다");
 
-    internal const string SettingsOnlyNote = "It reflects saved settings only; it does not show that detectors are running, that anything you copied was protected, or that a send is safe.";
+    internal static string ScopeNote => CountryReadiness.ScopeNote(Names);
+    internal static string SettingsOnlyNote => CountryReadiness.SettingsOnlyNote;
+    internal static string SharedFileNote => CountryReadiness.SharedFileNote;
 
-    internal const string SharedFileNote =
-        "Enablement records can be kept in a file shared with another country's setting; saving a new setting over a missing or damaged file replaces that file as a whole.";
-
-    internal const string NotEnabledMenuText = "Canada Detection: Not Enabled";
-    internal const string DisabledMenuText = "Canada Detection: Off (your setting)";
-    internal const string ConfiguredMenuText = "Canada Detection: On (configured)";
-    internal const string DefaultChoiceMenuText = "Canada Detection: On (saved setting unverified)";
-    internal const string UnverifiedMenuText = "Canada Detection: Off (enablement record unverified)";
-    internal const string UnknownMenuText = "Canada Detection: status cannot be determined";
+    internal static string NotEnabledMenuText => CountryReadiness.NotEnabledMenu(Names);
+    internal static string DisabledMenuText => CountryReadiness.DisabledMenu(Names);
+    internal static string ConfiguredMenuText => CountryReadiness.ConfiguredMenu(Names);
+    internal static string DefaultChoiceMenuText => CountryReadiness.DefaultChoiceMenu(Names);
+    internal static string UnverifiedMenuText => CountryReadiness.UnverifiedMenu(Names);
+    internal static string UnknownMenuText => CountryReadiness.UnknownMenu(Names);
 
     public static CaReadinessPresentation Present(CaReadinessSnapshot snapshot)
     {
-        switch (snapshot.Gate)
+        var gate = snapshot.Gate switch
         {
-            case CaOptInGate.NotSelected:
-                // Without a usable key every read is "cannot be verified", never Missing: that combination is inconsistent and is not shown as a state.
-                if (snapshot.MasterKeyUnavailable) return Unknown();
-                return new(CaReadinessKind.NotEnabled, NotEnabledMenuText,
-                    "No verified record shows that Canada detection was enabled, so Canada detectors are not part of detection. This is not proof that it was never enabled: "
-                    + "a missing or replaced settings file looks the same. Enable it in Settings if you want it. " + ScopeNote);
-
-            case CaOptInGate.Unverifiable:
-                return new(CaReadinessKind.ActivationUnverified, UnverifiedMenuText, UnverifiedDetail(snapshot));
-
-            case CaOptInGate.OptedIn:
-                // An intact activation cannot coexist with an unavailable key, and the choice is always read once the gate is open: anything else is inconsistent.
-                if (snapshot.MasterKeyUnavailable || snapshot.Choice is not { } choice) return Unknown();
-                return choice switch
-                {
-                    CountryChoiceState.Off => new(CaReadinessKind.DisabledByUser, DisabledMenuText,
-                        "Canada detection was enabled, and your saved setting turns it off. Canada detectors do not run while this setting is Off. " + ScopeNote),
-                    CountryChoiceState.On => new(CaReadinessKind.EnabledConfigured, ConfiguredMenuText,
-                        "Canada detection is enabled and your saved setting is On. " + SettingsOnlyNote + " " + ScopeNote),
-                    CountryChoiceState.Missing or CountryChoiceState.Corrupt or CountryChoiceState.Unauthenticated or CountryChoiceState.UnknownVersion =>
-                        new(CaReadinessKind.EnabledDefaultChoiceUnverified, DefaultChoiceMenuText, DefaultChoiceDetail(choice)),
-                    _ => Unknown(),
-                };
-
-            default:
-                return Unknown();
-        }
-    }
-
-    public static CaReadinessPresentation Unknown() =>
-        new(CaReadinessKind.Unknown, UnknownMenuText, "The saved state of Canada detection could not be read just now. Do not assume it is on or off. " + ScopeNote);
-
-    private static string DefaultChoiceDetail(CountryChoiceState choice)
-    {
-        string basis = choice switch
-        {
-            CountryChoiceState.Missing => "No saved Canada on/off setting was found, so the default (on) applies.",
-            CountryChoiceState.UnknownVersion => "The saved Canada on/off setting was written by a newer version and cannot be read, so the default (on) applies.",
-            _ => "The saved Canada on/off setting could not be verified, so the default (on) applies. It is not confirmed as your own choice.",
+            CaOptInGate.NotSelected => CountryGate.NotSelected,
+            CaOptInGate.Unverifiable => CountryGate.Unverifiable,
+            CaOptInGate.OptedIn => CountryGate.OptedIn,
+            _ => CountryGate.Other,
         };
-        return "Canada detection is enabled. " + basis + " " + SettingsOnlyNote + " " + ScopeNote;
+        return From(CountryReadiness.Present(Names, gate, snapshot.Activation, snapshot.Choice, snapshot.MasterKeyUnavailable));
     }
 
-    private static string UnverifiedDetail(CaReadinessSnapshot snapshot)
+    public static CaReadinessPresentation Unknown() => From(CountryReadiness.Unknown(Names));
+
+    private static CaReadinessPresentation From((CountryReadinessKind Kind, string MenuText, string Detail) line)
     {
-        // A save is refused when the key is unavailable or the record is of a newer version, so the shared-file note applies only to the other causes.
-        if (snapshot.MasterKeyUnavailable)
-            return "Saved settings are currently unavailable, so the Canada enablement record cannot be verified. Canada detection is off. This is not a choice you made. " + ScopeNote;
-        if (snapshot.Activation == CountryChoiceState.UnknownVersion)
-            return "The Canada enablement record was written by a newer version and cannot be changed here. Canada detection is off. This is not a choice you made. " + ScopeNote;
-        return "The Canada enablement record could not be verified, so Canada detection is off. This is not a choice you made. Open Settings to enable it again. "
-            + SharedFileNote + " " + ScopeNote;
+        var kind = line.Kind switch
+        {
+            CountryReadinessKind.NotEnabled => CaReadinessKind.NotEnabled,
+            CountryReadinessKind.DisabledByUser => CaReadinessKind.DisabledByUser,
+            CountryReadinessKind.EnabledConfigured => CaReadinessKind.EnabledConfigured,
+            CountryReadinessKind.EnabledDefaultChoiceUnverified => CaReadinessKind.EnabledDefaultChoiceUnverified,
+            CountryReadinessKind.ActivationUnverified => CaReadinessKind.ActivationUnverified,
+            _ => CaReadinessKind.Unknown,
+        };
+        return new(kind, line.MenuText, line.Detail);
     }
 }
