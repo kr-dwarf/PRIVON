@@ -27,4 +27,6 @@ internal sealed class WindowsAutoStartRegistration : IWindowsAutoStartRegistrati
     public bool TrySetValue(string valueName, string commandLine) => _manager.TrySetValue(valueName, commandLine);
 
     public bool TryDeleteValue(string valueName) => _manager.TryDeleteValue(valueName);
+
+    public bool HasUnreadableValue(string valueName) => _manager.HasUnreadableValue(valueName);
 }

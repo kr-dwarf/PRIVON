@@ -14,4 +14,7 @@ internal interface IWindowsAutoStartRegistration
     bool TryGetValue(string valueName, out string? commandLine);
     bool TrySetValue(string valueName, string commandLine);
     bool TryDeleteValue(string valueName);
+
+    /// <summary>PRIVON 0.4.9: true when something is stored under the name that cannot be read as text, or the read itself failed.</summary>
+    bool HasUnreadableValue(string valueName);
 }

@@ -50,6 +50,8 @@ public sealed class ProtectionStatusDisplayTests : IDisposable
         public event EventHandler? ChromeReconnectNotificationClicked { add { } remove { } }
         public void Show() { }
         public void SetAutoStartChecked(bool isChecked) { }
+        public void SetAutoStartState(AutoStartState state) { }
+        public void ShowAutoStartPathNotification(AutoStartState state) { }
         public void ShowChromeReconnectNotification() { }
         public void Dispose() { }
     }

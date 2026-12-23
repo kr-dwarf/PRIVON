@@ -62,6 +62,8 @@ namespace Privon.App;
 // NAVIGATE: PrivonAppUiBridge owns dispatch; the two Settings services own mutations.
 internal sealed class SettingsCoordinator : IDisposable
 {
+    // PRIVON 0.4.9 -- a connection stores this executable's path; a temporary folder's path would soon point at nothing.
+    internal const string TemporaryLocationMessage = "PRIVON is running from a temporary folder. Extract it to a permanent folder, then connect Chrome.";
     internal const string GenericFailureMessage = "The request could not be processed. Please try again.";
     internal const string NoCandidateMessage = "The value you entered could not be recognized. Please check it.";
     internal const string MultipleCandidateMessage = "Please enter only one value.";
@@ -78,6 +80,7 @@ internal sealed class SettingsCoordinator : IDisposable
 
     private readonly ProtectionCategorySettingsService _categoryService;
     private readonly ReplacementLanguageService? _replacementLanguage;
+    private readonly Func<bool> _isTemporaryLocation;
     private readonly UserExceptionService _exceptionService;
     private readonly DetectionPipeline _pipeline;
 
@@ -110,7 +113,8 @@ internal sealed class SettingsCoordinator : IDisposable
         NativeMessagingHostRegistrationCoordinator registrationCoordinator,
         Func<DetectionPipeline>? pipelineSource = null,
         CountryChoiceService? countryChoices = null,
-        ReplacementLanguageService? replacementLanguage = null)
+        ReplacementLanguageService? replacementLanguage = null,
+        Func<bool>? isTemporaryLocation = null)
     {
         ArgumentNullException.ThrowIfNull(categoryService);
         ArgumentNullException.ThrowIfNull(exceptionService);
@@ -127,6 +131,7 @@ internal sealed class SettingsCoordinator : IDisposable
         _registrationCoordinator = registrationCoordinator;
         _countryChoices = countryChoices;
         _replacementLanguage = replacementLanguage;
+        _isTemporaryLocation = isTemporaryLocation ?? ExecutableLocation.IsCurrentProcessTemporary;
     }
 
     /// <summary>Raised after a United States choice was stored AND read back as the requested one -- never for a failed or unverified save.</summary>
@@ -551,6 +556,12 @@ internal sealed class SettingsCoordinator : IDisposable
     // the sole source of truth, exactly as before.
     private void HandleChromeMutation(ISettingsSurface surface, Func<NativeMessagingRegistrationReadiness> mutate)
     {
+        if (_isTemporaryLocation())
+        {
+            RenderCurrentState(surface, TemporaryLocationMessage);
+            return;
+        }
+
         NativeMessagingRegistrationReadiness result;
         try
         {

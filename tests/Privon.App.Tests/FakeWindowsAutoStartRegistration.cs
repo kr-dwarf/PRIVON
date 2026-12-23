@@ -32,6 +32,11 @@ internal sealed class FakeWindowsAutoStartRegistration : IWindowsAutoStartRegist
     /// </summary>
     public void Seed(string valueName, string commandLine) => _values[valueName] = commandLine;
 
+    /// <summary>A value that is not text, or a failed read.</summary>
+    public bool Unreadable { get; set; }
+
+    public bool HasUnreadableValue(string valueName) => Unreadable;
+
     public bool TryGetValue(string valueName, out string? commandLine)
     {
         TryGetValueCallCount++;

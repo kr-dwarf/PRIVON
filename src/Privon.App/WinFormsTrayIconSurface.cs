@@ -76,7 +76,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         // would flip the visual checkbox the instant the user clicks, before any registry attempt
         // ever ran -- exactly the "표시가 거짓으로 성공을 주장" failure mode the 0.2I contract
         // forbids.
-        _autoStartItem = new ToolStripMenuItem("Launch at Windows Startup") { CheckOnClick = false };
+        _autoStartItem = new ToolStripMenuItem(AutoStartPresentation.MenuText(AutoStartState.Off)) { CheckOnClick = false };
         _autoStartItem.Click += (_, _) => AutoStartToggleRequested?.Invoke(this, EventArgs.Empty);
 
         _exitItem = new ToolStripMenuItem("Exit");
@@ -166,6 +166,18 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _icon.Visible = true;
+    }
+
+    public void SetAutoStartState(AutoStartState state)
+    {
+        _autoStartItem.Text = AutoStartPresentation.MenuText(state);
+        _autoStartItem.Enabled = AutoStartPresentation.CanToggle(state);
+    }
+
+    public void ShowAutoStartPathNotification(AutoStartState state)
+    {
+        if (AutoStartPresentation.Notification(state) is { } text)
+            _icon.ShowBalloonTip(10000, "PRIVON", text, ToolTipIcon.Info);
     }
 
     public void SetAutoStartChecked(bool isChecked)

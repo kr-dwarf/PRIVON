@@ -70,6 +70,20 @@ public sealed class WindowsAutoStartManager
     /// named <paramref name="valueName"/>. Creates the subkey itself if it does not already exist
     /// (the real Run key always already exists on any real Windows installation, but this stays
     /// defensive for the test-only scratch-subkey path above).</summary>
+    /// <summary>True when a value exists under <paramref name="valueName"/> that is not text, or when it cannot be read at all.</summary>
+    public bool HasUnreadableValue(string valueName)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(_subKeyPath, writable: false);
+            return key?.GetValue(valueName) is { } raw && raw is not string;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
     public bool TrySetValue(string valueName, string commandLine)
     {
         try

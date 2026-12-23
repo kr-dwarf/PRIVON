@@ -266,7 +266,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
             _traySurface.AutoStartToggleRequested += OnAutoStartToggleRequested;
             _traySurface.SettingsRequested += OnSettingsRequested;
             _traySurface.ChromeReconnectNotificationClicked += OnChromeReconnectNotificationClicked;
-            _traySurface.SetAutoStartChecked(_autoStartCoordinator.IsEnabled());
+            ShowAutoStartState();
             _traySurface.Show();
             StartProtectionStatusDisplay();
             StartUsReadinessDisplay();
@@ -286,6 +286,28 @@ internal sealed class PrivonAppUiBridge : IDisposable
         // Gate 032-C2: onboarding is non-essential and must never affect the STARTUP_ROLLBACK
         // above -- deliberately OUTSIDE that try/catch, with its own total exception containment.
         RunChromeOnboardingCheck();
+        RunAutoStartPathCheck();
+    }
+
+    private void ShowAutoStartState()
+    {
+        var state = _autoStartCoordinator.GetState();
+        _traySurface.SetAutoStartChecked(state == AutoStartState.Here);
+        _traySurface.SetAutoStartState(state);
+    }
+
+    // PRIVON 0.4.9 -- one read-only notice at startup when sign-in would start another copy or nothing. Nothing is written without the user's click.
+    private void RunAutoStartPathCheck()
+    {
+        try
+        {
+            var state = _autoStartCoordinator.GetState();
+            if (state is AutoStartState.OtherCopy or AutoStartState.Stale)
+                _traySurface.ShowAutoStartPathNotification(state);
+        }
+        catch
+        {
+        }
     }
 
     // PRIVON 0.3.2 Gate 032-C2 -- the ONE contained, READ-ONLY Chrome readiness inspection Start()
@@ -943,7 +965,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
             else
                 _autoStartCoordinator.TryEnable();
 
-            _traySurface.SetAutoStartChecked(_autoStartCoordinator.IsEnabled());
+            ShowAutoStartState();
         });
     }
 

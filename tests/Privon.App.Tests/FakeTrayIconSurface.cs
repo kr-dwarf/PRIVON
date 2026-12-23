@@ -96,6 +96,14 @@ internal sealed class FakeTrayIconSurface : ITrayIconSurface, IProtectionStatusS
 
     public void SetAutoStartChecked(bool isChecked) => AutoStartCheckedHistory.Add(isChecked);
 
+    public List<AutoStartState> AutoStartStateHistory { get; } = [];
+
+    public List<AutoStartState> AutoStartPathNotifications { get; } = [];
+
+    public void SetAutoStartState(AutoStartState state) => AutoStartStateHistory.Add(state);
+
+    public void ShowAutoStartPathNotification(AutoStartState state) => AutoStartPathNotifications.Add(state);
+
     /// <summary>Every protection status the bridge displayed, in order, with whether a warning notification was requested.
     /// Additive: the shipped bridge never calls it.</summary>
     public List<(ProtectionStatusPresentation Presentation, bool Notify)> ProtectionStatusHistory { get; } = [];
