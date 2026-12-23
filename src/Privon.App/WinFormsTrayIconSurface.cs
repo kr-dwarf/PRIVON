@@ -42,7 +42,7 @@ namespace Privon.App;
 /// routes through the SAME <see cref="PrivonAppUiBridge"/>-owned dispatcher hand-off as every other
 /// tray command here.
 /// </summary>
-internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface, IInReadinessSurface, ICaReadinessSurface, IAuReadinessSurface
+internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface, IInReadinessSurface, ICaReadinessSurface, IAuReadinessSurface, IRestorationTraySurface
 {
     private readonly Icon _brandIcon;
     private readonly NotifyIcon _icon;
@@ -60,6 +60,17 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     private readonly ToolStripMenuItem _auReadinessItem;
     private string _usReadinessDetail = string.Empty;
     private bool _disposed;
+
+    // 0.5.0 restoration and pause commands.
+    private readonly ToolStripMenuItem _restoreItem = new();
+    private readonly ToolStripMenuItem _undoItem = new();
+    private readonly ToolStripMenuItem _protectItem = new();
+    private readonly ToolStripMenuItem _protectNameItem = new();
+    private readonly ToolStripMenuItem _protectAddressItem = new();
+    private readonly ToolStripMenuItem _forgetItem = new();
+    private readonly ToolStripMenuItem _pauseItem = new();
+    private bool _paused;
+    private string _statusTooltip = "PRIVON — Running";
 
     // NotifyIcon has ONE balloon click event. It must reach ChromeReconnectNotificationClicked only when the balloon that was
     // clicked is the Chrome reconnect one; a protection warning must never be read as "the user chose to reconnect Chrome".
@@ -105,9 +116,19 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         // Australia saved-state line: same rules.
         _auReadinessItem = new ToolStripMenuItem("") { Visible = false };
 
+        _restoreItem.Click += (_, _) => RestoreRequested?.Invoke(this, EventArgs.Empty);
+        _undoItem.Click += (_, _) => UndoRequested?.Invoke(this, EventArgs.Empty);
+        _protectNameItem.Click += (_, _) => ProtectNameRequested?.Invoke(this, EventArgs.Empty);
+        _protectAddressItem.Click += (_, _) => ProtectAddressRequested?.Invoke(this, EventArgs.Empty);
+        _forgetItem.Click += (_, _) => ForgetRequested?.Invoke(this, EventArgs.Empty);
+        _pauseItem.Click += (_, _) => PauseToggleRequested?.Invoke(this, EventArgs.Empty);
+        _protectItem.DropDownItems.Add(_protectNameItem);
+        _protectItem.DropDownItems.Add(_protectAddressItem);
+
         _menu = new ContextMenuStrip();
         _menu.Opening += (_, _) =>
         {
+            ApplyMenuText();
             UsReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
             JapanReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
             UkReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
@@ -124,7 +145,14 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _menu.Items.Add(_caReadinessItem);
         _menu.Items.Add(_auReadinessItem);
         _menu.Items.Add(_usReadinessSeparator);
+        _menu.Items.Add(_restoreItem);
+        _menu.Items.Add(_undoItem);
+        _menu.Items.Add(_protectItem);
+        _menu.Items.Add(_forgetItem);
+        _menu.Items.Add(_pauseItem);
+        _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsItem);
+        ApplyMenuText();
         _menu.Items.Add(_autoStartItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_exitItem);
@@ -146,6 +174,44 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         {
             if (_lastBalloonIsChromeReconnect) ChromeReconnectNotificationClicked?.Invoke(this, EventArgs.Empty);
         };
+    }
+
+    public event EventHandler? RestoreRequested;
+    public event EventHandler? UndoRequested;
+    public event EventHandler? ProtectNameRequested;
+    public event EventHandler? ProtectAddressRequested;
+    public event EventHandler? ForgetRequested;
+    public event EventHandler? PauseToggleRequested;
+
+    private static string PausedTooltip => Ui.T("PRIVON — Paused: nothing is protected", "PRIVON — 일시정지: 보호하지 않음");
+
+    // Re-read each time the menu opens, so a language change shows at once.
+    private void ApplyMenuText()
+    {
+        _restoreItem.Text = Ui.T("Restore an AI answer...", "AI 답변 복원...");
+        _undoItem.Text = Ui.T("Undo last protection...", "마지막 보호 되돌리기...");
+        _protectItem.Text = Ui.T("Protect the copied text", "복사한 글도 보호");
+        _protectNameItem.Text = Ui.T("as a name", "이름으로");
+        _protectAddressItem.Text = Ui.T("as an address", "주소로");
+        _forgetItem.Text = Ui.T("Forget session values now", "세션 값 지금 지우기");
+        _pauseItem.Text = _paused ? Ui.T("Resume protection", "보호 다시 시작") : Ui.T("Pause protection for 10 minutes", "10분 동안 보호 일시정지");
+        _settingsItem.Text = Ui.T("Settings...", "설정...");
+        _exitItem.Text = Ui.T("Exit", "종료");
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if (_disposed) return;
+        _paused = paused;
+        _icon.Text = paused ? PausedTooltip : _statusTooltip;
+        ApplyMenuText();
+    }
+
+    public void ShowNotice(string message, bool warning)
+    {
+        if (_disposed || string.IsNullOrEmpty(message)) return;
+        _lastBalloonIsChromeReconnect = false;
+        _icon.ShowBalloonTip(10000, "PRIVON", message, warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
     }
 
     public event EventHandler? ExitRequested;
@@ -204,9 +270,10 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ArgumentNullException.ThrowIfNull(presentation);
 
         string tooltip = presentation.Tooltip;
-        _icon.Text = tooltip.Length <= ProtectionStatusPresenter.MaxTooltipLength
+        _statusTooltip = tooltip.Length <= ProtectionStatusPresenter.MaxTooltipLength
             ? tooltip
             : tooltip[..ProtectionStatusPresenter.MaxTooltipLength];
+        _icon.Text = _paused ? PausedTooltip : _statusTooltip;
 
         if (notify)
         {
@@ -331,5 +398,12 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _caReadinessItem.Dispose();
         _auReadinessItem.Dispose();
         _usReadinessSeparator.Dispose();
+        _restoreItem.Dispose();
+        _undoItem.Dispose();
+        _protectItem.Dispose();
+        _protectNameItem.Dispose();
+        _protectAddressItem.Dispose();
+        _forgetItem.Dispose();
+        _pauseItem.Dispose();
     }
 }
