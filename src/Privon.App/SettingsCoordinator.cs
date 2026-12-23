@@ -581,6 +581,12 @@ internal sealed class SettingsCoordinator : IDisposable
     // independent InspectEdge() read.
     private void HandleEdgeMutation(ISettingsSurface surface, Func<NativeMessagingRegistrationReadiness> mutate)
     {
+        if (_isTemporaryLocation())
+        {
+            RenderCurrentState(surface, TemporaryLocationMessage);
+            return;
+        }
+
         NativeMessagingRegistrationReadiness result;
         try
         {

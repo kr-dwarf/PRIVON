@@ -122,6 +122,7 @@ public class OwnReplacementTokenTests
     [InlineData("[SECRET1]")]
     [InlineData("[秘密情報3]")]
     [InlineData("[I-941]")]
+    [InlineData("[SECRET999]")]
     [InlineData("[시크릿1]")]
     public void APrivonTokenIsNotASecret(string value) => Assert.Equal(0, Secrets(value));
 
@@ -133,5 +134,9 @@ public class OwnReplacementTokenTests
     [InlineData("a9Kq2[SECRET1]")]
     [InlineData("[a9Kq2Zp1]")]
     [InlineData("a9Kq2Zp17x")]
+    [InlineData("[SSN321549876]")]
+    [InlineData("[PHONE821012345678]")]
+    [InlineData("[PAN2024]")]
+    [InlineData("[SECRET1000]")]
     public void AValueThatOnlyLooksLikeATokenIsStillASecret(string value) => Assert.Equal(1, Secrets(value));
 }

@@ -176,7 +176,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
     public void ShowAutoStartPathNotification(AutoStartState state)
     {
-        if (AutoStartPresentation.Notification(state) is { } text)
+        if (AutoStartPresentation.ComposeNotification(state, _lastBalloonIsChromeReconnect) is { } text)
             _icon.ShowBalloonTip(10000, "PRIVON", text, ToolTipIcon.Info);
     }
 
@@ -193,7 +193,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _lastBalloonIsChromeReconnect = true;
-        _icon.ShowBalloonTip(10000, "PRIVON", "Chrome connection needs updating. Open PRIVON to reconnect.", ToolTipIcon.Info);
+        _icon.ShowBalloonTip(10000, "PRIVON", AutoStartPresentation.ChromeReconnectNotice, ToolTipIcon.Info);
     }
 
     // Protection status (every launch). The tooltip is bounded because

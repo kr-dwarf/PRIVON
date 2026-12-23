@@ -75,9 +75,10 @@ internal interface ISettingsSurface
     /// </summary>
     event EventHandler<bool>? AuToggleRequested;
 
-    /// <summary>Raised when the user confirms "Reset protection scope."</summary>
+    /// <summary>PRIVON 0.4.9 -- raised only by a real user choice of the replacement language.</summary>
     event EventHandler<Privon.Detection.ReplacementLanguage>? ReplacementLanguageChangeRequested;
 
+    /// <summary>Raised when the user confirms "Reset protection scope."</summary>
     event EventHandler? ResetProtectionScopeRequested;
 
     /// <summary>Raised when the user submits the Add Exception form. Carries the RAW, not-yet-

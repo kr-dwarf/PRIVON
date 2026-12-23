@@ -246,8 +246,8 @@ language (`[SSN1]`, `[MY-NUMBER1]`, `[CPF1]`). Text copied before you change it 
 
 Text copied from web pages and documents often holds no-break spaces. v0.4.8-beta and earlier could leave a value
 written with them in the clear (names, identifiers and account numbers in the country packs, and some shared
-patterns). From v0.4.9-beta they are read like ordinary spaces. A zero-width character inside a value is still not
-read by the country packs.
+patterns). From v0.4.9-beta they are read like ordinary spaces. Except in the Japan pack, a zero-width character
+inside a value is still not read by the country packs.
 
 ### U.S. personal information detection (optional, off by default)
 
@@ -643,7 +643,9 @@ PRIVON can optionally launch automatically when you log in to Windows.
 - From v0.4.9-beta the tray menu also says why it is off: the registration points to another
   copy (for example the previous version's folder) or to a file that no longer exists, and
   PRIVON shows one notification about it at startup. Nothing is changed until you click.
-- PRIVON never overwrites or deletes a `PRIVON` startup entry that it did not write.
+- PRIVON does not overwrite or delete a `PRIVON` startup entry that does not look like one it writes (one quoted
+  path to PRIVON as plain text). The tray item then reads "startup entry not recognized"; remove the `PRIVON` value
+  under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` yourself to use Auto-start again.
 - A copy running from a temporary folder (for example started from inside the ZIP) is not
   registered for Auto-start, and does not connect Chrome. Extract it to a permanent folder first.
 

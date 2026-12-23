@@ -24,7 +24,8 @@ reads, what it does not, and on what source) is in its own document, and that do
 
 ## Limits that apply across packs (not closed by the completion of the seven packs)
 
-- A **zero-width character inside a value** (for example U+200B between two digits) is not read by the country packs;
+- A **zero-width character inside a value** (for example U+200B between two digits) is not read by the U.S., U.K., Brazil,
+  India, Canada and Australia packs (the Japan pack reads it);
   the shared detectors do read such values.
 - If the shared country-settings store is damaged, every country pack turns off; each switch has to be checked and
   turned on again.

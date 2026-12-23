@@ -56,7 +56,8 @@ public sealed class WindowsAutoStartManager
         {
             using var key = Registry.CurrentUser.OpenSubKey(_subKeyPath, writable: false);
             var raw = key?.GetValue(valueName);
-            commandLine = raw as string;
+            // Only a plain text value is read: PRIVON writes REG_SZ, and an expandable value read here would be expanded into something it is not.
+            commandLine = raw is string text && key!.GetValueKind(valueName) == RegistryValueKind.String ? text : null;
             return commandLine is not null;
         }
         catch
@@ -66,17 +67,13 @@ public sealed class WindowsAutoStartManager
         }
     }
 
-    /// <summary>Writes (creating or overwriting) <paramref name="commandLine"/> as a REG_SZ value
-    /// named <paramref name="valueName"/>. Creates the subkey itself if it does not already exist
-    /// (the real Run key always already exists on any real Windows installation, but this stays
-    /// defensive for the test-only scratch-subkey path above).</summary>
-    /// <summary>True when a value exists under <paramref name="valueName"/> that is not text, or when it cannot be read at all.</summary>
+    /// <summary>True when a value exists under <paramref name="valueName"/> that is not a plain text (REG_SZ) value, or when it cannot be read at all.</summary>
     public bool HasUnreadableValue(string valueName)
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(_subKeyPath, writable: false);
-            return key?.GetValue(valueName) is { } raw && raw is not string;
+            return key?.GetValue(valueName) is not null && key.GetValueKind(valueName) != RegistryValueKind.String;
         }
         catch
         {
@@ -84,6 +81,10 @@ public sealed class WindowsAutoStartManager
         }
     }
 
+    /// <summary>Writes (creating or overwriting) <paramref name="commandLine"/> as a REG_SZ value
+    /// named <paramref name="valueName"/>. Creates the subkey itself if it does not already exist
+    /// (the real Run key always already exists on any real Windows installation, but this stays
+    /// defensive for the test-only scratch-subkey path above).</summary>
     public bool TrySetValue(string valueName, string commandLine)
     {
         try

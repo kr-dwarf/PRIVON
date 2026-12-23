@@ -20,6 +20,9 @@ public sealed class LocalizedAliasTokenRenderer : IAliasTokenRenderer
             .Distinct(StringComparer.Ordinal)
             .ToArray());
 
+    // A longer number is not an occurrence PRIVON writes in practice, and it can be a real identifier in brackets: such a value stays a secret.
+    private const int MaxOccurrenceDigits = 3;
+
     /// <summary>
     /// True only when the WHOLE of <paramref name="value"/> is a token PRIVON writes in some display language: a label prefix followed by a positive occurrence
     /// without leading zeros and "]". Text that merely contains or resembles a token is not one.
@@ -31,7 +34,7 @@ public sealed class LocalizedAliasTokenRenderer : IAliasTokenRenderer
         {
             if (!value.StartsWith(prefix, StringComparison.Ordinal)) continue;
             var number = value.AsSpan(prefix.Length, value.Length - prefix.Length - 1);
-            if (number.Length > 0 && number[0] != '0' && !number.ContainsAnyExceptInRange('0', '9')) return true;
+            if (number.Length is > 0 and <= MaxOccurrenceDigits && number[0] != '0' && !number.ContainsAnyExceptInRange('0', '9')) return true;
         }
         return false;
     }

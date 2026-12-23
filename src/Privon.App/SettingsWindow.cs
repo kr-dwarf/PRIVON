@@ -327,6 +327,14 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _languageHeader = new TextBlock { Text = "Replacement Language", FontWeight = FontWeights.Bold, Margin = new Thickness(16, 8, 16, 4), Visibility = Visibility.Collapsed };
         _languageBox = new System.Windows.Controls.ComboBox { Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
         foreach (var choice in LanguageChoices) _languageBox.Items.Add(choice.Name);
+        // A closed, focused ComboBox changes its selection on the mouse wheel: scrolling the page must not change and save the language.
+        _languageBox.PreviewMouseWheel += (_, e) =>
+        {
+            if (_languageBox.IsDropDownOpen) return;
+            e.Handled = true;
+            if (_languageBox.Parent is UIElement parent)
+                parent.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
+        };
         _languageBox.SelectionChanged += (_, _) =>
         {
             if (_suppressToggleEvents || _languageBox.SelectedIndex < 0) return;

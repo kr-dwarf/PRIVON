@@ -104,6 +104,21 @@ public class AutoStartSafetyTests
 
 public class AutoStartPresentationTests
 {
+    [Fact]
+    public void AChromeReconnectNotice_IsKeptInFrontOfTheStartupNotice()
+    {
+        foreach (var state in new[] { AutoStartState.OtherCopy, AutoStartState.Stale })
+        {
+            var combined = AutoStartPresentation.ComposeNotification(state, chromeReconnectShown: true)!;
+            Assert.StartsWith(AutoStartPresentation.ChromeReconnectNotice, combined, StringComparison.Ordinal);
+            Assert.EndsWith(AutoStartPresentation.Notification(state)!, combined, StringComparison.Ordinal);
+            Assert.True(combined.Length <= 255, "a balloon text is cut after 255 characters");
+            Assert.Equal(AutoStartPresentation.Notification(state), AutoStartPresentation.ComposeNotification(state, chromeReconnectShown: false));
+        }
+
+        Assert.Null(AutoStartPresentation.ComposeNotification(AutoStartState.Here, chromeReconnectShown: true));
+    }
+
     [Theory]
     [InlineData((int)AutoStartState.Off, true, false)]
     [InlineData((int)AutoStartState.Here, true, false)]
