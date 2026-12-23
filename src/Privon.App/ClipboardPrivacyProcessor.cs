@@ -122,12 +122,14 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     private readonly ITrustExceptionProvider _trustExceptionProvider;
     private readonly IProtectionCategorySettingsProvider _categorySettingsProvider;
     private readonly IUserExceptionProvider _userExceptionProvider;
+    private readonly IReplacementLanguageProvider? _replacementLanguageProvider;
 
     public ClipboardPrivacyProcessor(
         ITrustExceptionProvider trustExceptionProvider,
         IProtectionCategorySettingsProvider? categorySettingsProvider = null,
-        IUserExceptionProvider? userExceptionProvider = null)
-        : this(DetectionPipeline.CreateDefault(), trustExceptionProvider, categorySettingsProvider, userExceptionProvider)
+        IUserExceptionProvider? userExceptionProvider = null,
+        IReplacementLanguageProvider? replacementLanguageProvider = null)
+        : this(DetectionPipeline.CreateDefault(), trustExceptionProvider, categorySettingsProvider, userExceptionProvider, replacementLanguageProvider)
     {
     }
 
@@ -157,7 +159,8 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         DetectionPipeline pipeline,
         ITrustExceptionProvider trustExceptionProvider,
         IProtectionCategorySettingsProvider? categorySettingsProvider = null,
-        IUserExceptionProvider? userExceptionProvider = null)
+        IUserExceptionProvider? userExceptionProvider = null,
+        IReplacementLanguageProvider? replacementLanguageProvider = null)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(trustExceptionProvider);
@@ -165,6 +168,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         _trustExceptionProvider = trustExceptionProvider;
         _categorySettingsProvider = categorySettingsProvider ?? AllOnProtectionCategorySettingsProvider.Instance;
         _userExceptionProvider = userExceptionProvider ?? EmptyUserExceptionProvider.Instance;
+        _replacementLanguageProvider = replacementLanguageProvider;
     }
 
     /// <summary>
@@ -177,7 +181,8 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         Func<DetectionPipeline> pipelineSource,
         ITrustExceptionProvider trustExceptionProvider,
         IProtectionCategorySettingsProvider? categorySettingsProvider = null,
-        IUserExceptionProvider? userExceptionProvider = null)
+        IUserExceptionProvider? userExceptionProvider = null,
+        IReplacementLanguageProvider? replacementLanguageProvider = null)
     {
         ArgumentNullException.ThrowIfNull(pipelineSource);
         ArgumentNullException.ThrowIfNull(trustExceptionProvider);
@@ -185,6 +190,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         _trustExceptionProvider = trustExceptionProvider;
         _categorySettingsProvider = categorySettingsProvider ?? AllOnProtectionCategorySettingsProvider.Instance;
         _userExceptionProvider = userExceptionProvider ?? EmptyUserExceptionProvider.Instance;
+        _replacementLanguageProvider = replacementLanguageProvider;
     }
 
     // Same "default to the real/no-op production implementation when a test doesn't override it"
@@ -207,10 +213,14 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         public IReadOnlyList<UserExceptionValue> Load() => [];
     }
 
+    /// <summary>PRIVON 0.4.9 -- the display language of replacement tokens (default when no provider was given). One operation reads it once and uses it for every token.</summary>
+    internal ReplacementLanguage CurrentReplacementLanguage() => _replacementLanguageProvider?.Load() ?? ReplacementLanguage.ContractDefault;
+
     public ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
-        var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot);
-        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: false);
+        var language = CurrentReplacementLanguage();
+        var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
+        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: false, language);
     }
 
     /// <summary>
@@ -222,12 +232,13 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     /// </summary>
     public ClipboardPrivacyProcessingOutcome ProcessWithAutoProtect(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
-        var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot);
-        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true);
+        var language = CurrentReplacementLanguage();
+        var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
+        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true, language);
     }
 
     private static ClipboardPrivacyProcessingOutcome BuildOutcome(
-        ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3)
+        ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3, ReplacementLanguage language)
     {
         // NEEDSDECISION_BLOCKS_REPLACEMENT (frozen): any NeedsDecision candidate blocks
         // AliasReplacer entirely -- this attempt yields a DecisionPlan for the candidates that
@@ -235,7 +246,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         if (result.NeedsDecisionCount > 0)
         {
             var decisionPlan = BuildDecisionPlan(assignments!);
-            if (autoProtectLevel3 && TryBuildAutoProtectPlan(snapshot.Text, assignments!, out var autoProtectPlan))
+            if (autoProtectLevel3 && TryBuildAutoProtectPlan(snapshot.Text, assignments!, language, out var autoProtectPlan))
                 return new ClipboardPrivacyProcessingOutcome(result, autoProtectPlan, decisionPlan);
 
             return new ClipboardPrivacyProcessingOutcome(result, WritePlan: null, decisionPlan);
@@ -247,7 +258,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
 
         // REPLACER_FAILURE_POLICY: an AliasReplacer failure is never caught here -- see this
         // type's own class doc.
-        var replacementText = AliasReplacer.Apply(snapshot.Text, assignments!);
+        var replacementText = AliasReplacer.Apply(snapshot.Text, assignments!, language);
         return new ClipboardPrivacyProcessingOutcome(result, new ClipboardWritePlan(replacementText), DecisionPlan: null);
     }
 
@@ -256,7 +267,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     // AliasAssigner.Assign call (FRESH_ALIASMAP) and the replacement is applied to the SAME authorized snapshot text. A NeedsDecision candidate that carries no canonical value cannot be
     // given an alias, so "everything the policy protects or asks about is protected" could not be promised: then no write plan is made. (Since 041-JP-TRIGGER-25 ProcessWithAssignments ends such an
     // attempt before it gets here, so this check is defense in depth that can no longer be reached through the production chain.)
-    private static bool TryBuildAutoProtectPlan(string text, IReadOnlyList<AliasAssignment> assignments, out ClipboardWritePlan plan)
+    private static bool TryBuildAutoProtectPlan(string text, IReadOnlyList<AliasAssignment> assignments, ReplacementLanguage language, out ClipboardWritePlan plan)
     {
         plan = null!;
         bool anyLevel3 = false;
@@ -278,8 +289,8 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
 
         if (!anyLevel3) return false;
 
-        var finalAssignments = AliasAssigner.Assign(overlaid, new AliasMap());
-        plan = new ClipboardWritePlan(AliasReplacer.Apply(text, finalAssignments));
+        var finalAssignments = AliasAssigner.Assign(overlaid, new AliasMap(language));
+        plan = new ClipboardWritePlan(AliasReplacer.Apply(text, finalAssignments, language));
         return true;
     }
 
@@ -416,7 +427,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     /// and never escapes this method in any other way either.
     /// </summary>
     internal (ClipboardPrivacyProcessingResult Result, IReadOnlyList<AliasAssignment>? Assignments) ProcessWithAssignments(
-        ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
+        ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot, ReplacementLanguage? language = null)
     {
         var pipeline = _pipeline
             ?? _pipelineSource!()
@@ -503,7 +514,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         // canonical PII internally for as long as it is reachable, so it must never outlive this
         // method; it is used here and nowhere else, and this local variable is the map's only
         // reference.
-        var aliasMap = new AliasMap();
+        var aliasMap = new AliasMap(language ?? CurrentReplacementLanguage());
         var assignments = AliasAssigner.Assign(decisions, aliasMap);
 
         var result = new ClipboardPrivacyProcessingResult(

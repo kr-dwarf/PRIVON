@@ -21,7 +21,7 @@ internal static class UsTaxpayerDetection
         ArgumentNullException.ThrowIfNull(context);
 
         // An exception from the core is never caught here: a failed scan must not look like "no candidates".
-        var result = UsTaxpayerFamily.EvaluateTargetDetectorOnly(context.View.RawText, kind, labels);
+        var result = UsTaxpayerFamily.EvaluateTargetDetectorOnly(context.View.RawTextWithPlainBlanks, kind, labels);
 
         var candidates = new List<DetectionCandidate>(result.Candidates.Count);
         foreach (var c in result.Candidates)

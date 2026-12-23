@@ -38,7 +38,7 @@ public abstract class JpCandidateDetectorBase : IDetector
         ArgumentNullException.ThrowIfNull(context);
 
         // Japan-private folding with an exact map back to raw UTF-16 positions (see JpText); the shared NormalizedView is not read.
-        var text = JpText.For(context.View.RawText);
+        var text = JpText.For(context.View.RawTextWithPlainBlanks);
         var hits = Scan(text.Folded);
         var candidates = new List<DetectionCandidate>(hits.Count);
         foreach (var hit in hits)

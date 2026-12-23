@@ -21,19 +21,22 @@ public static class GlobalNameParticles
     public static bool StartsNextField(string token, bool afterFirstWord, string text, int tokenEnd)
     {
         if (!afterFirstWord || (token != "NI" && token != "NINO")) return false;
+        // 0.4.9: a no-break space (U+00A0, U+202F) is a blank here too, as it is between the words of a name.
         int i = tokenEnd;
-        while (i < text.Length && text[i] == ' ') i++;
+        while (i < text.Length && IsBlank(text[i])) i++;
         if (i >= text.Length) return false;
         if (text[i] is ':' or '=') return true;                                   // "NI: ..."
         if (i + 2 < text.Length && char.IsAsciiLetter(text[i]) && char.IsAsciiLetter(text[i + 1]))   // a NINO-shaped value: two letters, then digits
         {
             int j = i + 2;
-            if (j < text.Length && text[j] == ' ') j++;
+            if (j < text.Length && IsBlank(text[j])) j++;
             return j < text.Length && char.IsAsciiDigit(text[j]);
         }
 
         return false;
     }
+
+    private static bool IsBlank(char c) => c is ' ' or '\u00A0' or '\u202F';
 
     /// <summary>True when every word of <paramref name="name"/> is a particle (nothing is left of a surname that began with particles once the words cut off at the end are dropped).</summary>
     public static bool AllParticles(string name)

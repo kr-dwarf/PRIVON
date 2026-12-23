@@ -53,6 +53,12 @@ internal interface ITrayIconSurface : IDisposable
     /// verification of its own, it only renders whatever state it is given.</summary>
     void SetAutoStartChecked(bool isChecked);
 
+    /// <summary>PRIVON 0.4.9: the menu item's wording and availability for the registration state (checked state stays with <see cref="SetAutoStartChecked"/>).</summary>
+    void SetAutoStartState(AutoStartState state);
+
+    /// <summary>PRIVON 0.4.9: tells the user that sign-in would start another copy, or nothing. Display only.</summary>
+    void ShowAutoStartPathNotification(AutoStartState state);
+
     /// <summary>PRIVON 0.3.2 Gate 032-C2 -- displays exactly one informational, non-technical
     /// notification telling the user their Chrome connection needs updating. Never itself mutates
     /// anything; the caller decides whether/when to show it (at most once per process, per the

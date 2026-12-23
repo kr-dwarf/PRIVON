@@ -29,6 +29,10 @@ internal sealed class FakeSettingsSurface : ISettingsSurface
     public event EventHandler<bool>? CaToggleRequested;
     public event EventHandler<bool>? AuToggleRequested;
     public event EventHandler? ResetProtectionScopeRequested;
+
+    public event EventHandler<Privon.Detection.ReplacementLanguage>? ReplacementLanguageChangeRequested;
+
+    public void RaiseReplacementLanguage(Privon.Detection.ReplacementLanguage language) => ReplacementLanguageChangeRequested?.Invoke(this, language);
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
     public event EventHandler? ResetExceptionsRequested;

@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace Privon.App;
 
 /// <summary>
@@ -16,13 +18,13 @@ namespace Privon.App;
 /// <see cref="IsEnabled"/> to query current state, performs a READ-ONLY registry lookup and can
 /// never itself create, modify, or remove any registration.
 ///
-/// EXACT_PATH_MATCH (Phase 0.2I STALE/DIFFERENT PATH requirement): <see cref="IsEnabled"/> compares
-/// the CURRENTLY-STORED value against the CURRENT process's own expected command line via ordinal
-/// string equality -- a registration that exists but points at a different (stale/moved) executable
-/// path is reported OFF, never a false-positive ON, so the UI never claims a stale registration is
-/// still valid for the executable that is actually running right now. Re-enabling from that state
-/// simply overwrites the stale value with the current path (<see cref="TryEnable"/> always writes
-/// the CURRENT expected command line, never merges/preserves the old one).
+/// PATH_MATCH (Phase 0.2I STALE/DIFFERENT PATH requirement; PRIVON 0.4.9 ownership): only a value
+/// that is exactly this executable's quoted command line (Windows paths ignore case) is ON. A
+/// different or missing path is never reported ON. PRIVON 0.4.9 also distinguishes who wrote the
+/// value (<see cref="GetState"/>): a quoted, rooted path to a file named like PRIVON's own
+/// executable is PRIVON's (another copy, or a stale one) and the user's explicit click may move it
+/// here; anything else is not PRIVON's and is never overwritten or deleted. An executable in the
+/// temporary folder is never registered.
 ///
 /// FAIL_CLOSED_ON_UNRESOLVABLE_PATH: if this process's own executable path cannot be resolved (the
 /// injected path provider returns null/empty -- see <see cref="_currentExecutablePathProvider"/>'s
@@ -37,8 +39,14 @@ internal sealed class WindowsAutoStartCoordinator
     /// <see cref="Privon.Windows.WindowsAutoStartManager"/>.</summary>
     internal const string ValueName = "PRIVON";
 
+    /// <summary>The released executable's file name (the release script renames the build output to this).</summary>
+    internal const string ProductExecutableName = "PRIVON.exe";
+
     private readonly IWindowsAutoStartRegistration _registration;
     private readonly Func<string?> _currentExecutablePathProvider;
+
+    private readonly Func<string, bool> _fileExists;
+    private readonly Func<string> _temporaryDirectoryProvider;
 
     public WindowsAutoStartCoordinator(IWindowsAutoStartRegistration registration)
         : this(registration, () => Environment.ProcessPath)
@@ -50,41 +58,69 @@ internal sealed class WindowsAutoStartCoordinator
     /// own main module path), never a hardcoded/build-configuration-specific path, so a Debug build
     /// can never accidentally register a Debug path as a Release auto-start entry or vice versa.
     /// </summary>
-    internal WindowsAutoStartCoordinator(IWindowsAutoStartRegistration registration, Func<string?> currentExecutablePathProvider)
+    internal WindowsAutoStartCoordinator(
+        IWindowsAutoStartRegistration registration,
+        Func<string?> currentExecutablePathProvider,
+        Func<string, bool>? fileExists = null,
+        Func<string>? temporaryDirectoryProvider = null)
     {
         ArgumentNullException.ThrowIfNull(registration);
         ArgumentNullException.ThrowIfNull(currentExecutablePathProvider);
         _registration = registration;
         _currentExecutablePathProvider = currentExecutablePathProvider;
+        _fileExists = fileExists ?? File.Exists;
+        _temporaryDirectoryProvider = temporaryDirectoryProvider ?? Path.GetTempPath;
     }
 
-    /// <summary>True only when a PRIVON registration currently exists AND its stored command line
-    /// is EXACTLY the current executable's own expected (quoted) command line.</summary>
-    public bool IsEnabled()
+    /// <summary>True only when the PRIVON registration is exactly this executable's.</summary>
+    public bool IsEnabled() => GetState() == AutoStartState.Here;
+
+    /// <summary>PRIVON 0.4.9 -- read-only classification of the registration; never writes.</summary>
+    public AutoStartState GetState()
     {
-        var expected = BuildExpectedCommandLine();
-        if (expected is null) return false;
+        var path = _currentExecutablePathProvider();
+        if (string.IsNullOrEmpty(path)) return AutoStartState.Off;
 
-        return _registration.TryGetValue(ValueName, out var actual)
-            && string.Equals(actual, expected, StringComparison.Ordinal);
+        var temporary = ExecutableLocation.IsTemporary(path, _temporaryDirectoryProvider());
+        var state = ClassifyRegistration(path);
+        return temporary && state is AutoStartState.Off or AutoStartState.OtherCopy or AutoStartState.Stale
+            ? AutoStartState.TemporaryLocation
+            : state;
     }
 
-    /// <summary>Writes the current executable's own quoted command line as the PRIVON Run value.
-    /// Returns <see langword="false"/> -- never throws -- on any failure (unresolvable path, or a
-    /// registry write failure already isolated inside the registration seam).</summary>
+    private AutoStartState ClassifyRegistration(string executablePath)
+    {
+        if (_registration.HasUnreadableValue(ValueName)) return AutoStartState.Foreign;
+        if (!_registration.TryGetValue(ValueName, out var stored) || stored is null) return AutoStartState.Off;
+
+        if (string.Equals(stored, $"\"{executablePath}\"", StringComparison.OrdinalIgnoreCase)) return AutoStartState.Here;
+
+        // PRIVON writes exactly one quoted, rooted path and nothing else.
+        if (stored.Length < 3 || stored[0] != '"' || stored[^1] != '"') return AutoStartState.Foreign;
+        var registered = stored[1..^1];
+        if (registered.Contains('"') || !Path.IsPathFullyQualified(registered)) return AutoStartState.Foreign;
+
+        var name = Path.GetFileName(registered);
+        bool named = string.Equals(name, ProductExecutableName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, Path.GetFileName(executablePath), StringComparison.OrdinalIgnoreCase);
+        if (!named) return AutoStartState.Foreign;
+
+        return _fileExists(registered) ? AutoStartState.OtherCopy : AutoStartState.Stale;
+    }
+
+    /// <summary>Writes this executable's quoted command line, on the user's explicit action only. Refused (false, never a throw) when the path cannot be
+    /// resolved or is temporary, or when the value under PRIVON's name is not PRIVON's.</summary>
     public bool TryEnable()
     {
         var expected = BuildExpectedCommandLine();
-        if (expected is null) return false;
+        if (expected is null || GetState() is AutoStartState.Foreign or AutoStartState.TemporaryLocation) return false;
 
         return _registration.TrySetValue(ValueName, expected);
     }
 
-    /// <summary>Removes ONLY the PRIVON Run value. Returns <see langword="false"/> -- never throws
-    /// -- on failure; an already-absent registration is a successful outcome (see
-    /// <see cref="Privon.Windows.WindowsAutoStartManager.TryDeleteValue"/>'s own idempotency doc).
-    /// </summary>
-    public bool TryDisable() => _registration.TryDeleteValue(ValueName);
+    /// <summary>Removes the PRIVON Run value, unless it is not PRIVON's. Returns <see langword="false"/> -- never throws -- on failure; an already-absent
+    /// registration is a successful outcome.</summary>
+    public bool TryDisable() => GetState() != AutoStartState.Foreign && _registration.TryDeleteValue(ValueName);
 
     // PATH_QUOTING (Phase 0.2I EXECUTABLE PATH SAFETY): unconditionally wraps the resolved path in
     // double quotes -- safe and correct whether or not the path itself contains spaces, and matches

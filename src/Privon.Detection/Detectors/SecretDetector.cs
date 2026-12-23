@@ -117,6 +117,10 @@ public sealed class SecretDetector : IDetector
     // ([전화번호1], [이메일1], [주민등록번호1], [카드번호1], [계좌번호1]).
     private const string AlreadyProtectedAliasToken = "[시크릿1]";
 
+    // PRIVON 0.4.9: the tokens PRIVON actually writes (every display language), matched as a whole value only.
+    private static bool IsAlreadyProtected(string value) =>
+        value == AlreadyProtectedAliasToken || LocalizedAliasTokenRenderer.IsReplacementToken(value);
+
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -139,7 +143,7 @@ public sealed class SecretDetector : IDetector
 
         var valueGroup = ExtractValueGroup(m);
         if (!valueGroup.Success) return;
-        if (valueGroup.Value == AlreadyProtectedAliasToken) return;
+        if (IsAlreadyProtected(valueGroup.Value)) return;
 
         var isStrongKey = StrongKeys.Contains(m.Groups["key"].Value);
         var minLength = isStrongKey ? StrongKeyMinLength : GeneralKeyMinLength;
@@ -155,7 +159,7 @@ public sealed class SecretDetector : IDetector
         if (!HasCleanKeyBoundary(context.View.Text, m.Index)) return;
 
         var tokenGroup = m.Groups["token"];
-        if (tokenGroup.Value == AlreadyProtectedAliasToken) return;
+        if (IsAlreadyProtected(tokenGroup.Value)) return;
         if (!MeetsMinimumEvidence(tokenGroup.Value, BearerMinLength, allowNumericOnly: false)) return;
 
         var rawSpan = context.View.IndexMap.ToRawSpan(tokenGroup.Index, tokenGroup.Length);

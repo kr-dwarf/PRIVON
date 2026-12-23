@@ -35,6 +35,17 @@ public sealed class WindowsAutoStartManagerTests : IDisposable
     }
 
     [Fact]
+    public void AnExpandableValue_IsNotReadAsText_AndIsReportedUnreadable()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_scratchSubKeyPath, writable: true))
+            key.SetValue("PRIVON", "\"%LOCALAPPDATA%\\X\\PRIVON.exe\"", RegistryValueKind.ExpandString);
+
+        Assert.False(_manager.TryGetValue("PRIVON", out var commandLine));
+        Assert.Null(commandLine);
+        Assert.True(_manager.HasUnreadableValue("PRIVON"));
+    }
+
+    [Fact]
     public void TrySetValue_ThenTryGetValue_ReturnsExactValue()
     {
         const string expected = "\"C:\\PRIVON\\PRIVON.exe\"";

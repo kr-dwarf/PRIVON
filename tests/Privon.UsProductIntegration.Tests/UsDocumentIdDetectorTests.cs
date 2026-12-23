@@ -345,7 +345,6 @@ public class UsDocumentIdDetectorTests
     [InlineData("Data Number: A1234567")]              // the label would sit inside a word
     [InlineData("A-Numbers: A1234567")]
     [InlineData("A-Number: Ａ1234567")]            // fullwidth A
-    [InlineData("A-Number: A 1234567")]           // no-break space separator
     [InlineData("A-Number: A–1234567")]           // en dash separator
     [InlineData("A-Number: A_1234567")]
     [InlineData("A-Number: A- 1234567")]
@@ -354,6 +353,18 @@ public class UsDocumentIdDetectorTests
     [InlineData("A-Number:    A1234567")]
     [InlineData("A-Number: ")]
     public void ANumber_NearMissesAndUnapprovedForms_AreNoCandidate(string raw) => Assert.Empty(ANumber(raw)); // synthetic
+
+    // PRIVON 0.4.9 (Controller decision): a no-break space is read as a blank, inside an identifier too. Before, this form was left in the clear.
+    [Theory]
+    [InlineData((char)0x00A0)]
+    [InlineData((char)0x202F)]
+    [InlineData((char)0x2007)]
+    public void ANumber_WithANoBreakSpaceSeparator_IsProtected(char blank)
+    {
+        var candidate = Assert.Single(ANumber($"A-Number: A{blank}1234567"));   // synthetic
+
+        Assert.Equal("A1234567", candidate.Canonical!.Value.Value);
+    }
 
     [Fact]
     public void ANumber_ASpanAfterEmoji_IsAnExactUtf16RawSpan() // synthetic

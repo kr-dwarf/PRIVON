@@ -56,13 +56,28 @@ public sealed class WindowsAutoStartManager
         {
             using var key = Registry.CurrentUser.OpenSubKey(_subKeyPath, writable: false);
             var raw = key?.GetValue(valueName);
-            commandLine = raw as string;
+            // Only a plain text value is read: PRIVON writes REG_SZ, and an expandable value read here would be expanded into something it is not.
+            commandLine = raw is string text && key!.GetValueKind(valueName) == RegistryValueKind.String ? text : null;
             return commandLine is not null;
         }
         catch
         {
             commandLine = null;
             return false;
+        }
+    }
+
+    /// <summary>True when a value exists under <paramref name="valueName"/> that is not a plain text (REG_SZ) value, or when it cannot be read at all.</summary>
+    public bool HasUnreadableValue(string valueName)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(_subKeyPath, writable: false);
+            return key?.GetValue(valueName) is not null && key.GetValueKind(valueName) != RegistryValueKind.String;
+        }
+        catch
+        {
+            return true;
         }
     }
 

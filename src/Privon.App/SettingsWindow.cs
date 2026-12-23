@@ -72,6 +72,18 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly System.Windows.Controls.Button _resetExceptionsButton;
     private readonly System.Windows.Controls.Button _resetProtectionScopeButton;
 
+    // PRIVON 0.4.9 -- the replacement display language. Display only: it never changes what is detected. Collapsed when the state carries no language.
+    private readonly TextBlock _languageHeader;
+    private readonly System.Windows.Controls.ComboBox _languageBox;
+    private readonly TextBlock _languageNote;
+
+    private static readonly (Privon.Detection.ReplacementLanguage Language, string Name)[] LanguageChoices =
+    [
+        (Privon.Detection.ReplacementLanguage.ContractDefault, "Korean (default)"),
+        (Privon.Detection.ReplacementLanguage.English, "English"),
+        (Privon.Detection.ReplacementLanguage.Japanese, "Japanese"),
+    ];
+
     // PRIVON 0.4.0 T-1 -- the United States ON/OFF control. The whole section is collapsed unless the rendered state carries a
     // UnitedStatesChoice (only an explicit internal opt-in does), so a shipped window shows exactly what it always did. Its event is raised from
     // the control's Checked/Unchecked change (mouse, space key and the UI Automation Toggle pattern all change it) and never while RenderState
@@ -312,6 +324,24 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _edgeRepairButton = new System.Windows.Controls.Button { Content = "Repair", Margin = new Thickness(16, 0, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
         _edgeRepairButton.Click += (_, _) => EdgeNativeMessagingRepairRequested?.Invoke(this, EventArgs.Empty);
 
+        _languageHeader = new TextBlock { Text = "Replacement Language", FontWeight = FontWeights.Bold, Margin = new Thickness(16, 8, 16, 4), Visibility = Visibility.Collapsed };
+        _languageBox = new System.Windows.Controls.ComboBox { Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        foreach (var choice in LanguageChoices) _languageBox.Items.Add(choice.Name);
+        // A closed, focused ComboBox changes its selection on the mouse wheel: scrolling the page must not change and save the language.
+        _languageBox.PreviewMouseWheel += (_, e) =>
+        {
+            if (_languageBox.IsDropDownOpen) return;
+            e.Handled = true;
+            if (_languageBox.Parent is UIElement parent)
+                parent.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
+        };
+        _languageBox.SelectionChanged += (_, _) =>
+        {
+            if (_suppressToggleEvents || _languageBox.SelectedIndex < 0) return;
+            ReplacementLanguageChangeRequested?.Invoke(this, LanguageChoices[_languageBox.SelectedIndex].Language);
+        };
+        _languageNote = new TextBlock { Text = "Changes only the labels written in place of protected values. It does not change what is detected.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 8), Visibility = Visibility.Collapsed };
+
         var panel = new StackPanel();
         panel.Children.Add(wordmark);
         panel.Children.Add(_degradedBannerText);
@@ -320,6 +350,9 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_phoneToggle);
         panel.Children.Add(_emailToggle);
         panel.Children.Add(_resetProtectionScopeButton);
+        panel.Children.Add(_languageHeader);
+        panel.Children.Add(_languageBox);
+        panel.Children.Add(_languageNote);
         panel.Children.Add(_countryHeader);
         panel.Children.Add(_unitedStatesToggle);
         panel.Children.Add(_unitedStatesNote);
@@ -370,6 +403,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     public event EventHandler<bool>? CaToggleRequested;
 
     public event EventHandler<bool>? AuToggleRequested;
+
+    public event EventHandler<Privon.Detection.ReplacementLanguage>? ReplacementLanguageChangeRequested;
     public event EventHandler? ResetProtectionScopeRequested;
     public event EventHandler<AddExceptionRequest>? AddExceptionRequested;
     public event EventHandler<UserExceptionValue>? DeleteExceptionRequested;
@@ -404,6 +439,9 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         {
             _phoneToggle.IsChecked = state.PhoneEnabled;
             _emailToggle.IsChecked = state.EmailEnabled;
+            var languageVisibility = state.ReplacementLanguage is null ? Visibility.Collapsed : Visibility.Visible;
+            _languageHeader.Visibility = _languageBox.Visibility = _languageNote.Visibility = languageVisibility;
+            _languageBox.SelectedIndex = state.ReplacementLanguage is { } language ? Array.FindIndex(LanguageChoices, choice => choice.Language == language) : -1;
             // G5-R2-01 / CD-1: when the read-back for the redraw failed (after a failed save, or after a stored one) the coordinator sends one of these exact messages
             // with read-only unverifiable country views. The message says which; the controls say only that the state cannot be confirmed.
             bool countryUnreadable = state.StatusMessage == SettingsCoordinator.CountrySettingsUnreadableMessage

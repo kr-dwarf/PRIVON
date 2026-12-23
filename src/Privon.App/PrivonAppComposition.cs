@@ -256,6 +256,7 @@ internal sealed class PrivonAppComposition : IDisposable
     // BuildGraph, exactly like every other direct-ownership field here.
     private PrivonLocalStore? _store;
     private ProtectionCategorySettingsService? _categorySettingsService;
+    private ReplacementLanguageService? _replacementLanguageService;
 
     // PRIVON 0.4.0 T-1 -- EXPLICIT OPT-IN (false unless a gated owner or the experimental host asks for it): offer the United States ON/OFF choice in Settings. Only when set does
     // BuildGraph create the service that stores it (over the SAME store instance as the other services); otherwise Settings shows no country control.
@@ -568,6 +569,7 @@ internal sealed class PrivonAppComposition : IDisposable
     /// service over a different <see cref="PrivonLocalStore"/> instance. <see langword="null"/>
     /// before a successful <see cref="Start"/>.</summary>
     internal ProtectionCategorySettingsService? CategorySettingsService => _categorySettingsService;
+    internal ReplacementLanguageService? ReplacementLanguageService => _replacementLanguageService;
 
     /// <summary>The United States choice service, or <see langword="null"/> unless the explicit internal opt-in was given (then Settings shows no country control).</summary>
     internal CountryChoiceService? CountryChoices => _countryChoiceService;
@@ -660,9 +662,10 @@ internal sealed class PrivonAppComposition : IDisposable
         var trustExceptionProvider = new TrustExceptionProvider(store);
         var categorySettingsProvider = new ProtectionCategorySettingsProvider(store);
         var userExceptionProvider = new UserExceptionProvider(store);
+        _replacementLanguageService = new ReplacementLanguageService(store);
         var processor = _detectionPipelineSource is null
-            ? new ClipboardPrivacyProcessor(trustExceptionProvider, categorySettingsProvider, userExceptionProvider)
-            : new ClipboardPrivacyProcessor(_detectionPipelineSource, trustExceptionProvider, categorySettingsProvider, userExceptionProvider);
+            ? new ClipboardPrivacyProcessor(trustExceptionProvider, categorySettingsProvider, userExceptionProvider, _replacementLanguageService)
+            : new ClipboardPrivacyProcessor(_detectionPipelineSource, trustExceptionProvider, categorySettingsProvider, userExceptionProvider, _replacementLanguageService);
 
         // PRIVON v0.2.1 Gate 3C -- the SAME store instance backs both the read-only providers above
         // (consumed by the clipboard-privacy pipeline) and these mutation-capable services (consumed
@@ -821,6 +824,7 @@ internal sealed class PrivonAppComposition : IDisposable
         _operationGate = null;
         _diagnostics = null;
         _categorySettingsService = null;
+        _replacementLanguageService = null;
         _userExceptionService = null;
         _countryChoiceService = null;
         _store = null;

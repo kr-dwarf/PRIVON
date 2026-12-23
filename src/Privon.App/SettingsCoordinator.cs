@@ -62,6 +62,8 @@ namespace Privon.App;
 // NAVIGATE: PrivonAppUiBridge owns dispatch; the two Settings services own mutations.
 internal sealed class SettingsCoordinator : IDisposable
 {
+    // PRIVON 0.4.9 -- a connection stores this executable's path; a temporary folder's path would soon point at nothing.
+    internal const string TemporaryLocationMessage = "PRIVON is running from a temporary folder. Extract it to a permanent folder, then connect Chrome.";
     internal const string GenericFailureMessage = "The request could not be processed. Please try again.";
     internal const string NoCandidateMessage = "The value you entered could not be recognized. Please check it.";
     internal const string MultipleCandidateMessage = "Please enter only one value.";
@@ -77,6 +79,8 @@ internal sealed class SettingsCoordinator : IDisposable
         "Saved settings are currently unavailable.\nRunning with protective defaults.";
 
     private readonly ProtectionCategorySettingsService _categoryService;
+    private readonly ReplacementLanguageService? _replacementLanguage;
+    private readonly Func<bool> _isTemporaryLocation;
     private readonly UserExceptionService _exceptionService;
     private readonly DetectionPipeline _pipeline;
 
@@ -108,7 +112,9 @@ internal sealed class SettingsCoordinator : IDisposable
         Func<ISettingsSurface> surfaceFactory,
         NativeMessagingHostRegistrationCoordinator registrationCoordinator,
         Func<DetectionPipeline>? pipelineSource = null,
-        CountryChoiceService? countryChoices = null)
+        CountryChoiceService? countryChoices = null,
+        ReplacementLanguageService? replacementLanguage = null,
+        Func<bool>? isTemporaryLocation = null)
     {
         ArgumentNullException.ThrowIfNull(categoryService);
         ArgumentNullException.ThrowIfNull(exceptionService);
@@ -124,6 +130,8 @@ internal sealed class SettingsCoordinator : IDisposable
         _surfaceFactory = surfaceFactory;
         _registrationCoordinator = registrationCoordinator;
         _countryChoices = countryChoices;
+        _replacementLanguage = replacementLanguage;
+        _isTemporaryLocation = isTemporaryLocation ?? ExecutableLocation.IsCurrentProcessTemporary;
     }
 
     /// <summary>Raised after a United States choice was stored AND read back as the requested one -- never for a failed or unverified save.</summary>
@@ -221,6 +229,7 @@ internal sealed class SettingsCoordinator : IDisposable
             surface.AuToggleRequested += (_, desired) => HandleAuToggle(surface, desired);
         }
 
+        surface.ReplacementLanguageChangeRequested += (_, desired) => HandleMutation(surface, () => _replacementLanguage?.Set(desired));
         surface.ResetProtectionScopeRequested += (_, _) => HandleMutation(surface, () => _categoryService.Reset());
         surface.ResetExceptionsRequested += (_, _) => HandleMutation(surface, () => _exceptionService.Reset());
         surface.DeleteExceptionRequested += (_, value) =>
@@ -547,6 +556,12 @@ internal sealed class SettingsCoordinator : IDisposable
     // the sole source of truth, exactly as before.
     private void HandleChromeMutation(ISettingsSurface surface, Func<NativeMessagingRegistrationReadiness> mutate)
     {
+        if (_isTemporaryLocation())
+        {
+            RenderCurrentState(surface, TemporaryLocationMessage);
+            return;
+        }
+
         NativeMessagingRegistrationReadiness result;
         try
         {
@@ -566,6 +581,12 @@ internal sealed class SettingsCoordinator : IDisposable
     // independent InspectEdge() read.
     private void HandleEdgeMutation(ISettingsSurface surface, Func<NativeMessagingRegistrationReadiness> mutate)
     {
+        if (_isTemporaryLocation())
+        {
+            RenderCurrentState(surface, TemporaryLocationMessage);
+            return;
+        }
+
         NativeMessagingRegistrationReadiness result;
         try
         {
@@ -662,7 +683,8 @@ internal sealed class SettingsCoordinator : IDisposable
             BrChoice: countryChoiceUnreadable ? (_countryChoices?.BrOffered == true ? UnreadableBrView : null) : _countryChoices?.ViewBr(unavailable),
             InChoice: countryChoiceUnreadable ? (_countryChoices?.InOffered == true ? UnreadableInView : null) : _countryChoices?.ViewIn(unavailable),
             CaChoice: countryChoiceUnreadable ? (_countryChoices?.CaOffered == true ? UnreadableCaView : null) : _countryChoices?.ViewCa(unavailable),
-            AuChoice: countryChoiceUnreadable ? (_countryChoices?.AuOffered == true ? UnreadableAuView : null) : _countryChoices?.ViewAu(unavailable)));
+            AuChoice: countryChoiceUnreadable ? (_countryChoices?.AuOffered == true ? UnreadableAuView : null) : _countryChoices?.ViewAu(unavailable),
+            ReplacementLanguage: _replacementLanguage?.Load()));
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- CHROME_PROVISIONING: the verified Chrome identity is resolved

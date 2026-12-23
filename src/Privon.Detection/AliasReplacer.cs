@@ -25,7 +25,7 @@ namespace Privon.Detection;
 /// ALIASTOKEN_STRUCTURAL_INVARIANT (Phase 2R.4-style defense-in-depth, not a type fix):
 /// <see cref="AliasToken"/>/<see cref="AliasAssignment"/> have no constructor validation of
 /// their own (Phase 2U STEP 1 finding), so this class re-derives the EXPECTED token text
-/// ("[" + AliasLabelProvider.GetLabel(PiiType) + Number + "]") for every Protect assignment
+/// (the label of the requested replacement language, 0.4.9) for every Protect assignment
 /// and requires ordinal exact equality against the actual token -- never trim/case-fold/fuzzy.
 /// The type itself is not modified; this structural debt is intentionally left in place (see
 /// the Phase 2U.1 report).
@@ -44,7 +44,7 @@ namespace Privon.Detection;
 /// </summary>
 public static class AliasReplacer
 {
-    public static string Apply(string rawText, IReadOnlyList<AliasAssignment> assignments)
+    public static string Apply(string rawText, IReadOnlyList<AliasAssignment> assignments, ReplacementLanguage language = ReplacementLanguage.ContractDefault)
     {
         ArgumentNullException.ThrowIfNull(rawText);
         ArgumentNullException.ThrowIfNull(assignments);
@@ -71,7 +71,7 @@ public static class AliasReplacer
                 case CandidateDisposition.Protect:
                     if (assignment.Alias is null)
                         throw new ArgumentException("A Protect assignment is missing its alias.", nameof(assignments));
-                    toReplace.Add(ValidateProtectAssignment(assignment, rawText));
+                    toReplace.Add(ValidateProtectAssignment(assignment, rawText, language));
                     break;
 
                 case CandidateDisposition.Bypass:
@@ -104,7 +104,7 @@ public static class AliasReplacer
         return builder.ToString();
     }
 
-    private static (RawSpan Span, string Token) ValidateProtectAssignment(AliasAssignment assignment, string rawText)
+    private static (RawSpan Span, string Token) ValidateProtectAssignment(AliasAssignment assignment, string rawText, ReplacementLanguage language)
     {
         var token = assignment.Alias!.Value;
         var candidate = assignment.Decision.Candidate.Candidate;
@@ -120,7 +120,7 @@ public static class AliasReplacer
 
         // Re-derive the expected token text and require ordinal exact equality -- never
         // trust the stored Value alone. See class doc: ALIASTOKEN_STRUCTURAL_INVARIANT.
-        var expected = $"[{AliasLabelProvider.GetLabel(token.PiiType)}{token.Number}]";
+        var expected = LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(AliasFamilyTable.FamilyOf(token.PiiType), token.Number), language);
         if (!string.Equals(token.Value, expected, StringComparison.Ordinal))
             throw new ArgumentException("An alias token's Value does not match its expected canonical form.", nameof(assignment));
 

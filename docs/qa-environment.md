@@ -10,6 +10,32 @@ PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영�
   `BLOCKED`로 기록하며, 실제 계정으로 대신하지 않는다.
 - UNKNOWN을 OFF/PASS로 보지 않는다. 증거가 없으면 `BLOCKED` 또는 `NOT_RUN`이다.
 - 관리자 권한 확대, 서비스 중지, 비밀번호 입력, 브라우저 프로필·계정 파일 열람은 하지 않는다.
+- **QA는 Windows가 실제로 쓰는 화면에서 한다**(§1-1). 확인하기 전에는 저장소·자동 시작·대상 앱 시험을 하지 않는다.
+
+## 1-1. 실행 환경 확인 (가장 먼저)
+
+Windows 패키지(MSIX)로 설치된 앱에서 연 셸은, 셸 자신은 패키지가 아니어도 레지스트리와 `%LOCALAPPDATA%`가 Windows와 다른 화면일 수 있다.
+그 안에서 실행한 PRIVON은 Windows가 읽지 않는 곳에 쓴다. 0.4.9 QA에서 실제로 일어났다: QA 셸이 본 Run 키에는 탐색기가 실행한 PRIVON의 값이 없었고,
+저장소 폴더 목록도 일반 PowerShell과 달랐다.
+
+1. QA AI는 **시작 메뉴에서 연 Windows PowerShell** 등 패키지 밖의 경로에서 시작한다.
+2. 그 셸에서 `tools\qa-env-check.ps1 -VerifyView`를 먼저 실행한다. 부모 프로세스 중 패키지가 있으면 실패하고, 없으면 임시 표식(HKCU 키와
+   `%LOCALAPPDATA%` 파일)을 쓰고 WMI로 만든 패키지 밖 프로세스가 그것을 보는지 확인한 뒤 지운다. **종료 코드 0(`VIEW: OK`)이 아니면 중단하고 보고한다.**
+   셸 자신의 패키지 소속만 보고 안전하다고 판단하지 않는다.
+3. 결과(부모 체인, 계정, 세션)를 증거로 남긴다.
+
+## 1-2. QA 자율 범위 (Controller 승인 2026-12-23, Notion 04 §13 · 08-14)
+
+`onall-dev`에서 승인된 후보·시험 항목·합성 데이터 범위 안에서는 QA AI가 파일·명령·클릭별 승인 없이 수행한다.
+
+- **한다:** 후보·도구 해시 대조, 시험 폴더 생성·압축 해제·시험 스크립트 작성과 실행, 합성 입력·설정 화면·UI Automation·클립보드 실기기 시험,
+  QA 저장소의 이름 변경 보존과 원복, 후보가 만든 PRIVON Run 항목의 등록·해제, 자신이 시작한 시험 프로세스의 실행·종료, C-gate 확인과 그 범위의
+  되돌릴 수 있는 설정 변경·원복, 실패 원인 조사와 필요한 항목 재시험.
+- **사람에게 요청한다(한 묶음으로, 꼭 필요할 때만):** 로그아웃·재로그인처럼 AI 세션이 끊기거나 사람이 해야 하는 단계.
+- **하지 않고 중단·보고한다:** 본계정·다른 사용자의 데이터·키·인증정보 접근, 실제 개인정보 입력과 외부 전송, 관리자 상승, 앱 설치·제거와 보안 정책 변경,
+  출처·소유가 불분명한 저장소의 열람·이름 변경·복원·삭제, 남의 프로세스 강제 종료, 후보 코드 변경, GitHub push·병합·공개. 실제 데이터 위험,
+  필수 C-gate 미충족, 화면·계정 경계 불명, 원복 실패도 중단 사유다.
+- 최초 FAIL·DIFF·BLOCKED·NOT_RUN은 보존한다. 자동 PASS는 없다.
 
 ## 2. 테스트 계층 (무엇을 어디서 실행하는가)
 
@@ -51,10 +77,14 @@ powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -Zi
 QA 계정에서 세션 시작과 종료에 각각 실행한다. 읽기 전용이며 결과를 보고서에 붙인다. 이전 회차에서 **의도적으로 남긴** `PRIVON_BACKUP_*` 폴더는 `-PreservedBackup <정확한 폴더 이름>`으로 알려 주면, `PRIVON` 폴더와 함께 있을 때 "중단된 이전 세션" 경고 대신 확인을 묻는 한 줄이 나온다(목록에는 그대로 나오고, `PRIVON`이 없으면 "원본이 치워져 있다" 안내는 그대로다). 이번 회차에 만든 백업에는 쓰지 않으며, 어떤 폴더인지 확실하지 않으면 쓰지 않는다.
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1 -VerifyView
+```
+
+```powershell
 powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1
 ```
 
-출력: 계정·OS, 동시 로그온, C1–C9 관측값, 브라우저·Phone Link·Samsung·클립보드 관리자 프로세스 이름, `PRIVON*` 저장소 폴더 이름·시각·항목 수,
+출력: 실행 환경(부모 체인), 계정·OS, 다른 로그온 세션(프로세스 목록의 세션 번호로 판정; 일반 사용자에게 `Win32_LogonSession`은 자기 로그온만 보여 주어 0.4.9 QA에서 동시 로그온을 놓쳤다), C1–C9 관측값, 브라우저·Phone Link·Samsung·클립보드 관리자 프로세스 이름, `PRIVON*` 저장소 폴더 이름·시각·항목 수,
 남은 PRIVON/QA 백그라운드 프로세스, **중단된 이전 세션 경고**. 브라우저 프로필·계정 파일·저장소 내용은 열지 않는다.
 
 ### C1–C9 판정
@@ -63,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1
 |---|---|---|
 | C1 클립보드 기록 | 스크립트의 `IsHistoryEnabled()` + 설정 화면 | 끔 |
 | C2 클라우드 동기화 | 설정 > 계정이 로컬 계정이거나 동기화 끔 | 끔/불가 |
-| C3 Win+V | 합성 문자열 1회 복사 후 기록이 쌓이지 않음 | 0개 |
+| C3 Win+V | 스크립트의 `C3 history entries` 줄(기록이 꺼져 있으면 `disabled`, 켜져 있으면 개수만 읽음). 켜져 있으면 합성 문자열 1회 복사 뒤 다시 실행 | `disabled` 또는 0개 |
 | C4 Phone Link | 앱의 연결 상태 | 미연결 또는 클립보드 공유 끔 |
 | C5 모바일 장치 접근 | 설정 > Bluetooth 및 장치 > 모바일 장치 | 끔 |
 | C6 Samsung Multi Control | 앱 UI의 "사용 안 함" | 사용 안 함 |
@@ -91,7 +121,7 @@ QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름�
 1. `tools\qa-env-check.ps1` 실행, 기존 `PRIVON*` 폴더 이름을 기록(삭제·이동 금지).
 2. PRIVON 종료, 자동 시작 항목(`HKCU:\Software\Microsoft\Windows\CurrentVersion\Run`) 값 이름만 기록.
 3. 이전 목록 기록: 하위 항목의 상대경로·크기·수정시각(내용·해시 금지) → `before-listing.txt`.
-4. `Rename-Item "$env:LOCALAPPDATA\PRIVON" "PRIVON_BACKUP_R<번호>_<yyyyMMdd-HHmmss>"` (이름이 이미 있으면 중단).
+4. `Rename-Item "$env:LOCALAPPDATA\PRIVON" "PRIVON_BACKUP_R<번호>_<yyyyMMdd-HHmmss>"` (이름이 이미 있으면 중단). `PRIVON` 폴더가 없으면 이 단계와 8의 복구는 없고, **이전 회차의 `PRIVON_BACKUP_*`는 그대로 둔다**(이번에 만든 것만 되돌린다).
 5. QA 실행(합성 데이터만).
 6. PRIVON 정상 종료, 프로세스 없음 확인.
 7. QA 상태 보존: 새 `PRIVON`을 `PRIVON_QA_<라벨>_<시각>`으로 이름 변경(삭제 금지).

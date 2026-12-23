@@ -55,6 +55,8 @@ public partial class App : System.Windows.Application
     // see SingleInstanceGuard's own USER_SCOPED_NOT_GLOBAL doc).
     private const string SingleInstanceMutexName = "PRIVON-SingleInstance-3F2E9A7C-4B1D-4E3A-9C7A-8D6F1A2B3C4D";
 
+    internal const string AlreadyRunningMessage = "PRIVON is already running (see its tray icon).\n\nTo switch to this copy, choose Exit in the tray menu of the running one, then start this one again.";
+
     private SingleInstanceGuard? _singleInstanceGuard;
     private PrivonAppComposition? _composition;
     private PrivonAppUiBridge? _uiBridge;
@@ -69,6 +71,8 @@ public partial class App : System.Windows.Application
         if (!guard.TryAcquire())
         {
             guard.Dispose();
+            // PRIVON 0.4.9 -- say so: after an update the old copy may still be running, and a silent exit looks like the new one started.
+            System.Windows.MessageBox.Show(AlreadyRunningMessage, "PRIVON", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
         }

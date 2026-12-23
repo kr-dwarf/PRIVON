@@ -109,7 +109,7 @@ internal static class UsReadinessPresenter
                 return new(UsReadinessKind.NotSelected, "U.S. Detection: Not Enabled (Korean and Global detection remain active)",
                     "U.S. detection has not been enabled. U.S. detectors remain inactive until you enable this feature in Settings. Korean and Global detection continue to operate independently. " + ReadyIsNotProtection);
             case UsOptInGate.Unverifiable:
-                return new(UsReadinessKind.Unverifiable, "U.S. Detection: Off · Enablement Record Unverifiable",
+                return new(UsReadinessKind.Unverifiable, "U.S. Detection: Off (enablement record unverified)",
                     "The saved U.S. detection enablement record could not be verified, so U.S. detection was not turned on. This is not a choice you made; it is an unverified state. You can enable it again in Settings. Korean and Global detection continue to operate independently. " + ReadyIsNotProtection);
         }
 

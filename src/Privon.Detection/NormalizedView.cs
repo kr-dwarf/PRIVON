@@ -18,6 +18,15 @@ public sealed class NormalizedView
     /// </summary>
     public string RawText { get; }
 
+    private string? _rawWithPlainBlanks;
+
+    /// <summary>PRIVON 0.4.9 -- <see cref="RawText"/> with every no-break space read as an ordinary space, and nothing else changed: same length, same positions.
+    /// For the detectors that read the raw text (the country packs).</summary>
+    public string RawTextWithPlainBlanks => _rawWithPlainBlanks ??= string.Create(RawText.Length, RawText, static (span, raw) =>
+    {
+        for (int i = 0; i < raw.Length; i++) span[i] = TextNormalizer.FoldBlank(raw[i]);
+    });
+
     private NormalizedView(string rawText, string text, RawIndexMap indexMap)
     {
         RawText = rawText;

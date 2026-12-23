@@ -45,7 +45,7 @@ public abstract class CaCandidateDetectorBase : IDetector
         ArgumentNullException.ThrowIfNull(context);
 
         // Raw UTF-16 coordinates throughout: this pack folds nothing, so a hit IS a raw span.
-        string text = context.View.RawText;
+        string text = context.View.RawTextWithPlainBlanks;
         var hits = Scan(text);
         var candidates = new List<DetectionCandidate>(hits.Count);
         DetectionCandidate Make(CaHit hit, int start, int length) => new(
@@ -111,7 +111,7 @@ public abstract class CaCandidateDetectorBase : IDetector
         }
 
         // None of this detector's candidates may tie with another of its own (same level and length, overlapping): the shared resolver refuses such a tie and the whole scan with it.
-        return GlobalEmailAddressSpans.RemoveSameLevelTies(candidates, context.View.RawText);
+        return GlobalEmailAddressSpans.RemoveSameLevelTies(candidates, context.View.RawTextWithPlainBlanks);
     }
 }
 
