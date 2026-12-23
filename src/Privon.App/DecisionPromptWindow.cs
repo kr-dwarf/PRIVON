@@ -124,14 +124,14 @@ internal sealed class DecisionPromptWindow : Window, IDecisionPromptSurface
 
         _messageText = new TextBlock
         {
-            Text = "Personal information detected.\nSelect Protect All to protect the clipboard content.",
+            Text = KoreanText.Show("Personal information detected.\nSelect Protect All to protect the clipboard content."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(16, 16, 16, 8),
         };
 
         _protectAllButton = new System.Windows.Controls.Button
         {
-            Content = "Protect All",
+            Content = KoreanText.Show("Protect All"),
             Margin = new Thickness(16, 0, 16, 16),
             Padding = new Thickness(12, 6, 12, 6),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
@@ -258,7 +258,7 @@ internal sealed class DecisionPromptWindow : Window, IDecisionPromptSurface
     public void ShowNeutralFailure(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        _messageText.Text = message;
+        _messageText.Text = KoreanText.Show(message);
         _protectAllButton.IsEnabled = false;
     }
 

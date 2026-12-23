@@ -258,6 +258,7 @@ internal sealed class PrivonAppComposition : IDisposable
     private PrivonLocalStore? _store;
     private ProtectionCategorySettingsService? _categorySettingsService;
     private ReplacementLanguageService? _replacementLanguageService;
+    private UiLanguageService? _uiLanguageService;
     private SessionVault? _sessionVault;
     private RestorationController? _restoration;
     private ProtectionPause? _protectionPause;
@@ -578,6 +579,8 @@ internal sealed class PrivonAppComposition : IDisposable
 
     internal RestorationController? Restoration => _restoration;
 
+    internal UiLanguageService? UiLanguageService => _uiLanguageService;
+
     internal ProtectionPause? ProtectionPause => _protectionPause;
 
     /// <summary>The United States choice service, or <see langword="null"/> unless the explicit internal opt-in was given (then Settings shows no country control).</summary>
@@ -677,6 +680,8 @@ internal sealed class PrivonAppComposition : IDisposable
         var categorySettingsProvider = new ProtectionCategorySettingsProvider(store);
         var userExceptionProvider = new UserExceptionProvider(store);
         _replacementLanguageService = new ReplacementLanguageService(store);
+        _uiLanguageService = new UiLanguageService(store);
+        Ui.Language = _uiLanguageService.Load();
         // 0.5.0 (docs/restoration.md §2): one session memory for this run, never stored.
         _sessionVault = new SessionVault();
         _protectionPause = new ProtectionPause();
@@ -871,6 +876,7 @@ internal sealed class PrivonAppComposition : IDisposable
         _diagnostics = null;
         _categorySettingsService = null;
         _replacementLanguageService = null;
+        _uiLanguageService = null;
         _userExceptionService = null;
         _countryChoiceService = null;
         _store = null;

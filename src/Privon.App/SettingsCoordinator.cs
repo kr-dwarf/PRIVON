@@ -80,6 +80,10 @@ internal sealed class SettingsCoordinator : IDisposable
 
     private readonly ProtectionCategorySettingsService _categoryService;
     private readonly ReplacementLanguageService? _replacementLanguage;
+    private readonly UiLanguageService? _uiLanguage;
+
+    /// <summary>0.5.0: the screen language changed, so text drawn elsewhere (tray) is drawn again.</summary>
+    public event EventHandler? UiLanguageChanged;
     private readonly Func<bool> _isTemporaryLocation;
     private readonly UserExceptionService _exceptionService;
     private readonly DetectionPipeline _pipeline;
@@ -114,6 +118,7 @@ internal sealed class SettingsCoordinator : IDisposable
         Func<DetectionPipeline>? pipelineSource = null,
         CountryChoiceService? countryChoices = null,
         ReplacementLanguageService? replacementLanguage = null,
+        UiLanguageService? uiLanguage = null,
         Func<bool>? isTemporaryLocation = null)
     {
         ArgumentNullException.ThrowIfNull(categoryService);
@@ -131,6 +136,7 @@ internal sealed class SettingsCoordinator : IDisposable
         _registrationCoordinator = registrationCoordinator;
         _countryChoices = countryChoices;
         _replacementLanguage = replacementLanguage;
+        _uiLanguage = uiLanguage;
         _isTemporaryLocation = isTemporaryLocation ?? ExecutableLocation.IsCurrentProcessTemporary;
     }
 
@@ -230,6 +236,14 @@ internal sealed class SettingsCoordinator : IDisposable
         }
 
         surface.ReplacementLanguageChangeRequested += (_, desired) => HandleMutation(surface, () => _replacementLanguage?.Set(desired));
+        if (surface is ILanguageSettingsSurface languageSurface)
+        {
+            languageSurface.UiLanguageChangeRequested += (_, desired) => HandleMutation(surface, () =>
+            {
+                _uiLanguage?.Set(desired);
+                UiLanguageChanged?.Invoke(this, EventArgs.Empty);
+            });
+        }
         surface.ResetProtectionScopeRequested += (_, _) => HandleMutation(surface, () => _categoryService.Reset());
         surface.ResetExceptionsRequested += (_, _) => HandleMutation(surface, () => _exceptionService.Reset());
         surface.DeleteExceptionRequested += (_, value) =>
@@ -684,7 +698,8 @@ internal sealed class SettingsCoordinator : IDisposable
             InChoice: countryChoiceUnreadable ? (_countryChoices?.InOffered == true ? UnreadableInView : null) : _countryChoices?.ViewIn(unavailable),
             CaChoice: countryChoiceUnreadable ? (_countryChoices?.CaOffered == true ? UnreadableCaView : null) : _countryChoices?.ViewCa(unavailable),
             AuChoice: countryChoiceUnreadable ? (_countryChoices?.AuOffered == true ? UnreadableAuView : null) : _countryChoices?.ViewAu(unavailable),
-            ReplacementLanguage: _replacementLanguage?.Load()));
+            ReplacementLanguage: _replacementLanguage?.Load(),
+            UiLanguage: _uiLanguage?.Load()));
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- CHROME_PROVISIONING: the verified Chrome identity is resolved

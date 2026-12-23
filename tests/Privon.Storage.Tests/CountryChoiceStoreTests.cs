@@ -300,7 +300,8 @@ public sealed class CountryChoiceStoreTests : IDisposable
     public void PrivonSettings_StillHasNoCountryField_TheChoiceLivesOnlyInItsOwnRecord()
     {
         // PRIVON 0.4.9 adds the display language of the replacement tokens; it is not a country field.
-        Assert.Equal(["Categories", "PausedUntilUtc", "ProtectionEnabled", "ReplacementLanguage"],
+        // 0.5.0 adds the screen language, also not a country field.
+        Assert.Equal(["Categories", "PausedUntilUtc", "ProtectionEnabled", "ReplacementLanguage", "UiLanguage"],
             typeof(PrivonSettings).GetProperties().Where(p => p.Name != "EqualityContract" && p.Name != "SafeDefault").Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 

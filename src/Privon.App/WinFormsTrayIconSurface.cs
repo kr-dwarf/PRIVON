@@ -71,6 +71,15 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     private readonly ToolStripMenuItem _pauseItem = new();
     private bool _paused;
     private string _statusTooltip = "PRIVON — Running";
+    // The English wording of the lines other code sets, drawn again in the chosen language each time the menu opens.
+    private readonly Dictionary<ToolStripMenuItem, (string Text, string? Detail)> _english = [];
+
+    private void SetLine(ToolStripMenuItem item, string text, string? detail = null)
+    {
+        _english[item] = (text, detail);
+        item.Text = KoreanText.Show(text);
+        if (detail is not null) item.ToolTipText = KoreanText.Show(detail);
+    }
 
     // NotifyIcon has ONE balloon click event. It must reach ChromeReconnectNotificationClicked only when the balloon that was
     // clicked is the Chrome reconnect one; a protection warning must never be read as "the user chose to reconnect Chrome".
@@ -197,6 +206,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _pauseItem.Text = _paused ? Ui.T("Resume protection", "보호 다시 시작") : Ui.T("Pause protection for 10 minutes", "10분 동안 보호 일시정지");
         _settingsItem.Text = Ui.T("Settings...", "설정...");
         _exitItem.Text = Ui.T("Exit", "종료");
+        foreach (var (item, line) in _english) SetLine(item, line.Text, line.Detail);
     }
 
     public void SetPaused(bool paused)
@@ -236,14 +246,14 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
     public void SetAutoStartState(AutoStartState state)
     {
-        _autoStartItem.Text = AutoStartPresentation.MenuText(state);
+        SetLine(_autoStartItem, AutoStartPresentation.MenuText(state));
         _autoStartItem.Enabled = AutoStartPresentation.CanToggle(state);
     }
 
     public void ShowAutoStartPathNotification(AutoStartState state)
     {
         if (AutoStartPresentation.ComposeNotification(state, _lastBalloonIsChromeReconnect) is { } text)
-            _icon.ShowBalloonTip(10000, "PRIVON", text, ToolTipIcon.Info);
+            _icon.ShowBalloonTip(10000, "PRIVON", KoreanText.Show(text), ToolTipIcon.Info);
     }
 
     public void SetAutoStartChecked(bool isChecked)
@@ -259,7 +269,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _lastBalloonIsChromeReconnect = true;
-        _icon.ShowBalloonTip(10000, "PRIVON", AutoStartPresentation.ChromeReconnectNotice, ToolTipIcon.Info);
+        _icon.ShowBalloonTip(10000, "PRIVON", KoreanText.Show(AutoStartPresentation.ChromeReconnectNotice), ToolTipIcon.Info);
     }
 
     // Protection status (every launch). The tooltip is bounded because
@@ -269,7 +279,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(presentation);
 
-        string tooltip = presentation.Tooltip;
+        string tooltip = KoreanText.Show(presentation.Tooltip);
         _statusTooltip = tooltip.Length <= ProtectionStatusPresenter.MaxTooltipLength
             ? tooltip
             : tooltip[..ProtectionStatusPresenter.MaxTooltipLength];
@@ -278,7 +288,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         if (notify)
         {
             _lastBalloonIsChromeReconnect = false;
-            _icon.ShowBalloonTip(10000, "PRIVON", presentation.Detail, ToolTipIcon.Warning);
+            _icon.ShowBalloonTip(10000, "PRIVON", KoreanText.Show(presentation.Detail), ToolTipIcon.Warning);
         }
     }
 
@@ -292,8 +302,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(presentation);
 
-        _usReadinessItem.Text = presentation.MenuText;
-        _usReadinessItem.ToolTipText = presentation.Detail;
+        SetLine(_usReadinessItem, presentation.MenuText, presentation.Detail);
         _usReadinessDetail = presentation.Detail;
         _usReadinessItem.Visible = true;
         _usReadinessSeparator.Visible = true;
@@ -305,8 +314,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(presentation);
 
-        _japanReadinessItem.Text = presentation.MenuText;
-        _japanReadinessItem.ToolTipText = presentation.Detail;
+        SetLine(_japanReadinessItem, presentation.MenuText, presentation.Detail);
         _japanReadinessItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
@@ -317,8 +325,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(presentation);
 
-        _ukReadinessItem.Text = presentation.MenuText;
-        _ukReadinessItem.ToolTipText = presentation.Detail;
+        SetLine(_ukReadinessItem, presentation.MenuText, presentation.Detail);
         _ukReadinessItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
@@ -329,8 +336,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(presentation);
 
-        _brReadinessItem.Text = presentation.MenuText;
-        _brReadinessItem.ToolTipText = presentation.Detail;
+        SetLine(_brReadinessItem, presentation.MenuText, presentation.Detail);
         _brReadinessItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
@@ -341,8 +347,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(presentation);
 
-        _inReadinessItem.Text = presentation.MenuText;
-        _inReadinessItem.ToolTipText = presentation.Detail;
+        SetLine(_inReadinessItem, presentation.MenuText, presentation.Detail);
         _inReadinessItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
@@ -353,8 +358,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(presentation);
 
-        _caReadinessItem.Text = presentation.MenuText;
-        _caReadinessItem.ToolTipText = presentation.Detail;
+        SetLine(_caReadinessItem, presentation.MenuText, presentation.Detail);
         _caReadinessItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
@@ -365,8 +369,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(presentation);
 
-        _auReadinessItem.Text = presentation.MenuText;
-        _auReadinessItem.ToolTipText = presentation.Detail;
+        SetLine(_auReadinessItem, presentation.MenuText, presentation.Detail);
         _auReadinessItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
@@ -375,7 +378,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     {
         if (_disposed || _usReadinessDetail.Length == 0) return;
         _lastBalloonIsChromeReconnect = false;
-        _icon.ShowBalloonTip(10000, "PRIVON", _usReadinessDetail, ToolTipIcon.Info);
+        _icon.ShowBalloonTip(10000, "PRIVON", KoreanText.Show(_usReadinessDetail), ToolTipIcon.Info);
     }
 
     public void Dispose()

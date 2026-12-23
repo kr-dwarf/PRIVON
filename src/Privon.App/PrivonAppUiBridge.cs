@@ -147,7 +147,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
         ReplacementLanguageService? replacementLanguage = null,
         RestorationController? restoration = null,
         ProtectionPause? protectionPause = null,
-        Func<IRestoreWindow>? restoreWindowFactory = null)
+        Func<IRestoreWindow>? restoreWindowFactory = null,
+        UiLanguageService? uiLanguage = null)
     {
         ArgumentNullException.ThrowIfNull(sessionPublisher);
         ArgumentNullException.ThrowIfNull(lifecycle);
@@ -177,7 +178,13 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _promptCoordinator = new DecisionPromptCoordinator(sessionPublisher, lifecycle, resolver, scheduler, promptSurfaceFactory, foregroundTargetCapture);
         _settingsCoordinator = new SettingsCoordinator(
             categorySettingsService, userExceptionService, detectionPipeline, isMasterKeyUnavailable, settingsSurfaceFactory,
-            registrationCoordinator, settingsPipelineSource, countryChoices, replacementLanguage);
+            registrationCoordinator, settingsPipelineSource, countryChoices, replacementLanguage, uiLanguage);
+        _settingsCoordinator.UiLanguageChanged += (_, _) => _scheduler.Post(() =>
+        {
+            if (_disposed) return;
+            RenderProtectionStatus();
+            ShowAutoStartState();
+        });
 
         // A stored United States choice changes what the opt-in pipeline follows: refresh the readiness line at once (a no-op without a readiness source).
         _settingsCoordinator.CountryChoiceChanged += (_, _) => NotifyUsReadinessChanged();
@@ -241,7 +248,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
             replacementLanguage: composition.ReplacementLanguageService,
             restoration: composition.Restoration,
             protectionPause: composition.ProtectionPause,
-            restoreWindowFactory: () => new RestoreWindow());
+            restoreWindowFactory: () => new RestoreWindow(),
+            uiLanguage: composition.UiLanguageService);
     }
 
     private static IDisposable StartRealTimer(TimeSpan delay, Action action) =>
