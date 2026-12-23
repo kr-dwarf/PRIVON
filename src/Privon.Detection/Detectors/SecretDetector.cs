@@ -90,6 +90,27 @@ public sealed class SecretDetector : IDetector
         @"(?<prefix>authorization\s*:\s*)?bearer\s+(?<token>" + UnquotedValueChars + ")",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    // 0.5.0 (docs/restoration.md §9): provider key formats that identify themselves, with no "key=" around them. Both ends must be free of letters, digits, '_' and '-'.
+    private static readonly Regex VendorPattern = new(
+        @"(?<![A-Za-z0-9_\-])(?:" +
+        @"(?:AKIA|ASIA)[0-9A-Z]{16}" +
+        @"|gh[pousr]_[A-Za-z0-9]{36,}" +
+        @"|github_pat_[A-Za-z0-9_]{22,}" +
+        @"|sk-(?:ant|proj)-[A-Za-z0-9_\-]{20,}" +
+        @"|sk-[A-Za-z0-9]{32,}" +
+        @"|AIza[0-9A-Za-z_\-]{35}" +
+        @"|xox[abprs]-[0-9A-Za-z\-]{10,}" +
+        @"|(?:sk|rk)_live_[0-9A-Za-z]{16,}" +
+        @"|glpat-[0-9A-Za-z_\-]{20,}" +
+        @"|eyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}" +
+        @")(?![A-Za-z0-9_\-])",
+        RegexOptions.Compiled);
+
+    // A private key block. One whose end line is missing is taken to the end of the text.
+    private static readonly Regex PrivateKeyPattern = new(
+        @"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|\z)",
+        RegexOptions.Compiled);
+
     private static readonly HashSet<string> StrongKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "api_key", "apikey", "api-key", "api key",
@@ -134,6 +155,14 @@ public sealed class SecretDetector : IDetector
         {
             AddBearerCandidate(context, m, results);
         }
+        foreach (Match m in PrivateKeyPattern.Matches(context.View.Text))
+        {
+            AddVendorCandidate(context, m, results);
+        }
+        foreach (Match m in VendorPattern.Matches(context.View.Text))
+        {
+            AddVendorCandidate(context, m, results);
+        }
         return results;
     }
 
@@ -163,6 +192,14 @@ public sealed class SecretDetector : IDetector
         if (!MeetsMinimumEvidence(tokenGroup.Value, BearerMinLength, allowNumericOnly: false)) return;
 
         var rawSpan = context.View.IndexMap.ToRawSpan(tokenGroup.Index, tokenGroup.Length);
+        AddCandidate(context, rawSpan, DetectionConfidence.High, results);
+    }
+
+    // A key already read by its name ("api_key=...") or inside a private key block is not reported twice.
+    private void AddVendorCandidate(DetectionContext context, Match m, List<DetectionCandidate> results)
+    {
+        var rawSpan = context.View.IndexMap.ToRawSpan(m.Index, m.Length);
+        if (results.Any(found => found.Span.OverlapsWith(rawSpan))) return;
         AddCandidate(context, rawSpan, DetectionConfidence.High, results);
     }
 

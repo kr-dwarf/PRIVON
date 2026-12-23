@@ -259,9 +259,10 @@ public class AliasFoundationTests
         var token = map.GetOrAdd(new CanonicalValue(PiiType.Phone, canonicalPhone));
 
         Assert.DoesNotContain(canonicalPhone, token.Value);
-        // Structural check: AliasToken has exactly PiiType, Number, Value -- no 4th field.
-        var fields = typeof(AliasToken).GetProperties();
-        Assert.Equal(3, fields.Length);
+        // Structural check: AliasToken has exactly PiiType, Number, Value and (0.5.0) the session's letters -- nothing that could hold the value.
+        var fields = typeof(AliasToken).GetProperties().Select(p => p.Name).Order().ToArray();
+        Assert.Equal(["Number", "PiiType", "Session", "Value"], fields);
+        Assert.Null(token.Session);
     }
 
     // ---- 27. AliasMap/the whole Detection assembly has no dependency on Privon.Storage ----

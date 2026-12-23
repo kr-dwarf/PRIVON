@@ -73,4 +73,27 @@ public class ReplacementLanguageIdempotenceTests
 
         Assert.True(found.Count == 0, $"({found.Count} in total)\n" + string.Join("\n", found));
     }
+
+    // 0.5.0: a session's tokens (with letters) are covered before detection, so no detector of any pack reads them -- in any context, type or language.
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void ASessionTokenIsNeverDetectedAgain(ReplacementLanguage language)
+    {
+        var detectors = AllDetectors();
+        var vault = new Privon.Detection.Restoration.SessionVault();
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (var type in Enum.GetValues<PiiType>())
+        {
+            var token = vault.CreateAliasMap(language).GetOrAdd(new CanonicalValue(type, "synthetic-value")).Value;
+            foreach (var context in Contexts)
+            {
+                var text = string.Format(System.Globalization.CultureInfo.InvariantCulture, context, token);
+                foreach (var candidate in new DetectionPipeline(detectors).Detect(vault.Mask(text)).Candidates)
+                    found.Add($"{candidate.PiiType} | {context} | {token}");
+            }
+        }
+
+        Assert.True(found.Count == 0, $"({found.Count} in total)\n" + string.Join("\n", found));
+    }
 }

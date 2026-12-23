@@ -22,12 +22,22 @@ namespace Privon.Detection;
 /// </summary>
 public sealed class AliasMap
 {
-    private readonly Dictionary<CanonicalValue, AliasToken> _assigned = [];
-    private readonly Dictionary<PiiType, int> _nextNumber = [];
+    private readonly AliasNumbering _numbering;
     private readonly ReplacementLanguage _language;
+    private readonly string? _session;
 
     /// <summary>PRIVON 0.4.9: <paramref name="language"/> changes only the text written; identity and numbering do not depend on it.</summary>
-    public AliasMap(ReplacementLanguage language = ReplacementLanguage.ContractDefault) => _language = language;
+    public AliasMap(ReplacementLanguage language = ReplacementLanguage.ContractDefault) : this(new AliasNumbering(), language, null) { }
+
+    /// <summary>
+    /// 0.5.0 (docs/restoration.md §2-§3): a view over the numbers of one PRIVON session. The numbers outlive this instance, and every token carries the session's letters.
+    /// </summary>
+    internal AliasMap(AliasNumbering numbering, ReplacementLanguage language, string? session)
+    {
+        _numbering = numbering;
+        _language = language;
+        _session = session;
+    }
 
     /// <summary>
     /// Returns the existing token for <paramref name="value"/> if this exact typed canonical
@@ -39,15 +49,35 @@ public sealed class AliasMap
     /// </summary>
     public AliasToken GetOrAdd(CanonicalValue value)
     {
-        if (_assigned.TryGetValue(value, out var existing)) return existing;
-
         var family = AliasFamilyTable.FamilyOf(value.PiiType); // throws first -- see doc above
-        int number = _nextNumber.GetValueOrDefault(value.PiiType, 0) + 1;
-        var text = LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(family, number), _language); // throws before any state changes
-        _nextNumber[value.PiiType] = number;
+        LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(family, 1), _language); // an unsupported language also throws before any state changes
+        int number = _numbering.NumberFor(value);
+        var text = LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(family, number), _language, _session);
+        return new AliasToken(value.PiiType, number, text, _session);
+    }
+}
 
-        var token = new AliasToken(value.PiiType, number, text);
-        _assigned[value] = token;
-        return token;
+/// <summary>The value-to-number table. Thread-safe: a session's table is used by the clipboard worker, the decision resolver and the user's own actions.</summary>
+internal sealed class AliasNumbering
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<CanonicalValue, int> _assigned = [];
+    private readonly Dictionary<PiiType, int> _last = [];
+
+    public int NumberFor(CanonicalValue value)
+    {
+        lock (_gate)
+        {
+            if (_assigned.TryGetValue(value, out var existing)) return existing;
+            int number = _last.GetValueOrDefault(value.PiiType, 0) + 1;
+            _last[value.PiiType] = number;
+            _assigned[value] = number;
+            return number;
+        }
+    }
+
+    public bool IsIssued(PiiType type, int number)
+    {
+        lock (_gate) return number > 0 && number <= _last.GetValueOrDefault(type, 0);
     }
 }
