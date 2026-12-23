@@ -230,7 +230,7 @@ MBI, SEVIS, 여권, A-Number, I-94, 운전면허·주 ID, 은행 계좌, 전화�
   준비되었다는 뜻일 뿐, 복사한 내용이 보호되었다거나 전송이 안전하다는 뜻이 아닙니다.
   이 "Verified"는 공식 자료에 관한 것이며, 보호 상태의 "Last rewrite to protected form verified"와는 무관합니다.
 - 저장된 활성화 기록이나 공식 자료를 PRIVON이 검증하지 못하면 미국 탐지는 꺼진 채로
-  유지되고 Settings와 트레이가 그렇게 표시합니다("Enablement Record Unverifiable" /
+  유지되고 Settings와 트레이가 그렇게 표시합니다("enablement record unverified" /
   "Unavailable"). 이는 사용자가 끈 것이 아니며, Settings에서 다시 켤 수 있습니다.
 - 미국 값에 대해서도 PRIVON이 쓰는 대체 라벨은 여전히 한국어입니다(예: 전화번호는
   `[전화번호1]`). 현재 동작입니다.

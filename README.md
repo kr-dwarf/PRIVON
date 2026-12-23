@@ -266,10 +266,10 @@ your choice is kept across restarts.
   does not mean a send is safe. "Verified" in that line refers to the official-source data;
   it is unrelated to the protection status "Last rewrite to protected form verified".
 - If PRIVON cannot verify the saved enablement record, or cannot verify the official-source
-  data, U.S. detection stays off and Settings and the tray say so ("Enablement Record
-  Unverifiable" / "Unavailable"). That is not a choice you made; you can enable it again in
+  data, U.S. detection stays off and Settings and the tray say so ("enablement record
+  unverified" / "Unavailable"). That is not a choice you made; you can enable it again in
   Settings.
-- The placeholder labels PRIVON writes are still Korean for U.S. values too (for example
+- The placeholder labels PRIVON writes are still Korean for U.S. values too by default (for example
   `[전화번호1]` for a phone number) unless you choose another replacement language.
 
 ### Japan personal information detection (optional, off by default)

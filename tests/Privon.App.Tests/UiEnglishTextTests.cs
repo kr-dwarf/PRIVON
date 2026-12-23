@@ -88,7 +88,7 @@ public sealed class UiEnglishTextTests
         Assert.Equal("U.S. Detection: 13/13 Ready (Verified Official Sources)", UsReadinessPresenter.Present(Report(UsOptInGate.NotGated)).MenuText);
         Assert.Equal("U.S. Detection: Off (Korean and Global detection remain active)", UsReadinessPresenter.Present(Report(UsOptInGate.OptedIn, enabled: false)).MenuText);
         Assert.Equal("U.S. Detection: Not Enabled (Korean and Global detection remain active)", UsReadinessPresenter.Present(Report(UsOptInGate.NotSelected, enabled: false)).MenuText);
-        Assert.Equal("U.S. Detection: Off · Enablement Record Unverifiable", UsReadinessPresenter.Present(Report(UsOptInGate.Unverifiable, enabled: false)).MenuText);
+        Assert.Equal("U.S. Detection: Off (enablement record unverified)", UsReadinessPresenter.Present(Report(UsOptInGate.Unverifiable, enabled: false)).MenuText);
         Assert.Equal("U.S. Detection: Unavailable (Official Source Verification Failed)", UsReadinessPresenter.Present(Report(UsOptInGate.Unavailable, enabled: false)).MenuText);
         Assert.Equal("U.S. Detection: Readiness Unknown", UsReadinessPresenter.Present(null).MenuText);
         Assert.Equal("U.S. Detection: 13/13 Ready (Test Data · Not Production-Verified)",
