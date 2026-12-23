@@ -269,7 +269,7 @@ your choice is kept across restarts.
   data, U.S. detection stays off and Settings and the tray say so ("enablement record
   unverified" / "Unavailable"). That is not a choice you made; you can enable it again in
   Settings.
-- The placeholder labels PRIVON writes are still Korean for U.S. values too by default (for example
+- The placeholder labels PRIVON writes are Korean for U.S. values too by default (for example
   `[전화번호1]` for a phone number) unless you choose another replacement language.
 
 ### Japan personal information detection (optional, off by default)
