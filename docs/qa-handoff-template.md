@@ -21,6 +21,7 @@ INPUT: <복사할 문장 파일>
 - 제품 수정·병합·공개 없음. 기대와 다른 결과는 그대로 기록한다.
 
 ## 시작 전
+- `qa-env-check.ps1 -VerifyView` 종료 코드 0 확인(qa-environment.md §1-1). 아니면 중단
 - BASELINE(채팅으로 받은 값) 대조, C1–C9 현재 확인, 실제 저장소 이름 변경 보존, Run 키 기록 (qa-environment.md §3–§6)
 
 ## 구성과 확인 항목

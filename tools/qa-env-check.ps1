@@ -5,6 +5,13 @@
 .DESCRIPTION
     Not a test harness. MODES: (1) OBSERVE (default, no switch) is READ-ONLY. (2) -Cleanup alone is a DRY RUN that shows what it would stop.
     (3) -Register and -Cleanup -Execute CHANGE state (write the registration file / stop processes). The pid alone is never trusted.
+    (4) -VerifyView writes two temporary markers and removes them again (see below).
+
+    EXECUTION CONTEXT. A shell started from an app that is installed as a Windows package (MSIX) can see a registry and an %LOCALAPPDATA% that are not the
+    ones Windows uses, so PRIVON started from it does not write where Windows reads. A packaged process among this script's parents makes observe mode exit 3
+    and -Register refuse. -VerifyView additionally checks the view itself: it writes a marker key under HKCU and a marker file under %LOCALAPPDATA%, asks a
+    process started by Windows Management Instrumentation (outside any package) whether it sees them, and removes them. Exit 0 only when it does, else 3.
+    Run it first, from the shell QA will use, before anything that touches PRIVON's storage, AutoStart or a target app.
     Observe mode is READ-ONLY: it reads Windows settings, service/process names and folder NAMES only. It never opens
     browser profiles, account files, master.key or any storage content and prints no secrets. UNKNOWN is reported as UNKNOWN, never as OFF.
     Run it at the start and at the end of a QA session and keep the output with the QA report.
@@ -26,7 +33,7 @@
     State file: %LOCALAPPDATA%\QA-STATE-PRIVON\registered-processes.csv
 #>
 [CmdletBinding()]
-param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute, [string[]]$PreservedBackup = @())
+param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute, [switch]$VerifyView, [string[]]$PreservedBackup = @())
 $ErrorActionPreference = 'Continue'
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -63,7 +70,90 @@ function Facts([System.Diagnostics.Process]$p) {
     }
 }
 
+function Get-PackageName([int]$id) {
+    if (-not ('QaContext.Native' -as [type])) {
+        Add-Type -Namespace QaContext -Name Native -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern int GetPackageFullName(System.IntPtr process, ref int length, System.Text.StringBuilder name);'
+    }
+    try {
+        $length = 256; $name = New-Object System.Text.StringBuilder 256
+        $code = [QaContext.Native]::GetPackageFullName((Get-Process -Id $id -ErrorAction Stop).Handle, [ref]$length, $name)
+    } catch { return '(unreadable)' }
+    if ($code -eq 0) { return $name.ToString() }
+    if ($code -eq 15700) { return '' }        # APPMODEL_ERROR_NO_PACKAGE
+    return '(unreadable)'
+}
+# This process and its parents, nearest first. A parent that started after its child is a reused pid, not a parent.
+function Get-ContextChain([int]$start) {
+    $id = $start; $childStarted = $null
+    for ($i = 0; $i -lt 32 -and $id; $i++) {
+        $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+        if (-not $p -or ($childStarted -and $p.CreationDate -gt $childStarted)) { break }
+        [pscustomobject]@{ Pid = [int]$p.ProcessId; Name = $p.Name; Package = (Get-PackageName ([int]$p.ProcessId)) }
+        $childStarted = $p.CreationDate
+        $id = if ($p.ParentProcessId -eq $p.ProcessId) { 0 } else { [int]$p.ParentProcessId }
+    }
+}
+# '' when no parent is packaged; otherwise the reason this shell must not be used.
+function Get-ContextProblem($chain) {
+    $packaged = @($chain | Where-Object { $_.Package })
+    if ($packaged.Count -eq 0) { return '' }
+    $first = $packaged[0]
+    return "a parent process is packaged or cannot be read: pid $($first.Pid) $($first.Name) package=$($first.Package)"
+}
+# Asks a process outside any package whether it sees a marker this shell just wrote. $keyRoot is an HKCU path and $fileRoot a folder; both markers are removed.
+function Test-OutsideView([string]$keyRoot, [string]$fileRoot, [string]$replyDir = $env:PUBLIC) {
+    $token = [guid]::NewGuid().ToString('N')
+    $key = Join-Path $keyRoot $token
+    $file = Join-Path $fileRoot "view-$token.txt"
+    $reply = Join-Path $replyDir "privon-view-$token.txt"
+    $hadKeyRoot = Test-Path -LiteralPath $keyRoot
+    $hadFileRoot = Test-Path -LiteralPath $fileRoot
+    try {
+        New-Item -Path $key -Force -ErrorAction Stop | Out-Null
+        New-Item -ItemType Directory -Force -Path $fileRoot -ErrorAction Stop | Out-Null
+        Set-Content -LiteralPath $file -Value $token -ErrorAction Stop
+        $q = { param($v) $v.Replace("'", "''") }
+        $script = "`$a = Test-Path -LiteralPath '$(& $q $key)'; `$b = Test-Path -LiteralPath '$(& $q $file)'; " +
+                  "Set-Content -LiteralPath '$(& $q $reply)' -Encoding UTF8 -Value @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, (Get-Process -Id `$PID).SessionId, `$a, `$b)"
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+        $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -ErrorAction Stop -Arguments @{
+            CommandLine = "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded" }
+        if ($made.ReturnValue -ne 0) { return "UNVERIFIED: the outside process could not be started (code $($made.ReturnValue))" }
+        $lines = @()
+        for ($i = 0; $i -lt 120 -and $lines.Count -lt 4; $i++) {
+            Start-Sleep -Milliseconds 250
+            if (Test-Path -LiteralPath $reply) { $lines = @(Get-Content -LiteralPath $reply -ErrorAction SilentlyContinue) }
+        }
+        if ($lines.Count -lt 4) { return 'UNVERIFIED: the outside process did not answer' }
+        if ($lines[0] -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { return 'UNVERIFIED: the outside process runs as another user' }
+        if ([int]$lines[1] -ne (Get-Process -Id $PID).SessionId) { return 'UNVERIFIED: the outside process runs in another session' }
+        if ($lines[2] -ne 'True' -or $lines[3] -ne 'True') { return "NOT THE WINDOWS VIEW: outside, registry marker visible=$($lines[2]), file marker visible=$($lines[3])" }
+        return 'OK'
+    }
+    catch { return "UNVERIFIED: $($_.Exception.Message)" }
+    finally {
+        Remove-Item -LiteralPath $key -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $file, $reply -Force -ErrorAction SilentlyContinue
+        if (-not $hadKeyRoot -and (Test-Path -LiteralPath $keyRoot) -and -not (Get-ChildItem -LiteralPath $keyRoot)) { Remove-Item -LiteralPath $keyRoot -Force -ErrorAction SilentlyContinue }
+        if (-not $hadFileRoot -and (Test-Path -LiteralPath $fileRoot) -and -not (Get-ChildItem -LiteralPath $fileRoot -Force)) { Remove-Item -LiteralPath $fileRoot -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+$chain = @(Get-ContextChain $myPid)
+$contextProblem = Get-ContextProblem $chain
+
+if ($VerifyView) {
+    $chain | ForEach-Object { "pid $($_.Pid)  $($_.Name)  package=$(if ($_.Package) { $_.Package } else { '(none)' })" }
+    if ($contextProblem) { Write-Host "VIEW: NOT THE WINDOWS VIEW ($contextProblem). Start QA from Windows PowerShell opened from the Start menu." -ForegroundColor Red; exit 3 }
+    $result = Test-OutsideView 'HKCU:\Software\PRIVON-QA-View' $stateDir
+    "user: $($me.Name)   sid: $mySid   session: $mySession"
+    if ($result -ne 'OK') { Write-Host "VIEW: $result" -ForegroundColor Red; exit 3 }
+    'VIEW: OK (a process outside any package sees what this shell writes)'
+    exit 0
+}
+
 if ($Register) {
+    if ($contextProblem) { Write-Host "REFUSED: $contextProblem" -ForegroundColor Red; exit 3 }
     if (IsElevated) { Write-Host 'REFUSED: run from a normal (non-administrator) session.' -ForegroundColor Red; exit 1 }
     if ($ProcessId -le 0) { Write-Host 'REFUSED: -ProcessId is required.' -ForegroundColor Red; exit 1 }
     if ((AncestorPids).ContainsKey($ProcessId)) { Write-Host 'REFUSED: that is this script or one of its parent processes.' -ForegroundColor Red; exit 1 }
@@ -82,6 +172,10 @@ if ($Register) {
 }
 
 function Section([string]$t){ "`r`n== $t" }
+Section 'Execution context'
+$chain | ForEach-Object { "pid $($_.Pid)  $($_.Name)  package=$(if ($_.Package) { $_.Package } else { '(none)' })" }
+if ($contextProblem) { "STOP: $contextProblem. What this report shows for the registry and %LOCALAPPDATA% may not be what Windows uses. Start QA from Windows PowerShell opened from the Start menu." }
+else { 'no packaged parent (run -VerifyView to check the view itself)' }
 Section 'Identity'
 "user: $($me.Name)   sid: $mySid"
 "elevated: $(IsElevated)"
@@ -170,3 +264,4 @@ if ($Cleanup) {
     if ($keep.Count -gt 0) { $keep | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $stateFile } elseif (Test-Path $stateFile) { Remove-Item $stateFile -Force }
     'cleanup done (storage folders were NOT touched; restore them by hand per docs/qa-environment.md)'
 }
+if ($contextProblem) { exit 3 }
