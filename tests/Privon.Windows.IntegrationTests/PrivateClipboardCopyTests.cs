@@ -49,6 +49,22 @@ public sealed class PrivateClipboardCopyTests
         Assert.Equal("previous", text.CurrentText);
     }
 
+    // Review B3: putting a marked copy back after a failed write would restore originals without the mark: the clipboard is left empty instead.
+    [Fact]
+    public async Task AFailedWriteOverAPrivateCopy_DoesNotBringTheCopyBackUnmarked()
+    {
+        var (monitor, _, text) = Start();
+        await monitor.WritePrivateTextIfSequenceMatchesAsync(Target, 10, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
+        text.QueueSetClipboardDataResults((false, 5));
+
+        var result = await monitor.WriteTextIfSequenceMatchesAsync(Target, 10, "protected").WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
+        Assert.True(result.ClipboardMutated);
+        Assert.Null(text.CurrentText);
+    }
+
     [Fact]
     public async Task OnlyACopyStillCarryingTheMarkIsReplaced()
     {

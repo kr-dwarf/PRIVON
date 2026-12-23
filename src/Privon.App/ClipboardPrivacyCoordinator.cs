@@ -1290,6 +1290,10 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// </summary>
     internal void NoteOwnClipboardWrite(uint sequence)
     {
+        // A newer copy already announced itself (clipboard sequence numbers only grow): it must not be made stale by this note.
+        if (sequence != 0 && Volatile.Read(ref _lastNotified) is { } newer && newer.Sequence > sequence)
+            return;
+
         var generation = _notificationLifecycle.AdvanceOnClipboardNotification();
         Volatile.Write(ref _lastNotified, sequence != 0 ? new NotifiedSequence(generation, sequence) : null);
         _verificationInvalidation.InvalidatePending();

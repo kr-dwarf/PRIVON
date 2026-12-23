@@ -236,8 +236,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         if (_vault is null) return;
         try
         {
-            _vault.Remember(rawText, assignments);
-            _vault.SetLastProtection(rawText, writtenText);
+            _vault.RecordWrite(rawText, writtenText, assignments);
         }
         catch
         {
@@ -465,8 +464,8 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         var pipeline = _pipeline
             ?? _pipelineSource!()
             ?? throw new InvalidOperationException("The detection pipeline source returned no pipeline.");
-        // 0.5.0: tokens this session issued are covered before detection (positions do not move); replacement below always uses the text as copied.
-        var detectionResult = pipeline.Detect(_vault?.Mask(snapshot.Text) ?? snapshot.Text);
+        // 0.5.0: tokens this session issued are read in their plain form; spans come back in the positions of the text as copied, which replacement below uses.
+        var detectionResult = _vault is null ? pipeline.Detect(snapshot.Text) : _vault.Detect(snapshot.Text, pipeline.Detect);
 
         // NO_PII fast path (Phase 3B STEP7 audit's LOAD_TIMING finding): the trust/exception
         // provider is never touched when nothing was detected -- no DPAPI/AES-GCM/file IO, and

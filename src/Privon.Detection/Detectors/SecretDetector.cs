@@ -90,26 +90,25 @@ public sealed class SecretDetector : IDetector
         @"(?<prefix>authorization\s*:\s*)?bearer\s+(?<token>" + UnquotedValueChars + ")",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // 0.5.0 (docs/restoration.md §9): provider key formats that identify themselves, with no "key=" around them. Both ends must be free of letters, digits, '_' and '-',
-    // and the string must not be part of an e-mail address or host name ('@' or '.' before it, '@' or ".x" after it): taking only that part would leave the rest.
+    // 0.5.0 (docs/restoration.md §9): provider key formats that identify themselves, with no "key=" around them. Both ends must be free of letters, digits, '_' and '-'.
     private static readonly Regex VendorPattern = new(
-        @"(?<![A-Za-z0-9_\-@.])(?:" +
+        @"(?<![A-Za-z0-9_\-])(?:" +
         @"(?:AKIA|ASIA)[0-9A-Z]{16}" +
         @"|gh[pousr]_[A-Za-z0-9]{36,}" +
         @"|github_pat_[A-Za-z0-9_]{22,}" +
-        @"|sk-(?:ant|proj)-[A-Za-z0-9_\-]{20,}" +
+        @"|sk-(?:ant|proj|svcacct)-[A-Za-z0-9_\-]{20,}" +
         @"|sk-[A-Za-z0-9]{32,}" +
         @"|AIza[0-9A-Za-z_\-]{35}" +
         @"|xox[abprs]-[0-9A-Za-z\-]{10,}" +
         @"|(?:sk|rk)_live_[0-9A-Za-z]{16,}" +
         @"|glpat-[0-9A-Za-z_\-]{20,}" +
         @"|eyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}" +
-        @")(?![A-Za-z0-9_\-@]|\.[A-Za-z0-9])",
+        @")(?![A-Za-z0-9_\-])",
         RegexOptions.Compiled);
 
     // A private key block. One whose end line is missing is taken to the end of the text.
     private static readonly Regex PrivateKeyPattern = new(
-        @"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|\z)",
+        @"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\z)",
         RegexOptions.Compiled);
 
     private static readonly HashSet<string> StrongKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -162,7 +161,7 @@ public sealed class SecretDetector : IDetector
         }
         foreach (Match m in VendorPattern.Matches(context.View.Text))
         {
-            AddVendorCandidate(context, m, results);
+            if (!IsPartOfAnAddress(context.View.Text, m.Index, m.Length)) AddVendorCandidate(context, m, results);
         }
         return results;
     }
@@ -196,12 +195,29 @@ public sealed class SecretDetector : IDetector
         AddCandidate(context, rawSpan, DetectionConfidence.High, results);
     }
 
-    // A key already read by its name ("api_key=...") or inside a private key block is not reported twice.
+    // The wider reading wins: what a key name already caught inside this match (the first word of a private key block) is replaced by the whole. A match that only
+    // overlaps something else is not reported twice.
     private void AddVendorCandidate(DetectionContext context, Match m, List<DetectionCandidate> results)
     {
         var rawSpan = context.View.IndexMap.ToRawSpan(m.Index, m.Length);
+        results.RemoveAll(found => found.Span.Start >= rawSpan.Start && found.Span.End <= rawSpan.End);
         if (results.Any(found => found.Span.OverlapsWith(rawSpan))) return;
         AddCandidate(context, rawSpan, DetectionConfidence.High, results);
+    }
+
+    // A key-shaped part of an e-mail address ("name@KEY.example", "KEY@example") is left to the address: taking only that part would leave the rest of it.
+    // Credentials inside a URL ("https://KEY@host") are not an address.
+    private static bool IsPartOfAnAddress(string text, int index, int length)
+    {
+        int start = index;
+        while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
+        var before = text.AsSpan(start, index - start);
+        if (before.Contains("://", StringComparison.Ordinal)) return false;
+        if (before.Contains('@')) return true;
+
+        int end = index + length;
+        while (end < text.Length && !char.IsWhiteSpace(text[end])) end++;
+        return text.AsSpan(index + length, end - index - length).Contains('@');
     }
 
     private void AddCandidate(DetectionContext context, RawSpan rawSpan, DetectionConfidence confidence, List<DetectionCandidate> results)

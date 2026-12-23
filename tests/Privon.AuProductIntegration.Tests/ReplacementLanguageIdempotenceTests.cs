@@ -89,7 +89,7 @@ public class ReplacementLanguageIdempotenceTests
             foreach (var context in Contexts)
             {
                 var text = string.Format(System.Globalization.CultureInfo.InvariantCulture, context, token);
-                foreach (var candidate in new DetectionPipeline(detectors).Detect(vault.Mask(text)).Candidates)
+                foreach (var candidate in vault.Detect(text, new DetectionPipeline(detectors).Detect).Candidates)
                     found.Add($"{candidate.PiiType} | {context} | {token}");
             }
         }

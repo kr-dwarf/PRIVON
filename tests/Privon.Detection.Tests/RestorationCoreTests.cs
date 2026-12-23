@@ -23,14 +23,14 @@ public sealed class RestorationCoreTests
     // The whole app chain for one text: mask, detect, decide, protect everything that needs a decision, alias, replace.
     private static (string Text, IReadOnlyList<AliasAssignment> Assignments) Protect(SessionVault vault, string raw, ReplacementLanguage language = ReplacementLanguage.ContractDefault, bool remember = true)
     {
-        var result = Pipeline.Detect(vault.Mask(raw));
+        var result = vault.Detect(raw, Pipeline.Detect);
         var decisions = CandidatePolicyEvaluator.Evaluate(ExceptionTrustedEvaluator.Evaluate(result, [], []))
             .Select(d => d.Disposition == CandidateDisposition.NeedsDecision ? d with { Disposition = CandidateDisposition.Protect } : d)
             .ToList();
         decisions = [.. vault.AddUserValueDecisions(raw, decisions)];
         var assignments = AliasAssigner.Assign(decisions, vault.CreateAliasMap(language));
         var text = AliasReplacer.Apply(raw, assignments, language);
-        if (remember) vault.Remember(raw, assignments);
+        if (remember) vault.RecordWrite(raw, text, assignments);
         return (text, assignments);
     }
 
@@ -279,7 +279,8 @@ public sealed class RestorationCoreTests
     public void U_TheLastConfirmedProtectionIsKeptForUndo_AndDroppedWithTheSession()
     {
         var vault = Vault();
-        vault.SetLastProtection("원래 " + Phone, "원래 [전화번호1-KRTWMB]");
+        var (protectedText, _) = Protect(vault, "원래 " + Phone);
+        Assert.Equal("원래 [전화번호1-KRTWMB]", protectedText);
         Assert.True(vault.TryGetLastProtection(out var original, out var written));
         Assert.Equal(("원래 " + Phone, "원래 [전화번호1-KRTWMB]"), (original, written));
         vault.Clear();
@@ -330,4 +331,101 @@ public sealed class RestorationCoreTests
     [InlineData("secret=\"[전화번호1-PLQZXC]\"")]
     [InlineData("password: '[PHONE12-KRTWMB]'")]
     public void M5_ATokenOfAnotherSessionAsAQuotedValueIsNotASecret(string text) => Assert.Empty(Pipeline.Detect(text).Candidates);
+}
+
+/// <summary>0.5.0 -- the independent review's findings on the detection side (B2, B5, I1, I2, I3, key boundaries).</summary>
+public sealed class RestorationReviewTests
+{
+    private static readonly DetectionPipeline Pipeline = DetectionPipeline.CreateDefault();
+
+    private static SessionVault Vault() => new(() => DateTimeOffset.UnixEpoch, () => "KRTWMB");
+
+    private static (string Text, IReadOnlyList<AliasAssignment> Assignments) Protect(SessionVault vault, string raw)
+    {
+        var decisions = CandidatePolicyEvaluator.Evaluate(ExceptionTrustedEvaluator.Evaluate(vault.Detect(raw, Pipeline.Detect), [], []))
+            .Select(d => d.Disposition == CandidateDisposition.NeedsDecision ? d with { Disposition = CandidateDisposition.Protect } : d)
+            .ToList();
+        var assignments = AliasAssigner.Assign(decisions, vault.CreateAliasMap(ReplacementLanguage.ContractDefault));
+        var text = AliasReplacer.Apply(raw, assignments);
+        vault.RecordWrite(raw, text, assignments);
+        return (text, assignments);
+    }
+
+    [Fact]
+    public void B2_ValuesThatDifferOnlyInTheTokenTheyHoldGetDifferentTokens()
+    {
+        var vault = Vault();
+        Protect(vault, "010-0000-1111");
+        Protect(vault, "010-0000-2222");
+        var first = Protect(vault, "password: \"[전화번호1-KRTWMB]-Pass99\"").Text;
+        var second = Protect(vault, "password: \"[전화번호2-KRTWMB]-Pass99\"").Text;
+        Assert.NotEqual(first, second);
+        Assert.Contains("[전화번호2-KRTWMB]-Pass99", vault.Plan(second, new RestoreOptions(IncludeLevel3: true)).ResultText);
+    }
+
+    [Fact]
+    public void B5_AWriteConfirmedAfterTheSessionEndedLeavesNothingBehind()
+    {
+        var letters = new Queue<string>(["KRTWMB", "PLQZXC"]);
+        var vault = new SessionVault(() => DateTimeOffset.UnixEpoch, () => letters.Dequeue());
+        var decisions = CandidatePolicyEvaluator.Evaluate(ExceptionTrustedEvaluator.Evaluate(Pipeline.Detect("010-0000-1111"), [], []));
+        var assignments = AliasAssigner.Assign(decisions, vault.CreateAliasMap(ReplacementLanguage.ContractDefault));
+        vault.Clear();                                     // the lock
+        vault.RecordWrite("010-0000-1111", AliasReplacer.Apply("010-0000-1111", assignments), assignments);
+        Assert.False(vault.TryGetLastProtection(out _, out _));
+        Assert.Equal(0, vault.Plan("[전화번호1-KRTWMB]").RestoredCount);
+    }
+
+    [Theory]
+    [InlineData("계좌번호: {0} 110-234-567890")]
+    [InlineData("Name: {0} 123-45-6789")]
+    public void I1_ASessionTokenTakesNoMoreRoomThanThePlainTokenDid(string context)
+    {
+        var vault = Vault();
+        Protect(vault, "010-0000-1111");
+        var with = vault.Detect(string.Format(context, "[전화번호1-KRTWMB]"), Pipeline.Detect).Candidates;
+        var plain = Pipeline.Detect(string.Format(context, "[전화번호1]")).Candidates;
+        Assert.Equal(plain.Select(c => (c.PiiType, c.RiskLevel, c.Span.Length)), with.Select(c => (c.PiiType, c.RiskLevel, c.Span.Length)));
+    }
+
+    [Theory]
+    [InlineData("private_key: ")]
+    [InlineData("token: ")]
+    [InlineData("secret=")]
+    [InlineData("")]
+    public void I2_APrivateKeyBlockIsProtectedWhole_AfterAKeyNameToo(string prefix)
+    {
+        foreach (var kind in new[] { "PRIVATE KEY", "RSA PRIVATE KEY", "PGP PRIVATE KEY BLOCK" })
+        {
+            var block = $"-----BEGIN {kind}-----\nTUlJQ2tleWJvZHk=\n-----END {kind}-----";
+            var candidate = Assert.Single(Pipeline.Detect(prefix + block).Candidates);
+            Assert.Equal((prefix.Length, block.Length), (candidate.Span.Start, candidate.Span.Length));
+        }
+    }
+
+    [Theory]
+    [InlineData("https://e.test/?q='{0}'")]
+    [InlineData("https://e.test/?q=\"{0}\"")]
+    [InlineData("[a](/p?q={0} \"title\")")]
+    [InlineData("[a](<//e.test/a b?q={0}>)")]
+    [InlineData("<a href=\"//e.test/{0}\">x</a>")]
+    [InlineData("mailto:{0}")]
+    [InlineData("`` {0} ``")]
+    [InlineData("~~~\n{0}\n~~~")]
+    public void I3_MoreFormsOfLinkAndCodeAreNotFilledByDefault(string template)
+    {
+        var vault = Vault();
+        var token = Protect(vault, "010-0000-1111").Text;
+        var text = string.Format(template, token);
+        Assert.Equal(text, vault.Plan(text).ResultText);
+        Assert.Equal(1, vault.Plan(text, new RestoreOptions(IncludeLinksAndCode: true)).RestoredCount);
+    }
+
+    [Theory]
+    [InlineData("AKIAABCDEFGHIJKLMNOP.Next")]
+    [InlineData("ghp_abcdefghijklmnopqrstuvwxyz0123456789.git")]
+    [InlineData("https://ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.test/x")]
+    [InlineData("sk-svcacct-abcdefghijklmnopqrstuv")]
+    public void KeysNextToOrdinaryPunctuationAndInUrlCredentialsAreFound(string text) =>
+        Assert.Contains(Pipeline.Detect(text).Candidates, c => c.PiiType == PiiType.Secret && c.RiskLevel == RiskLevel.Level3);
 }

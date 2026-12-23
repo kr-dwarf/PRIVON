@@ -107,6 +107,10 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // 0.5.0 (docs/restoration.md §6): take back copies of original values first. The tray is about to go away, so a failure is said in a window.
+        if (_composition?.EndSession() == true)
+            System.Windows.MessageBox.Show(RestorationPresenter.Notice(RestorationNotice.CopyMayRemain), "PRIVON", MessageBoxButton.OK, MessageBoxImage.Warning);
+
         // SHUTDOWN_ORDER (Phase 3C STEP40 instruction, extended Phase 0.2I): the UI/tray surface is
         // torn down first -- prevents any new decision-prompt dispatch, closes any
         // currently-visible prompt, removes the tray icon -- strictly before the composition root's

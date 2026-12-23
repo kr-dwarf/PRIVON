@@ -43,9 +43,10 @@ public sealed class RestorationControllerTests
         public readonly List<uint> Noted = [];
         public readonly List<RestorationNotice> Notices = [];
         public readonly List<TaskCompletionSource> Delays = [];
+        public readonly List<TaskCompletionSource> SlowRetries = [];
         public readonly RestorationController Controller;
 
-        public Rig()
+        public Rig(bool listen = true)
         {
             var letters = new Queue<string>(["KRTWMB", "PLQZXC", "DFGHJK"]);
             Vault = new SessionVault(() => new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero), () => letters.Dequeue());
@@ -53,13 +54,13 @@ public sealed class RestorationControllerTests
             Controller = new RestorationController(Vault, new ClipboardOperationGate(), Capture, Read, Clipboard, Noted.Add,
                 (lifetime, cancelled) =>
                 {
-                    if (lifetime != RestorationController.CopyLifetime) return Task.CompletedTask;
+                    if (lifetime != RestorationController.CopyLifetime && lifetime != TimeSpan.FromSeconds(5)) return Task.CompletedTask;
                     var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     cancelled.Register(() => source.TrySetCanceled(cancelled));
-                    Delays.Add(source);
+                    (lifetime == RestorationController.CopyLifetime ? Delays : SlowRetries).Add(source);
                     return source.Task;
                 }, Own);
-            Controller.Notice += (_, notice) => Notices.Add(notice);
+            if (listen) Controller.Notice += (_, notice) => Notices.Add(notice);
         }
 
         public void OnClipboard(string text) => Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(10, true, text));
@@ -192,6 +193,63 @@ public sealed class RestorationControllerTests
         await rig.Controller.CleanUpLeftoverAsync();
         Assert.Equal(((Guid?)null, (string?)null), Assert.Single(rig.Clipboard.Replaces));
         Assert.Equal(RestorationNotice.LeftoverRemoved, Assert.Single(rig.Notices));
+    }
+
+    // Review B1: a second restore while the clipboard holds the first restored copy must never leave originals behind as the "protected" text.
+    [Fact]
+    public async Task RestoringAgainOverTheRestoredCopy_StillLeavesTheAnswerWithTokens()
+    {
+        var rig = new Rig();
+        var protectedText = rig.Protect($"tel {Phone} card 4111 1111 1111 1111");
+        rig.OnClipboard(protectedText);
+        var (_, first) = await rig.Controller.PreviewAsync();
+        Assert.Equal(RestorationResult.Done, await rig.Controller.RestoreAsync(first!, Default));
+        Assert.Contains(Phone, rig.Clipboard.Writes[0].Text);
+
+        // Same window with the Level 3 box ticked, and a window opened afresh: both work from the tokens.
+        Assert.Equal(RestorationResult.Done, await rig.Controller.RestoreAsync(first!, new RestoreOptions(IncludeLevel3: true)));
+        var (_, second) = await rig.Controller.PreviewAsync();
+        Assert.Equal(protectedText, second!.SourceText);
+        Assert.Equal(RestorationResult.Done, await rig.Controller.RestoreAsync(second, new RestoreOptions(IncludeLevel3: true)));
+
+        rig.Vault.Clear();
+        await rig.Controller.WaitForCleanupAsync();
+        Assert.Equal(protectedText, Assert.Single(rig.Clipboard.Replaces).Replacement);
+    }
+
+    // Review B3: a write that fails without touching the clipboard must not lose track of the copy that is still there.
+    [Fact]
+    public async Task AFailedSecondWrite_KeepsTrackOfTheFirstCopy()
+    {
+        var rig = new Rig();
+        var token = rig.Protect(Phone);
+        rig.OnClipboard(token);
+        var (_, preview) = await rig.Controller.PreviewAsync();
+        await rig.Controller.RestoreAsync(preview!, Default);
+        rig.Clipboard.WriteOutcome = ClipboardWriteOutcome.Busy;
+
+        Assert.Equal(RestorationResult.WriteFailed, await rig.Controller.RestoreAsync(preview!, Default));
+        Assert.True(rig.Controller.HoldsCopy);
+        await rig.Controller.TakeBackAsync();
+        Assert.Equal(rig.Clipboard.Writes[0].Owner, Assert.Single(rig.Clipboard.Replaces).Owner);
+    }
+
+    // Review B4: a clipboard busy at startup is retried and reported, also to a listener that subscribes later.
+    [Fact]
+    public async Task ABusyClipboardAtStartup_IsReportedToTheFirstListener_AndRetried()
+    {
+        var rig = new Rig(listen: false);
+        for (int i = 0; i < 6; i++) rig.Clipboard.Outcomes.Enqueue(PrivateCopyOutcome.Unavailable);
+        await rig.Controller.CleanUpLeftoverAsync();
+
+        var heard = new List<RestorationNotice>();
+        rig.Controller.Notice += (_, notice) => heard.Add(notice);
+        Assert.Equal(RestorationNotice.CopyMayRemain, Assert.Single(heard));
+        Assert.True(rig.Controller.HoldsCopy);
+
+        rig.Clipboard.Outcomes.Enqueue(PrivateCopyOutcome.Cleared);
+        Assert.Single(rig.SlowRetries).SetResult();
+        await WaitUntil(() => !rig.Controller.HoldsCopy);
     }
 
     private static async Task WaitUntil(Func<bool> condition)

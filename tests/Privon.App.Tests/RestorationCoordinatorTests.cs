@@ -71,6 +71,20 @@ public sealed class RestorationCoordinatorTests
         await WaitUntil(() => rig.Processor.CallCount == 2);
     }
 
+    // Review I6: a note about PRIVON's own write that arrives after a newer copy must not make that copy stale.
+    [Fact]
+    public async Task ANoteOlderThanTheLatestCopyIsIgnored()
+    {
+        using var rig = new Rig { Paused = true };
+        rig.Transport.RaiseChanged(new ClipboardChangeNotification(9, true, true));
+        var generation = rig.Lifecycle.CurrentGeneration;
+        rig.Coordinator.NoteOwnClipboardWrite(5);
+        Assert.Equal(generation, rig.Lifecycle.CurrentGeneration);
+        rig.Coordinator.NoteOwnClipboardWrite(10);
+        Assert.NotEqual(generation, rig.Lifecycle.CurrentGeneration);
+        await Task.CompletedTask;
+    }
+
     [Theory]
     [InlineData(ClipboardWriteOutcome.Success, 1)]
     [InlineData(ClipboardWriteOutcome.SequenceChanged, 0)]

@@ -1231,7 +1231,9 @@ public sealed class ClipboardChangeMonitor : IDisposable
             PrivateCopyOutcome outcome;
             try
             {
-                if (!CarriesMark(mark, owner)) outcome = PrivateCopyOutcome.NotOwned;
+                var state = ReadMark(mark, owner);
+                if (state == MarkState.Unreadable) outcome = PrivateCopyOutcome.Unavailable;
+                else if (state != MarkState.Ours) outcome = PrivateCopyOutcome.NotOwned;
                 else if (!_textNative.EmptyClipboard(out _)) outcome = PrivateCopyOutcome.Unavailable;
                 else if (replacement != 0 && _textNative.TrySetClipboardData(replacement, out _))
                 {
@@ -1245,13 +1247,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
                 _textNative.CloseClipboard(out _);
             }
 
-            if (outcome is PrivateCopyOutcome.Replaced or PrivateCopyOutcome.Cleared)
-            {
-                // PRIVON's own change: not reported as a new copy.
-                uint sequence = _native.GetClipboardSequenceNumber();
-                if (sequence != 0) _lastSuccessfulWriteSequence = sequence;
-            }
-
+            // The change notification that follows is delivered like any other: suppressing it by a sequence read after the close could swallow a copy the user made.
             return outcome;
         }
         finally
@@ -1260,18 +1256,25 @@ public sealed class ClipboardChangeMonitor : IDisposable
         }
     }
 
-    // Read while the clipboard is open. A mark of the wrong size is not PRIVON's.
-    private bool CarriesMark(uint format, Guid? owner)
+    private enum MarkState { Absent, Ours, Other, Unreadable }
+
+    // Read while the clipboard is open. With a null owner any PRIVON mark counts as ours.
+    private MarkState ReadMark(uint format, Guid? owner)
     {
-        if (!_textNative.TryGetDataHandle(format, out nint handle, out _)) return false;
-        if (!_textNative.TryGetGlobalSize(handle, out nuint size, out _) || size < PrivateMarkLength) return false;
-        if (!_textNative.TryGlobalLock(handle, out nint pointer, out _)) return false;
+        if (!_textNative.TryGetDataHandle(format, out nint handle, out _)) return MarkState.Absent;
+        if (!_textNative.TryGetGlobalSize(handle, out nuint size, out _)) return MarkState.Unreadable;
+        if (size < PrivateMarkLength) return MarkState.Other;
+        if (!_textNative.TryGlobalLock(handle, out nint pointer, out _)) return MarkState.Unreadable;
 
         var bytes = new byte[PrivateMarkLength];
         Marshal.Copy(pointer, bytes, 0, PrivateMarkLength);
         _textNative.TryGlobalUnlock(handle, out _);
-        return owner is null || new Guid(bytes) == owner;
+        return owner is null || new Guid(bytes) == owner ? MarkState.Ours : MarkState.Other;
     }
+
+    // Read while the clipboard is open, before it is emptied: is what is about to be replaced a copy PRIVON marked (original values)?
+    private bool PreviousIsPrivate() =>
+        _textNative.TryRegisterFormat(PrivateMarkFormatName, out uint mark, out _) && ReadMark(mark, owner: null) != MarkState.Absent;
 
     // HGLOBAL_OWNERSHIP: allocate/lock/fill/unlock a fresh GMEM_MOVEABLE block containing
     // replacementText as CF_UNICODETEXT (UTF-16LE + NUL terminator), entirely before any clipboard
@@ -1706,6 +1709,9 @@ public sealed class ClipboardChangeMonitor : IDisposable
             }
             rollbackPending = true; // fully prepared, PRIVON-owned, unlocked, ready either to be Set or resolved
 
+            // 0.5.0: putting a marked copy back would restore original values without the mark and the exclusion formats, so it is never restored.
+            bool previousWasPrivate = PreviousIsPrivate();
+
             if (!_textNative.EmptyClipboard(out int emptyError))
             {
                 // EmptyClipboard itself failed -- the clipboard was never actually touched. The
@@ -1736,7 +1742,8 @@ public sealed class ClipboardChangeMonitor : IDisposable
                 // while freeing B can never prevent the restoration attempt. The out parameter is
                 // populated either way (Win32 contract), so it is captured once and used only in
                 // the failure branch below.
-                bool restoreSucceeded = _textNative.TrySetClipboardData(rollbackHGlobal, out int restoreError);
+                int restoreError = setError;
+                bool restoreSucceeded = !previousWasPrivate && _textNative.TrySetClipboardData(rollbackHGlobal, out restoreError);
 
                 if (restoreSucceeded)
                 {

@@ -32,8 +32,12 @@ internal sealed class RestorationUiCoordinator : IDisposable
         _tray.ForgetRequested += OnForget;
         _tray.PauseToggleRequested += OnPauseToggle;
         _pause.Changed += OnPauseChanged;
+        _controller.SessionEnded += OnSessionEnded;
         _controller.Notice += OnNotice;
     }
+
+    // A lock or an idle end must not leave values on the screen.
+    private void OnSessionEnded(object? sender, EventArgs e) => _scheduler.Post(CloseWindow);
 
     /// <summary>The task of the command being handled, so a test can await it.</summary>
     internal Task LastCommand { get; private set; } = Task.CompletedTask;
@@ -158,6 +162,7 @@ internal sealed class RestorationUiCoordinator : IDisposable
         _tray.PauseToggleRequested -= OnPauseToggle;
         _pause.Changed -= OnPauseChanged;
         _controller.Notice -= OnNotice;
+        _controller.SessionEnded -= OnSessionEnded;
         CloseWindow();
     }
 }

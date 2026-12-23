@@ -817,18 +817,23 @@ internal sealed class PrivonAppComposition : IDisposable
     }
 
     // 0.5.0 (docs/restoration.md §2, §6): a lock, a logoff and an exit drop the session memory; every copy of original values PRIVON placed is taken back
-    // (that part runs on its own, so the lock callback does not wait for the clipboard). A pause ends too.
+    // (that part runs on its own, so the lock callback does not wait for the clipboard). A pause ends too -- after the memory, so the look it asks for sees none.
     private void EndSessionMemory()
     {
-        _protectionPause?.Resume();
         _sessionVault?.Clear();
+        _protectionPause?.Resume();
     }
 
-    /// <summary>0.5.0: Windows is ending the user session. Waits, for a bounded time, until copies of original values are taken back.</summary>
-    internal void EndSession()
+    /// <summary>
+    /// 0.5.0: the user session or PRIVON is ending. Waits, for a bounded time, until copies of original values are taken back. True when one may still be on the
+    /// clipboard, so the caller can tell the user while it still can.
+    /// </summary>
+    internal bool EndSession()
     {
         EndSessionMemory();
-        _restoration?.WaitForCleanupAsync().Wait(TimeSpan.FromSeconds(3));
+        if (_restoration is not { } restoration) return false;
+        bool finished = restoration.WaitForCleanupAsync().Wait(TimeSpan.FromSeconds(3));
+        return !finished || restoration.HoldsCopy;
     }
 
     // STARTUP_FAILURE_ROLLBACK -- every step independently swallowed (the ORIGINAL startup exception,
@@ -920,7 +925,7 @@ internal sealed class PrivonAppComposition : IDisposable
             _sessionLockNotification.Locked -= OnSessionLocked;
             _sessionLockNotification.Stop();
         });
-        Step(() => EndSession());   // while the clipboard monitor still runs
+        Step(() => _ = EndSession());   // while the clipboard monitor still runs
         Step(() => _restoration?.Dispose());
         Step(() => _protectionPause?.Dispose());
         Step(() => _idleTimer?.Dispose());

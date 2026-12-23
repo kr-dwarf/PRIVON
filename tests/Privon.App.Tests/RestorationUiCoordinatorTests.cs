@@ -101,8 +101,10 @@ public sealed class RestorationUiCoordinatorTests
         tray.TogglePause();
         Assert.False(tray.Paused);
 
-        tray.Forget();
+        vault.Clear();                                       // a lock closes the window
         Assert.True(window.IsClosed);
+
+        tray.Forget();
         Assert.Single(tray.Notices);
         Assert.Equal(0, controller.Plan(token, new RestoreOptions(IncludeLevel3: true)).RestoredCount);
     }

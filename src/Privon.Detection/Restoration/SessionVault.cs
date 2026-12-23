@@ -19,7 +19,10 @@ public sealed class SessionVault
     public const int MaxUserValueLength = 100;
     private const char MaskCharacter = '\u00A4';
 
-    private static readonly Regex LinkPattern = new(@"(?:https?://|www\.)[^\s<>""'`]*|\]\([^)\s]*\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // Addresses, markdown link targets (with a title or in angle brackets) and href/src attributes. Wider than a URL grammar on purpose: a token there is not filled.
+    private static readonly Regex LinkPattern = new(
+        @"(?:https?://|www\.|mailto:)[^\s<>]*|\]\((?:[^()\n]|\([^()\n]*\))*\)|(?:href|src)\s*=\s*(?:""[^""\n]*""|'[^'\n]*'|[^\s>]+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly object _gate = new();
     private readonly Func<DateTimeOffset> _clock;
@@ -72,7 +75,7 @@ public sealed class SessionVault
             char[]? masked = null;
             foreach (var token in AliasTokenScanner.Scan(rawText))
             {
-                if (token.Session != _session || !_numbering.IsIssued(token.Type, token.Number)) continue;
+                if (!IsIssued(token)) continue;
                 masked ??= rawText.ToCharArray();
                 masked.AsSpan(token.Start, token.Length).Fill(MaskCharacter);
             }
@@ -81,14 +84,92 @@ public sealed class SessionVault
         }
     }
 
-    /// <summary>Call only after the protected text is confirmed on the clipboard: only those tokens can be restored.</summary>
-    public void Remember(string rawText, IReadOnlyList<AliasAssignment> assignments)
+    /// <summary>
+    /// Runs detection the way it would run on text without this session's letters: every token this session issued is read in its plain form "[label N]", so a
+    /// token takes no more room than before and nothing tells the detectors apart. Spans come back in the positions of <paramref name="rawText"/>, never cutting a
+    /// token. A candidate that holds a token is identified by the text as written, so values differing only in the token they hold stay different.
+    /// </summary>
+    public DetectionResult Detect(string rawText, Func<string, DetectionResult> scan)
     {
         ArgumentNullException.ThrowIfNull(rawText);
+        ArgumentNullException.ThrowIfNull(scan);
+        ExpireIfIdle();
+
+        List<FoundToken> tokens;
+        lock (_gate) tokens = [.. AliasTokenScanner.Scan(rawText).Where(IsIssued)];
+        if (tokens.Count == 0) return scan(rawText);
+
+        const int Suffix = SessionLetters.Length + 1;   // "-LLLLLL"
+        var text = new StringBuilder(rawText.Length);
+        var map = new List<int>(rawText.Length);
+        var plain = new List<RawSpan>(tokens.Count);
+        int position = 0;
+        foreach (var token in tokens)
+        {
+            for (; position < token.Start; position++) { text.Append(rawText[position]); map.Add(position); }
+            int start = text.Length;
+            int bracket = token.Start + token.Length - 1;
+            for (; position < bracket - Suffix; position++) { text.Append(rawText[position]); map.Add(position); }
+            text.Append(rawText[bracket]); map.Add(bracket);
+            position = bracket + 1;
+            plain.Add(new RawSpan(start, text.Length - start));
+        }
+
+        for (; position < rawText.Length; position++) { text.Append(rawText[position]); map.Add(position); }
+
+        var mapped = new List<DetectionCandidate>();
+        foreach (var candidate in scan(text.ToString()).Candidates.OrderBy(c => c.Span.Start))
+        {
+            int start = candidate.Span.Start, end = candidate.Span.End;
+            if (plain.Any(token => start >= token.Start && end <= token.End)) continue;   // inside a token: not a value
+
+            bool holdsToken = false;
+            foreach (var token in plain)
+            {
+                if (start >= token.End || end <= token.Start) continue;
+                holdsToken = true;
+                start = Math.Min(start, token.Start);
+                end = Math.Max(end, token.End);
+            }
+
+            var span = new RawSpan(map[start], map[end - 1] + 1 - map[start]);
+            var moved = candidate with { Span = span };
+            if (holdsToken && candidate.Canonical is not null)
+                moved = moved with { Canonical = new CanonicalValue(candidate.PiiType, rawText.Substring(span.Start, span.Length)) };
+
+            // Widening two neighbours over one token can make them meet: they become one, at the higher level.
+            if (mapped.Count > 0 && mapped[^1].Span.OverlapsWith(moved.Span))
+            {
+                var previous = mapped[^1];
+                var union = new RawSpan(previous.Span.Start, Math.Max(previous.Span.End, moved.Span.End) - previous.Span.Start);
+                var stronger = moved.RiskLevel > previous.RiskLevel ? moved : previous;
+                mapped[^1] = stronger with { Span = union, Canonical = new CanonicalValue(stronger.PiiType, rawText.Substring(union.Start, union.Length)) };
+                continue;
+            }
+
+            mapped.Add(moved);
+        }
+
+        return new DetectionResult(mapped.AsReadOnly());
+    }
+
+    private bool IsIssued(FoundToken token) => token.Session == _session && _numbering.IsIssued(token.Type, token.Number);
+
+    /// <summary>
+    /// Call only after <paramref name="written"/> is confirmed on the clipboard: only those tokens can be restored, and it is what Undo takes back. A write made
+    /// with the letters of a session that has since ended records nothing.
+    /// </summary>
+    public void RecordWrite(string rawText, string written, IReadOnlyList<AliasAssignment> assignments)
+    {
+        ArgumentNullException.ThrowIfNull(rawText);
+        ArgumentNullException.ThrowIfNull(written);
         ArgumentNullException.ThrowIfNull(assignments);
         lock (_gate)
         {
+            if (!assignments.Any(assignment => assignment.Alias?.Session == _session)) return;
             _used = _clock();
+            _last = (rawText, written);
+            _holdsSomething = true;
             foreach (var assignment in assignments)
             {
                 if (assignment.Alias is not { } alias || alias.Session != _session) continue;
@@ -99,7 +180,6 @@ public sealed class SessionVault
                     _values[key] = (known.Written, level > known.Level ? level : known.Level);
                 else
                     _values[key] = (rawText.Substring(candidate.Span.Start, candidate.Span.Length), level);
-                _holdsSomething = true;
             }
         }
     }
@@ -267,18 +347,20 @@ public sealed class SessionVault
         return builder.Append(text, position, text.Length - position).ToString();
     }
 
-    // Fenced blocks (an unclosed one runs to the end) and, outside them, `inline` spans within one line.
+    // Fenced blocks (``` or ~~~; an unclosed one runs to the end) and, outside them, `inline` spans within one line, closed by a run of the same length.
     private static List<RawSpan> CodeSpans(string text)
     {
         var spans = new List<RawSpan>();
         int at = 0;
         while (at < text.Length)
         {
-            int fence = text.IndexOf("```", at, StringComparison.Ordinal);
+            int backticks = text.IndexOf("```", at, StringComparison.Ordinal);
+            int tildes = text.IndexOf("~~~", at, StringComparison.Ordinal);
+            int fence = backticks < 0 ? tildes : tildes < 0 ? backticks : Math.Min(backticks, tildes);
             AddInline(text, at, fence < 0 ? text.Length : fence, spans);
             if (fence < 0) break;
 
-            int close = text.IndexOf("```", fence + 3, StringComparison.Ordinal);
+            int close = text.IndexOf(text.Substring(fence, 3), fence + 3, StringComparison.Ordinal);
             int end = close < 0 ? text.Length : close + 3;
             spans.Add(new RawSpan(fence, end - fence));
             at = end;
@@ -289,31 +371,22 @@ public sealed class SessionVault
 
     private static void AddInline(string text, int from, int to, List<RawSpan> spans)
     {
-        int open = -1;
+        int open = -1, length = 0;
         for (int i = from; i < to; i++)
         {
-            if (text[i] == '\n') open = -1;
-            else if (text[i] == '`')
-            {
-                if (open < 0) open = i;
-                else
-                {
-                    spans.Add(new RawSpan(open, i + 1 - open));
-                    open = -1;
-                }
-            }
-        }
-    }
+            if (text[i] == '\n') { open = -1; continue; }
+            if (text[i] != '`') continue;
 
-    public void SetLastProtection(string original, string written)
-    {
-        ArgumentNullException.ThrowIfNull(original);
-        ArgumentNullException.ThrowIfNull(written);
-        lock (_gate)
-        {
-            _used = _clock();
-            _last = (original, written);
-            _holdsSomething = true;
+            int run = 1;
+            while (i + run < to && text[i + run] == '`') run++;
+            if (open < 0) { open = i; length = run; }
+            else if (run == length)
+            {
+                spans.Add(new RawSpan(open, i + run - open));
+                open = -1;
+            }
+
+            i += run - 1;
         }
     }
 
