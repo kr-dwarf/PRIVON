@@ -44,7 +44,7 @@ internal static class TextNormalizer
     private const char FullwidthDigitZero = (char)0xFF10;
     private const char FullwidthDigitNine = (char)0xFF19;
 
-    private static bool IsZeroWidth(char c) =>
+    internal static bool IsZeroWidth(char c) =>
         c == ZeroWidthSpace || c == ZeroWidthNonJoiner || c == ZeroWidthJoiner || c == ZeroWidthNoBreakSpace;
 
     // PRIVON 0.4.9: a no-break space (U+00A0, U+2007 figure space, U+202F narrow) is a blank. Text copied from web pages and documents holds them, and a detector

@@ -242,12 +242,14 @@ back through history.
 is detected, and it is separate from the country switches. Country identifiers keep their own abbreviation in every
 language (`[SSN1]`, `[MY-NUMBER1]`, `[CPF1]`). Text copied before you change it is not rewritten again.
 
-### No-break spaces (v0.4.9-beta)
+### No-break spaces and zero-width characters (v0.4.9-beta)
 
 Text copied from web pages and documents often holds no-break spaces. v0.4.8-beta and earlier could leave a value
 written with them in the clear (names, identifiers and account numbers in the country packs, and some shared
-patterns). From v0.4.9-beta they are read like ordinary spaces. Except in the Japan pack, a zero-width character
-inside a value is still not read by the country packs.
+patterns). From v0.4.9-beta they are read like ordinary spaces. v0.4.8-beta and earlier could also miss a value with
+a zero-width character inside it in the U.S., U.K., Brazil, India, Canada and Australia packs; from v0.4.9-beta those
+packs read through it, as the other detectors do. Other invisible characters (a soft hyphen, a word joiner) are not
+removed by any detector.
 
 ### U.S. personal information detection (optional, off by default)
 

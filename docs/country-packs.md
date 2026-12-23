@@ -24,9 +24,8 @@ reads, what it does not, and on what source) is in its own document, and that do
 
 ## Limits that apply across packs (not closed by the completion of the seven packs)
 
-- A **zero-width character inside a value** (for example U+200B between two digits) is not read by the U.S., U.K., Brazil,
-  India, Canada and Australia packs (the Japan pack reads it);
-  the shared detectors do read such values.
+- Zero-width characters (U+200B, U+200C, U+200D, U+FEFF) inside a value are read through by every pack (v0.4.9). Other
+  invisible characters, such as a soft hyphen or a word joiner, are not removed by any detector.
 - If the shared country-settings store is damaged, every country pack turns off; each switch has to be checked and
   turned on again.
 - Real-device verification differs per pack and per target application; see [release-gate.md](release-gate.md). A

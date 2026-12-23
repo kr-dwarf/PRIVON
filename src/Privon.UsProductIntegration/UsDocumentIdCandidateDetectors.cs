@@ -52,6 +52,11 @@ public sealed class UsPhoneCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
         return _authority.PhoneReady
             ? UsDocumentDetection.Convert(UsPhoneCore.Detect(context.View.RawTextWithPlainBlanks, _authority), PiiType, Id, ResolutionRank, Name)
             : [];
@@ -85,6 +90,11 @@ public sealed class UsAddressCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
         return _authority.AddressReady
             ? UsDocumentDetection.Convert(UsAddressCore.Detect(context.View.RawTextWithPlainBlanks, _authority), PiiType, Id, ResolutionRank, Name)
             : [];
@@ -107,6 +117,11 @@ public sealed class UsNameCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
         return UsDocumentDetection.Convert(UsNameCore.Detect(context.View.RawTextWithPlainBlanks), PiiType, Id, ResolutionRank, Name);
     }
 }
@@ -126,6 +141,11 @@ public sealed class UsDriverStateIdCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
         return UsDocumentDetection.Convert(UsDriverStateIdCore.Detect(context.View.RawTextWithPlainBlanks), PiiType, Id, ResolutionRank, Name);
     }
 }
@@ -145,6 +165,11 @@ public sealed class UsBankAccountCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
         return UsDocumentDetection.Convert(UsBankAccountCore.Detect(context.View.RawTextWithPlainBlanks), PiiType, Id, ResolutionRank, Name);
     }
 }
@@ -164,6 +189,11 @@ public sealed class UsPassportCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
         return UsDocumentDetection.Convert(UsPassportCore.Detect(context.View.RawTextWithPlainBlanks), PiiType, Id, ResolutionRank, Name);
     }
 }
@@ -183,6 +213,11 @@ public sealed class UsANumberCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
         return UsDocumentDetection.Convert(UsANumberCore.Detect(context.View.RawTextWithPlainBlanks), PiiType, Id, ResolutionRank, Name);
     }
 }
@@ -202,6 +237,11 @@ public sealed class UsI94CandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
         return UsDocumentDetection.Convert(UsI94Core.Detect(context.View.RawTextWithPlainBlanks), PiiType, Id, ResolutionRank, Name);
     }
 }

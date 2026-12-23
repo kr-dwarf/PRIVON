@@ -38,6 +38,11 @@ public abstract class BrCandidateDetectorBase : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.ReadWithoutZeroWidth(DetectInText);
+    }
+
+    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
+    {
 
         // Raw UTF-16 coordinates throughout: this pack folds nothing, so a hit IS a raw span.
         var hits = Scan(context.View.RawTextWithPlainBlanks);

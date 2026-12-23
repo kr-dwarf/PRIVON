@@ -7,7 +7,7 @@ namespace Privon.AuProductIntegration.Tests;
 // is written with ordinary spaces must be protected, at the same places, when some or all of its spaces are no-break spaces. All values are synthetic.
 public class NoBreakSpaceSweepTests
 {
-    private static readonly string[] Lines =
+    internal static readonly string[] Lines =
     [
         "SSN: 321-54-9876", "Full name: Jane Smith", "Passport number: 123456789", "Phone: (212) 555-0199", "Address: 123 Main Street, Springfield, IL 62704",
         "Driver license number: D1234567 state CA", "Account number: 123456789012 routing number 021000021", "Medicare number: 1EG4 TE5 MK73",
@@ -31,7 +31,7 @@ public class NoBreakSpaceSweepTests
 
     public static TheoryData<string> Packs() => new() { "global", "au", "br", "ca", "in", "jp", "uk", "us" };
 
-    private static System.Reflection.Assembly Assembly(string pack) => pack switch
+    internal static System.Reflection.Assembly Assembly(string pack) => pack switch
     {
         "global" => typeof(DetectionPipeline).Assembly,
         "au" => typeof(AuNameCandidateDetector).Assembly,
