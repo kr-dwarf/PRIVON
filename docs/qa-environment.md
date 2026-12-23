@@ -84,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1 -VerifyView
 powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1
 ```
 
-출력: 계정·OS, 동시 로그온, C1–C9 관측값, 브라우저·Phone Link·Samsung·클립보드 관리자 프로세스 이름, `PRIVON*` 저장소 폴더 이름·시각·항목 수,
+출력: 실행 환경(부모 체인), 계정·OS, 다른 로그온 세션(프로세스 목록의 세션 번호로 판정; 일반 사용자에게 `Win32_LogonSession`은 자기 로그온만 보여 주어 0.4.9 QA에서 동시 로그온을 놓쳤다), C1–C9 관측값, 브라우저·Phone Link·Samsung·클립보드 관리자 프로세스 이름, `PRIVON*` 저장소 폴더 이름·시각·항목 수,
 남은 PRIVON/QA 백그라운드 프로세스, **중단된 이전 세션 경고**. 브라우저 프로필·계정 파일·저장소 내용은 열지 않는다.
 
 ### C1–C9 판정
@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1
 |---|---|---|
 | C1 클립보드 기록 | 스크립트의 `IsHistoryEnabled()` + 설정 화면 | 끔 |
 | C2 클라우드 동기화 | 설정 > 계정이 로컬 계정이거나 동기화 끔 | 끔/불가 |
-| C3 Win+V | 합성 문자열 1회 복사 후 기록이 쌓이지 않음 | 0개 |
+| C3 Win+V | 스크립트의 `C3 history entries` 줄(기록이 꺼져 있으면 `disabled`, 켜져 있으면 개수만 읽음). 켜져 있으면 합성 문자열 1회 복사 뒤 다시 실행 | `disabled` 또는 0개 |
 | C4 Phone Link | 앱의 연결 상태 | 미연결 또는 클립보드 공유 끔 |
 | C5 모바일 장치 접근 | 설정 > Bluetooth 및 장치 > 모바일 장치 | 끔 |
 | C6 Samsung Multi Control | 앱 UI의 "사용 안 함" | 사용 안 함 |

@@ -139,6 +139,19 @@ function Test-OutsideView([string]$keyRoot, [string]$fileRoot, [string]$replyDir
     }
 }
 
+# Other Windows sessions, from the process list: a standard user sees every process's session id, but Win32_LogonSession shows only the caller's own logons.
+# A session with a desktop shell is signed in (also when it was only switched away from).
+function Get-SessionReport($processes, [int]$mine) {
+    if (@($processes | Where-Object { $_.SessionId -eq $mine }).Count -eq 0) { 'other sessions: the process list could not be read -> UNKNOWN'; return }
+    $others = @($processes | Where-Object { $_.SessionId -ne 0 -and $_.SessionId -ne $mine } | Group-Object SessionId | Sort-Object { [int]$_.Name })
+    if ($others.Count -eq 0) { 'other sessions: none'; return }
+    foreach ($g in $others) {
+        if (@($g.Group | Where-Object { $_.ProcessName -eq 'explorer' }).Count -gt 0) {
+            "WARNING: another account or session is signed in (session $($g.Name), desktop shell running). Record it, and sign it out before clipboard tests if possible."
+        } else { "NOTE: session $($g.Name) exists without a desktop shell (sign-in screen, or UNKNOWN)" }
+    }
+}
+
 $chain = @(Get-ContextChain $myPid)
 $contextProblem = Get-ContextProblem $chain
 
@@ -184,10 +197,8 @@ Section 'Identity'
 $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
 if ($os) { "OS: $($os.Caption) build $($os.BuildNumber)" }
 "interactive session id: $mySession"
-try {
-    $users = @(Get-CimInstance Win32_LogonSession -ErrorAction Stop | Where-Object { $_.LogonType -in 2, 10, 11 } | ForEach-Object { Get-CimAssociatedInstance -InputObject $_ -Association Win32_LoggedOnUser -ErrorAction SilentlyContinue } | ForEach-Object { $_.Domain + '\' + $_.Name } | Sort-Object -Unique)
-    "interactive/remote logons present: $(if ($users.Count) { $users -join ', ' } else { 'none seen' })"
-} catch { 'interactive logons: could not be listed -> UNKNOWN' }
+$processes = @(Get-Process -ErrorAction SilentlyContinue | Select-Object ProcessName, SessionId)
+Get-SessionReport $processes $mySession
 
 Section 'C1-C3 Windows clipboard history / cloud sync / Win+V'
 $cb = 'HKCU:\Software\Microsoft\Clipboard'
@@ -200,6 +211,16 @@ try {
     [void][Windows.ApplicationModel.DataTransfer.Clipboard, Windows.ApplicationModel.DataTransfer, ContentType = WindowsRuntime]
     "Clipboard.IsHistoryEnabled() = $([Windows.ApplicationModel.DataTransfer.Clipboard]::IsHistoryEnabled())"
 } catch { 'Clipboard.IsHistoryEnabled(): not available from this host -> UNKNOWN' }
+# C3: what Win+V would show. Only the status and, when history is on, the NUMBER of entries are read -- never an entry.
+try {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $asTask = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+    $task = $asTask.MakeGenericMethod([Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResult]).Invoke($null, @([Windows.ApplicationModel.DataTransfer.Clipboard]::GetHistoryItemsAsync()))
+    if (-not $task.Wait(5000)) { 'C3 history entries: no answer -> UNKNOWN' }
+    elseif ($task.Result.Status -eq 'ClipboardHistoryDisabled') { 'C3 history entries: history is disabled, nothing accumulates' }
+    elseif ($task.Result.Status -eq 'Success') { "C3 history entries: $($task.Result.Items.Count) (count only)" }
+    else { "C3 history entries: $($task.Result.Status) -> UNKNOWN" }
+} catch { 'C3 history entries: not available from this host -> UNKNOWN' }
 
 Section 'C4-C7 Phone Link / mobile devices / Samsung Multi Control / Quick Share (presence only; presence is NOT proof of ON or OFF)'
 Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'PhoneExperienceHost|YourPhone|Samsung|QuickShare|MultiControl' } | Select-Object ProcessName, Id | Sort-Object ProcessName | Format-Table -AutoSize | Out-String
