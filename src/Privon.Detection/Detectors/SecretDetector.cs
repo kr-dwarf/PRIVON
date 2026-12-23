@@ -106,9 +106,9 @@ public sealed class SecretDetector : IDetector
         @")(?![A-Za-z0-9_\-])",
         RegexOptions.Compiled);
 
-    // A private key block. One whose end line is missing is taken to the end of the text.
+    // A private key block. One whose end line is missing (a cut-off copy) takes the key lines that follow its first line, not the rest of the text.
     private static readonly Regex PrivateKeyPattern = new(
-        @"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\z)",
+        @"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:[ \t]*\r?\n[A-Za-z0-9+/=]+)*)",
         RegexOptions.Compiled);
 
     private static readonly HashSet<string> StrongKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -195,28 +195,42 @@ public sealed class SecretDetector : IDetector
         AddCandidate(context, rawSpan, DetectionConfidence.High, results);
     }
 
-    // The wider reading wins: what a key name already caught inside this match (the first word of a private key block) is replaced by the whole. A match that only
-    // overlaps something else is not reported twice.
+    // A key read in its own right never costs other readings their coverage: whatever it meets (the first word of a block after "private_key:", a quoted value that
+    // holds only its first line) becomes ONE candidate over all of it.
     private void AddVendorCandidate(DetectionContext context, Match m, List<DetectionCandidate> results)
     {
         var rawSpan = context.View.IndexMap.ToRawSpan(m.Index, m.Length);
-        results.RemoveAll(found => found.Span.Start >= rawSpan.Start && found.Span.End <= rawSpan.End);
-        if (results.Any(found => found.Span.OverlapsWith(rawSpan))) return;
-        AddCandidate(context, rawSpan, DetectionConfidence.High, results);
+        int start = rawSpan.Start, end = rawSpan.End;
+        for (int i = 0; i < results.Count; i++)
+        {
+            var found = results[i].Span;
+            if (found.Start >= end || found.End <= start) continue;
+            start = Math.Min(start, found.Start);
+            end = Math.Max(end, found.End);
+            results.RemoveAt(i);
+            i = -1;   // the wider span may now meet one that was passed over
+        }
+
+        AddCandidate(context, new RawSpan(start, end - start), DetectionConfidence.High, results);
     }
 
-    // A key-shaped part of an e-mail address ("name@KEY.example", "KEY@example") is left to the address: taking only that part would leave the rest of it.
-    // Credentials inside a URL ("https://KEY@host") are not an address.
+    // A key-shaped part of an e-mail address ("name@KEY.example", "KEY@example") is left to the address: taking only that part would leave the rest of it. Only the
+    // characters an address is written with are looked at, so an address elsewhere on the line does not count. Credentials inside a URL ("https://KEY@host") are
+    // not an address.
     private static bool IsPartOfAnAddress(string text, int index, int length)
     {
+        static bool InAddress(char c) => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '%' or '+' or '-' or '@';
+
+        int url = index;
+        while (url > 0 && (InAddress(text[url - 1]) || text[url - 1] is ':' or '/')) url--;
+        if (text.AsSpan(url, index - url).Contains("://", StringComparison.Ordinal)) return false;
+
         int start = index;
-        while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
-        var before = text.AsSpan(start, index - start);
-        if (before.Contains("://", StringComparison.Ordinal)) return false;
-        if (before.Contains('@')) return true;
+        while (start > 0 && InAddress(text[start - 1])) start--;
+        if (text.AsSpan(start, index - start).Contains('@')) return true;
 
         int end = index + length;
-        while (end < text.Length && !char.IsWhiteSpace(text[end])) end++;
+        while (end < text.Length && InAddress(text[end])) end++;
         return text.AsSpan(index + length, end - index - length).Contains('@');
     }
 

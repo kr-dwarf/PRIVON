@@ -429,3 +429,44 @@ public sealed class RestorationReviewTests
     public void KeysNextToOrdinaryPunctuationAndInUrlCredentialsAreFound(string text) =>
         Assert.Contains(Pipeline.Detect(text).Candidates, c => c.PiiType == PiiType.Secret && c.RiskLevel == RiskLevel.Level3);
 }
+
+/// <summary>0.5.0 -- the re-verification's findings (N1, N2): a wider match never costs coverage, and only a real e-mail address keeps a key-shaped part.</summary>
+public sealed class RestorationRecheckTests
+{
+    private static readonly DetectionPipeline Pipeline = DetectionPipeline.CreateDefault();
+
+    private static string Uncovered(string text)
+    {
+        var covered = new bool[text.Length];
+        foreach (var c in Pipeline.Detect(text).Candidates) covered.AsSpan(c.Span.Start, c.Span.Length).Fill(true);
+        return new string(text.Where((_, i) => !covered[i]).ToArray());
+    }
+
+    [Theory]
+    [InlineData("secret: \"see -----BEGIN PRIVATE KEY----- header\"\npassword: hunter2xyz")]
+    [InlineData("password=admin1xx-----BEGIN PRIVATE KEY-----\nTUlJQ2tl\nsecret=hunter2xyz")]
+    [InlineData("token=abcdefghij12-----BEGIN PRIVATE KEY-----\npassword: hunter2xyz\n-----END PRIVATE KEY-----")]
+    [InlineData("secret: \"x -----BEGIN PRIVATE KEY-----\nTUlJQ2tleWJvZHk=\nmore\"\npassword: hunter2xyz")]
+    public void N1_AKeyBlockNeverCostsAnotherSecretItsProtection(string text)
+    {
+        var rest = Uncovered(text);
+        Assert.DoesNotContain("hunter2xyz", rest);
+        Assert.DoesNotContain("TUlJQ2tl", rest);
+    }
+
+    [Fact]
+    public void N1_AnUnterminatedKeyBlockTakesItsKeyLines_NotTheWholeRest()
+    {
+        var text = "-----BEGIN PRIVATE KEY-----\nTUlJQ2tleWJvZHk=\nQUJDREVGR0g=\n\nThanks, see you on Friday.";
+        var candidate = Assert.Single(Pipeline.Detect(text).Candidates);
+        Assert.Equal("-----BEGIN PRIVATE KEY-----\nTUlJQ2tleWJvZHk=\nQUJDREVGR0g=", text.Substring(candidate.Span.Start, candidate.Span.Length));
+    }
+
+    [Theory]
+    [InlineData("{\"email\":\"a@b.test\",\"key\":\"sk-ant-api03-abcdefghijklmnopqrstuv\"}")]
+    [InlineData("{\"key\":\"sk-ant-api03-abcdefghijklmnopqrstuv\",\"email\":\"a@b.test\"}")]
+    [InlineData("a@b.test,sk-ant-api03-abcdefghijklmnopqrstuv")]
+    [InlineData("sk-ant-api03-abcdefghijklmnopqrstuv,a@b.test")]
+    [InlineData("{\"url\":\"https://e.test\",\"key\":\"sk-ant-api03-abcdefghijklmnopqrstuv\",\"email\":\"a@b.test\"}")]
+    public void N2_AnAddressElsewhereOnTheLineDoesNotHideAKey(string text) => Assert.DoesNotContain("sk-ant-api03", Uncovered(text));
+}
