@@ -135,24 +135,21 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     internal static readonly TimeSpan WorkerStopTimeoutContractDefault = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// BUG-002 Gate 2A final contract (frozen for this STEP): the maximum number of TOTAL attempts
+    /// BUG-002 Gate 2A final contract, revised in 0.5.0 (docs/restoration.md §10): the maximum number of TOTAL attempts
     /// -- the original intake attempt plus every autonomous retry -- this coordinator will make for
     /// one claimed generation. 3 retries maximum (4 total), fixed delay, no exponential backoff --
-    /// see <see cref="RetryDelayIntervalContractDefault"/>. Chosen as a small, deterministic,
+    /// see <see cref="RetryDelaysContractDefault"/>. Chosen as a small, deterministic,
     /// practically-testable bound, not a latency-optimized or probability-derived value.
     /// </summary>
-    internal const int MaxAttemptsContractDefault = 4;
+    internal const int MaxAttemptsContractDefault = 7;
 
-    /// <summary>
-    /// BUG-002 Gate 2A final contract (frozen for this STEP): the fixed pause between attempts,
-    /// applied via the injected <see cref="IClipboardRetryDelay"/> seam -- never a real
-    /// <see cref="Task.Delay(TimeSpan)"/> call directly, so the Gate 2B regression suite can drive
-    /// every retry deterministically. Worst-case total scheduled delay across the whole budget
-    /// (3 x 250ms = 750ms) stays comfortably inside <see cref="WorkerStopTimeoutContractDefault"/>
-    /// -- see <see cref="ProcessWorkItemAsync"/>'s own SHUTDOWN_LINEARIZATION doc for why no
-    /// <see cref="System.Threading.CancellationToken"/> is needed to keep shutdown bounded.
-    /// </summary>
-    internal static readonly TimeSpan RetryDelayIntervalContractDefault = TimeSpan.FromMilliseconds(250);
+    /// <summary>0.5.0: the pauses before attempts 2..7 (3 s in total), so a clipboard held for a second or two by another program no longer leaves the original.</summary>
+    internal static readonly IReadOnlyList<TimeSpan> RetryDelaysContractDefault =
+    [
+        TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250),
+        TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(750), TimeSpan.FromMilliseconds(1000),
+    ];
+
 
     /// <summary>
     /// COORDINATOR_LIFECYCLE_STATE_MODEL (Phase 0.2D, STEP61): replaces the old
@@ -188,6 +185,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     private readonly IClipboardForegroundTrigger? _foregroundTrigger;
     private readonly IClipboardRetryDelay _retryDelay;
     private readonly IWebClipboardAuthorizationSource? _webAuthorizationSource;
+    private readonly Func<bool>? _isPaused;
     private readonly Channel<ClipboardCoordinatorWorkItem> _mailbox;
     private readonly TimeSpan _workerStopTimeout;
     private readonly object _gate = new();
@@ -208,7 +206,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// <summary>
     /// 041-JP-TRIGGER-08. How many times a foreground item whose first capture was NOT authorized may capture again, and the pause before each re-capture. COUNTS, not a
     /// time promise: a re-capture can itself take longer than the pause (process lookup, signature verification), so the real elapsed time is
-    /// <c>retries x (pause + capture + TargetGate)</c>. Fixed pause, no backoff -- the same convention as <see cref="RetryDelayIntervalContractDefault"/>.
+    /// <c>retries x (pause + capture + TargetGate)</c>. Fixed pause, no backoff -- the same convention as <see cref="RetryDelaysContractDefault"/>.
     /// </summary>
     internal const int ForegroundRecoveryRetriesContractDefault = 3;
 
@@ -234,8 +232,9 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         IClipboardForegroundTrigger? foregroundTrigger = null,
         IClipboardRetryDelay? retryDelay = null,
         IWebClipboardAuthorizationSource? webAuthorizationSource = null,
-        bool intakeDiagnostics = false)
-        : this(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation, stopTimeoutOverride: null, diagnostics: diagnostics, foregroundTrigger: foregroundTrigger, retryDelay: retryDelay, webAuthorizationSource: webAuthorizationSource, intakeDiagnostics: intakeDiagnostics)
+        bool intakeDiagnostics = false,
+        Func<bool>? isPaused = null)
+        : this(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation, stopTimeoutOverride: null, diagnostics: diagnostics, foregroundTrigger: foregroundTrigger, retryDelay: retryDelay, webAuthorizationSource: webAuthorizationSource, intakeDiagnostics: intakeDiagnostics, isPaused: isPaused)
     {
     }
 
@@ -254,8 +253,10 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         IClipboardForegroundTrigger? foregroundTrigger = null,
         IClipboardRetryDelay? retryDelay = null,
         IWebClipboardAuthorizationSource? webAuthorizationSource = null,
-        bool intakeDiagnostics = false)
+        bool intakeDiagnostics = false,
+        Func<bool>? isPaused = null)
     {
+        _isPaused = isPaused;
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(targetCapture);
         ArgumentNullException.ThrowIfNull(processor);
@@ -941,6 +942,11 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// </summary>
     private async Task ProcessWorkItemAsync(ClipboardCoordinatorWorkItem item)
     {
+        // 0.5.0 (docs/restoration.md §8): while the user paused protection nothing is captured, claimed or read. The generation stays unclaimed, so it can still be
+        // evaluated after the pause.
+        if (_isPaused?.Invoke() == true)
+            return;
+
         // 041-JP-TRIGGER-03: with intake diagnostics on, the SAME single capture is made through the overload that also reports the failing step
         // (a fake / foreign capture without it falls back to Capture()); with them off this is exactly the call it always was.
         ForegroundCaptureFailureStep captureStep = ForegroundCaptureFailureStep.None;
@@ -1005,7 +1011,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
 
         for (int attempt = 2; outcome == ClipboardAttemptOutcome.AutonomousRetryEligible && attempt <= MaxAttemptsContractDefault; attempt++)
         {
-            await _retryDelay.DelayAsync(RetryDelayIntervalContractDefault).ConfigureAwait(false);
+            await _retryDelay.DelayAsync(RetryDelaysContractDefault[attempt - 2]).ConfigureAwait(false);
 
             // RETRY_ATTEMPT_START_LINEARIZATION_POINT -- see this method's own SHUTDOWN_LINEARIZATION
             // doc above. Reading _phase is the ENTIRE critical section; every freshness check below
@@ -1016,6 +1022,9 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 if (_phase != CoordinatorPhase.Running)
                     stoppedForShutdown = true;
             }
+
+            if (_isPaused?.Invoke() == true)
+                return;
 
             if (stoppedForShutdown)
             {
@@ -1201,6 +1210,8 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 // other discarded-bool handoff in this method.
                 if (verified)
                 {
+                    outcome.WritePlan.Confirmed?.Invoke();
+
                     if (authorization.Kind != ClipboardAuthorizationKind.WebTarget)
                     {
                         bool published = _verificationHandoff.Publish(target, outcome.WritePlan.ReplacementText, claimedGeneration);
@@ -1272,6 +1283,20 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             return ClipboardAttemptOutcome.Done;
         }
     }
+
+    /// <summary>
+    /// 0.5.0: PRIVON itself put new content on the clipboard (a restored or undone copy, or its protected replacement). The monitor reports no notification for
+    /// its own writes, so the generation is advanced here: bringing a supported AI to the front then evaluates that content like any copy.
+    /// </summary>
+    internal void NoteOwnClipboardWrite(uint sequence)
+    {
+        var generation = _notificationLifecycle.AdvanceOnClipboardNotification();
+        Volatile.Write(ref _lastNotified, sequence != 0 ? new NotifiedSequence(generation, sequence) : null);
+        _verificationInvalidation.InvalidatePending();
+    }
+
+    /// <summary>0.5.0: evaluate the current clipboard now, as a foreground change would (used when a pause ends).</summary>
+    internal void Reevaluate() => _mailbox.Writer.TryWrite(ClipboardCoordinatorWorkItem.ForForegroundChange(announcedWindow: ReadAnnouncedHandle()));
 
     private bool IsRunningNow()
     {

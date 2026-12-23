@@ -98,6 +98,13 @@ public partial class App : System.Windows.Application
         _uiBridge = uiBridge;
     }
 
+    // 0.5.0: a logoff or shutdown must not leave original values on the clipboard or in memory.
+    protected override void OnSessionEnding(System.Windows.SessionEndingCancelEventArgs e)
+    {
+        _composition?.EndSession();
+        base.OnSessionEnding(e);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         // SHUTDOWN_ORDER (Phase 3C STEP40 instruction, extended Phase 0.2I): the UI/tray surface is
