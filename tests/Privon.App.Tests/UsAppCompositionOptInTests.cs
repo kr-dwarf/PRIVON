@@ -336,7 +336,7 @@ public sealed class UsAppCompositionOptInTests : IDisposable
     }
 
     [Fact]
-    public void OptIn_ConcurrentProcessingAndSettingChanges_NeverFail_NeverMix()
+    public async Task OptIn_ConcurrentProcessingAndSettingChanges_NeverFail_NeverMix()
     {
         var source = new TestOnlySource(CountrySettingObservation.AuthenticatedOff);
         var host = new CountryScopedPipelineHost(source, Build);
@@ -369,7 +369,7 @@ public sealed class UsAppCompositionOptInTests : IDisposable
         }
 
         stop.Cancel();
-        Task.WaitAll(workers);
+        await Task.WhenAll(workers);
         Assert.True(problems.IsEmpty, string.Join(", ", problems.Distinct().Take(5)));
     }
 

@@ -478,7 +478,7 @@ public class ForegroundSettleRedTests
     // ============================================================================================================ R8 -- ALREADY_GREEN pins
     // A hook window handle can never approve a target: the authorization inputs carry no window handle at all.
     [Fact]
-    public void R8a_TheAuthorizationInputs_CarryNoWindowHandle()
+    public async Task R8a_TheAuthorizationInputs_CarryNoWindowHandle()
     {
         Assert.DoesNotContain(
             typeof(ForegroundTargetSnapshot).GetProperties(),
@@ -529,7 +529,7 @@ public class ForegroundSettleRedTests
         await WaitUntilAsync(() => rig.Transport.StopCalled, TimeSpan.FromSeconds(3));       // shutdown has begun (phase left Running)
         rig.RetryDelay.ReleaseAll();                                                         // the delay elapses only now
 
-        Assert.True(stop.Wait(WaitTimeout), "Stop() must complete");
+        await stop.WaitAsync(WaitTimeout);   // Stop() must complete
         Assert.Equal(2, rig.Capture.Calls);                                                  // no re-capture after shutdown began
         Assert.Equal(0, rig.Transport.ReadCallCount);
         Assert.Equal(0, rig.Processor.CallCount);

@@ -164,7 +164,7 @@ public sealed class CandidateResolverGoldenTests
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), watch.Elapsed.ToString());
         Assert.Equal(count / 2, result.Winners.Count(w => w.RiskLevel == RiskLevel.Level2));
-        Assert.Equal(result.Winners.Count + result.Suppressed.Count, count);
+        Assert.Equal(count, result.Winners.Count + result.Suppressed.Count);
     }
 
     [Fact]

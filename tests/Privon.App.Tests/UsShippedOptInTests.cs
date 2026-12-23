@@ -587,7 +587,7 @@ public sealed class UsShippedOptInTests : IDisposable
         int at = composition.IndexOf("internal static PrivonAppComposition CreateProduction()", StringComparison.Ordinal);
         string factory = composition[at..composition.IndexOf("private static bool DiagnosticsEnabledFromEnvironment", at, StringComparison.Ordinal)];
 
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(factory, "PrivonLocalStore\\.OpenOrCreate\\(").Count);   // the factory opens the production root once ...
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(factory, "PrivonLocalStore\\.OpenOrCreate\\("));   // the factory opens the production root once ...
         Assert.Contains("var store = _usGatedOwner?.Store ?? PrivonLocalStore.OpenOrCreate(_storageRootPath);", composition);   // ... and the graph adopts that open
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(composition, "PrivonLocalStore\\.OpenOrCreate\\(").Count);   // the factory's, and the plain composition's own
     }

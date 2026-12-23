@@ -322,8 +322,8 @@ public sealed class DetectionPipelineOptInTests
     {
         var shipped = typeof(DetectionPipeline).Assembly.GetExportedTypes();
 
-        Assert.Empty(shipped.Where(t => !t.IsInterface && typeof(IDetectorFamilyAttemptSource).IsAssignableFrom(t)));
-        Assert.Empty(shipped.Where(t => !t.IsInterface && typeof(IDetectorFamilyArbiter).IsAssignableFrom(t)));
+        Assert.DoesNotContain(shipped, t => !t.IsInterface && typeof(IDetectorFamilyAttemptSource).IsAssignableFrom(t));
+        Assert.DoesNotContain(shipped, t => !t.IsInterface && typeof(IDetectorFamilyArbiter).IsAssignableFrom(t));
         Assert.Equal(
             [typeof(EmptyDetectorFamilyArbiterProvider)],
             shipped.Where(t => !t.IsInterface && typeof(IDetectorFamilyArbiterProvider).IsAssignableFrom(t)));

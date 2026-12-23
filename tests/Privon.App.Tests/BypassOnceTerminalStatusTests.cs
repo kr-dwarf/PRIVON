@@ -321,7 +321,7 @@ public sealed class BypassOnceTerminalStatusTests : IDisposable
         var callers = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar))
             .Where(f => File.ReadAllText(f).Contains("EvaluateOneRevisionPass", StringComparison.Ordinal))
-            .Select(Path.GetFileName)
+            .Select(f => Path.GetFileName(f))
             .OrderBy(n => n)
             .ToArray();
 

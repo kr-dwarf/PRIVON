@@ -583,7 +583,7 @@ public sealed class UsOptInHostTests : IDisposable
     {
         var shipped = (string)typeof(App).GetField("SingleInstanceMutexName", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!.GetRawConstantValue()!;
 
-        Assert.Equal(shipped, PrivonOptInSession.SingleInstanceMutexName);
+        Assert.Equal(PrivonOptInSession.SingleInstanceMutexName, shipped);
     }
 
     // ===== the shipped application is unchanged =================================================================================

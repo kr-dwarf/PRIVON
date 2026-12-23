@@ -412,7 +412,7 @@ public sealed class CountryChoiceStoreTests : IDisposable
     // ===== concurrency ==========================================================================================================
 
     [Fact]
-    public void ConcurrentWritersAndReaders_NeverSeeAHalfWrittenRecord_AndEveryWriteCounts()
+    public async Task ConcurrentWritersAndReaders_NeverSeeAHalfWrittenRecord_AndEveryWriteCounts()
     {
         string root = NewRoot();
         var store = PrivonLocalStore.OpenOrCreate(root);
@@ -448,7 +448,7 @@ public sealed class CountryChoiceStoreTests : IDisposable
             }
         });
         stop.Cancel();
-        Task.WaitAll(readers.ToArray());
+        await Task.WhenAll(readers);
 
         Assert.Empty(bad);
         var final = store.LoadCountryChoice(Us);

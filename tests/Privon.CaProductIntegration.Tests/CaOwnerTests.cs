@@ -177,7 +177,7 @@ public sealed class CaOwnerTests
             for (int p = at; p < at + value.Length; p++) Assert.Contains(all, c => c.Span.Start <= p && p < c.Span.End);
         }
 
-        Assert.NotEmpty(all.Where(IsCanada));
+        Assert.Contains(all, d => IsCanada(d));
     }
 
     [Fact]
