@@ -17,10 +17,10 @@
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the Anthropic-signed desktop application (in v0.4.7-beta and earlier only the non-packaged build, so an MSIX installation is not protected there); an original may remain on the clipboard if the protecting write fails.
 - **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule. v0.4.9-beta adds no pack; values written with [no-break spaces or zero-width characters](#no-break-spaces-and-zero-width-characters-v049-beta) are no longer left unread.
-- **Status:** beta. This document describes the v0.4.9-beta line, a **pre-release**. Until v0.4.9-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.4.8-beta (December 23, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Status:** beta. This document describes the v0.4.9-beta line, published as a **pre-release** on December 23, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.9-beta release line, a
+> 1.0-level stability. This document describes the v0.4.9-beta release line, published as a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
 > v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta and v0.4.8-beta have already been published on GitHub (see
@@ -765,7 +765,7 @@ signing, and this release line has no automatic updater.)
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
 
-> **v0.4.9-beta verification status: partial — a pre-release, the release gate is not complete.** The product sources are those of the QA candidate `co2` (`0323b5b70c4edebe852e3b8310d07ba7c22ff16c`); documents and QA scripts changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions.
+> **v0.4.9-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `b654f7699abddcf25bae3954f94f4986dbb908b5` (pull request #37); its `src`, `extension` and `third-party` trees and `LICENSE` are identical to the QA candidate `co2` (`0323b5b70c4edebe852e3b8310d07ba7c22ff16c`); documents and QA scripts changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions.
 > Isolated QA on one computer, with synthetic values: replacement language (Korean, English, Japanese), no-break spaces, zero-width characters, AutoStart including sign-in, a second launch and a temporary folder; with PRIVON started the ordinary way, protection in both Claude Desktop forms and in the ChatGPT Store app, settings kept across a restart, and Notepad left unchanged.
 > **Not verified:** the published ZIP itself on a real device, the Chrome web path, Windows 10, how often the startup notice is shown, and the unverified items of earlier releases that this one does not touch. Where an earlier QA round reported that the PRIVON data folder was preserved and restored, that was observed inside a packaged app's view of the disk (see [release-gate.md](docs/release-gate.md)).
 
@@ -981,6 +981,18 @@ mean "works perfectly in every environment."
   processing on a real device, the Chrome web path and non-packaged Claude Desktop, which are implemented but not
   verified on a real device) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
 <!-- PROVENANCE_CHECKED 2026-12-17: the v0.4.4-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 56218b6) and a fresh download of the release ZIP (69,762,986 bytes, SHA-256 78ca70cf...0e42) against the .sha256 asset content. -->
+
+**v0.4.9-beta**
+
+- Published on GitHub Releases as a pre-release on December 23, 2026 (KST) (2026-12-23T14:52:28Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.9-beta>
+- Tagged commit: `b654f7699abddcf25bae3954f94f4986dbb908b5` (a `main` commit)
+- Release ZIP `PRIVON-0.4.9-beta-win-x64.zip` (69,839,291 bytes) SHA-256:
+  `e109796bdb86e00fdaca7b62cd374f00f3d1d54a9761fb2be4f334d7f00d538c`
+- The release was not marked as passing the full release gate. The open and unverified items (including the published
+  ZIP itself on a real device, the Chrome web path and Windows 10) are listed in the release notes and in
+  [docs/release-gate.md](docs/release-gate.md).
+<!-- PROVENANCE_CHECKED 2026-12-23: the v0.4.9-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit b654f76) and a fresh download of the release ZIP (69,839,291 bytes, SHA-256 e109796b...538c) against the .sha256 asset content. -->
 
 **v0.4.8-beta**
 
