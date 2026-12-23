@@ -171,7 +171,6 @@ public class UsLicenseAndBankTests
     [InlineData("Driver License: D123--4567 State: CA")]
     [InlineData("Driver License: D123_4567 State: CA")]
     [InlineData("Driver License: D123.4567 State: CA")]
-    [InlineData("Driver License: D123 4567 State: CA")]    // no-break space
     [InlineData("Driver License: D123–4567 State: CA")]    // en dash
     [InlineData("Driver License: Ｄ" + "1234567 State: CA")] // fullwidth D
     [InlineData("Driver Licence: D1234567 State: CA")]          // not an approved label
@@ -181,6 +180,20 @@ public class UsLicenseAndBankTests
     [InlineData("D1234567 State: CA")]                          // unlabelled
     [InlineData("Driver License: State: CA")]                   // empty
     public void DriverStateId_NearMisses_AreNoCandidate(string raw) => Assert.Empty(Dl(raw)); // synthetic
+
+    // PRIVON 0.4.9 (Controller decision): a no-break space is read as a blank, inside an identifier too. Before, this form was left in the clear.
+    [Theory]
+    [InlineData((char)0x00A0)]
+    [InlineData((char)0x202F)]
+    [InlineData((char)0x2007)]
+    public void DriverStateId_WithANoBreakSpaceInside_IsProtected(char blank)
+    {
+        string raw = $"Driver License: D123{blank}4567 State: CA";   // synthetic
+
+        var candidate = Assert.Single(Dl(raw));
+
+        Assert.Equal(new RawSpan(raw.IndexOf('D', 10), 9), candidate.Span);
+    }
 
     [Fact]
     public void DriverStateId_TheCanonicalValue_RemovesSeparators_AndIsAsciiUpperCase() // [EA] upper-case folding, as for the others
