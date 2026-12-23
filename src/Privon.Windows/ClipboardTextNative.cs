@@ -108,6 +108,27 @@ internal sealed class Win32ClipboardTextNative : IClipboardTextNative
         return result != 0;
     }
 
+    public bool TryRegisterFormat(string name, out uint format, out int win32Error)
+    {
+        format = NativeMethods.RegisterClipboardFormatW(name);
+        win32Error = format == 0 ? Marshal.GetLastWin32Error() : 0;
+        return format != 0;
+    }
+
+    public bool TrySetClipboardData(uint format, nint handle, out int win32Error)
+    {
+        nint result = NativeMethods.SetClipboardData(format, handle);
+        win32Error = result == 0 ? Marshal.GetLastWin32Error() : 0;
+        return result != 0;
+    }
+
+    public bool TryGetDataHandle(uint format, out nint handle, out int win32Error)
+    {
+        handle = NativeMethods.GetClipboardData(format);
+        win32Error = handle == 0 ? Marshal.GetLastWin32Error() : 0;
+        return handle != 0;
+    }
+
     private static class NativeMethods
     {
         [DllImport("user32.dll", SetLastError = true)]
@@ -139,5 +160,8 @@ internal sealed class Win32ClipboardTextNative : IClipboardTextNative
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern nint SetClipboardData(uint uFormat, nint hMem);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern uint RegisterClipboardFormatW(string lpszFormat);
     }
 }
