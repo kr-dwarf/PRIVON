@@ -38,7 +38,7 @@ internal sealed record UkReadinessPresentation(UkReadinessKind Kind, string Menu
 internal static class UkReadinessPresenter
 {
     // 0.5.0: the words come from CountryReadiness, shared by the packs whose lines read the same way.
-    private static readonly CountryNames Names = new("United Kingdom", "UK", "영국");
+    private static readonly CountryNames Names = new("United Kingdom", "UK");
 
     internal static string ScopeNote => CountryReadiness.ScopeNote(Names);
     internal static string SettingsOnlyNote => CountryReadiness.SettingsOnlyNote;

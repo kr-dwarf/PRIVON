@@ -3,7 +3,10 @@ using Privon.Storage;
 namespace Privon.App;
 
 /// <summary>A pack's names as its tray line and details write them (<see cref="Long"/> for the country, <see cref="Short"/> for the menu).</summary>
-internal sealed record CountryNames(string Long, string Short, string Korean);
+internal sealed record CountryNames(string Long, string Short)
+{
+    public string Korean => KoreanText.CountryName(Long);
+}
 
 internal enum CountryGate
 {

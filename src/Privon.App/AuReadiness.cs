@@ -38,7 +38,7 @@ internal sealed record AuReadinessPresentation(AuReadinessKind Kind, string Menu
 internal static class AuReadinessPresenter
 {
     // 0.5.0: the words come from CountryReadiness, shared by the packs whose lines read the same way.
-    private static readonly CountryNames Names = new("Australia", "Australia", "호주");
+    private static readonly CountryNames Names = new("Australia", "Australia");
 
     internal static string ScopeNote => CountryReadiness.ScopeNote(Names);
     internal static string SettingsOnlyNote => CountryReadiness.SettingsOnlyNote;

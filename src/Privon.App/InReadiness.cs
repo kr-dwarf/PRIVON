@@ -38,7 +38,7 @@ internal sealed record InReadinessPresentation(InReadinessKind Kind, string Menu
 internal static class InReadinessPresenter
 {
     // 0.5.0: the words come from CountryReadiness, shared by the packs whose lines read the same way.
-    private static readonly CountryNames Names = new("India", "India", "인도");
+    private static readonly CountryNames Names = new("India", "India");
 
     internal static string ScopeNote => CountryReadiness.ScopeNote(Names);
     internal static string SettingsOnlyNote => CountryReadiness.SettingsOnlyNote;

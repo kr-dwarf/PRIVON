@@ -9,6 +9,12 @@ internal static class KoreanText
     private static readonly Dictionary<string, string> Exact = new(StringComparer.Ordinal);
     private static readonly List<(string English, string Korean)> Sentences;
 
+    public static string CountryName(string english) => english switch
+    {
+        "Japan" => "일본", "United Kingdom" => "영국", "Brazil" => "브라질", "India" => "인도", "Canada" => "캐나다", "Australia" => "호주",
+        _ => english,
+    };
+
     public static string Show(string english) => Ui.Language == UiLanguage.Korean ? ToKorean(english) : english;
 
     internal static string ToKorean(string english)
