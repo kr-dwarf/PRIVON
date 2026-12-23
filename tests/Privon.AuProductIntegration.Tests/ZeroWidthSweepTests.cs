@@ -1,5 +1,13 @@
+using Privon.BrProductIntegration;
+using Privon.CaProductIntegration;
 using Privon.Core;
 using Privon.Detection;
+using Privon.Detection.Family;
+using Privon.Detection.Scope;
+using Privon.InProductIntegration;
+using Privon.JpProductIntegration;
+using Privon.UkProductIntegration;
+using Privon.UsProductIntegration;
 
 namespace Privon.AuProductIntegration.Tests;
 
@@ -84,9 +92,8 @@ public class ZeroWidthSweepTests
     [Fact]
     public void AllPacksTogether_WithAnAddressBesideTheValue_NeverThrowAndNeverLeaveMoreInTheClear()
     {
-        var detectors = new[] { "global", "au", "br", "ca", "in", "jp", "uk", "us" }.SelectMany(pack => Detectors(NoBreakSpaceSweepTests.Assembly(pack))).ToList();
         var lost = new List<string>();
-        var pipeline = new DetectionPipeline(detectors);
+        var pipeline = Production("all");
         SortedSet<int> All(string text) =>
         [
             .. pipeline.Detect(text).Candidates.SelectMany(c => Enumerable.Range(c.Span.Start, c.Span.Length))
@@ -114,6 +121,102 @@ public class ZeroWidthSweepTests
         Assert.True(lost.Count == 0, $"({lost.Count})\n" + string.Join("\n", lost.Take(60)));
     }
 
+    // The other way round: the invisible character is what ends the value. Reading without it must not take away what the text as written already protected.
+    [Theory]
+    [InlineData("SSN: 321-54-9876", "1")]
+    [InlineData("SSN: 321-54-9876", "-abc")]
+    [InlineData("321-54-9876", "000")]
+    [InlineData("ITIN: 912-70-1234", "A")]
+    [InlineData("ATIN: 912-93-1234", "12")]
+    public void ATaxpayerNumberThatEndsAtAZeroWidthCharacter_StaysProtected(string head, string tail)
+    {
+        var pipeline = UsOptInPipeline.Create();
+        var alone = Assert.Single(pipeline.Detect(head).Candidates);
+
+        var candidate = Assert.Single(pipeline.Detect(head + (char)0x200B + tail).Candidates);
+
+        Assert.Equal(alone.Canonical, candidate.Canonical);
+        Assert.Equal(alone.Span, candidate.Span);
+    }
+
+    private static readonly string[] CountryPacks = ["jp", "uk", "br", "in", "ca", "au"];
+
+    // The pipeline as the app composes it (AuGatedOptInOwner): the registry path with the shared resolver and the pack scopes, the U.S. opt-in pipeline when the U.S. is on.
+    // "all": every pack on, U.S. included; "us": the U.S. only; otherwise that one pack without the U.S.
+    private static DetectionPipeline Production(string packs)
+    {
+        const CountrySettingObservation on = CountrySettingObservation.AuthenticatedOn;
+        var detectors = new List<IDetector>(UsOptInOwner.ShippedDetectors());
+        var scopes = new List<CountryPackScope>();
+        foreach (var pack in CountryPacks.Where(p => packs == "all" || packs == p))
+        {
+            var (made, scope) = pack switch
+            {
+                "jp" => (JpIntegrationCandidates.CreateDetectors(), JpPackScope.Create(on)),
+                "uk" => (UkIntegrationCandidates.CreateDetectors(), UkPackScope.Create(on)),
+                "br" => (BrIntegrationCandidates.CreateDetectors(), BrPackScope.Create(on)),
+                "in" => (InIntegrationCandidates.CreateDetectors(), InPackScope.Create(on)),
+                "ca" => (CaIntegrationCandidates.CreateDetectors(), CaPackScope.Create(on)),
+                _ => (AuIntegrationCandidates.CreateDetectors(), AuPackScope.Create(on)),
+            };
+            detectors.AddRange(made);
+            scopes.Add(scope);
+        }
+
+        return packs is "all" or "us"
+            ? UsOptInPipeline.CreateWithRegistry(
+                additionalDetectors: detectors, unitedStatesSetting: on, authority: UsAuthoritySet.Production, additionalScopes: scopes).Pipeline
+            : new DetectionPipeline(DetectorRegistry.Create(detectors), new EmptyDetectorFamilyArbiterProvider(), [], scopes);
+    }
+
+    // Where the invisible character separates a value from what follows, reading without it glues the two. Nothing the text as written protected may be given up,
+    // also not later in the shared resolver (independent review, 0.4.9). {0} is the zero-width character.
+    [Theory]
+    [InlineData("ca", "Full name: Jane Smith{0}Email: a@b.com", "Smith")]
+    [InlineData("ca", "Full name: Jane Smith{0}SSN: 321-54-9876", "Smith")]
+    [InlineData("ca", "Health card: 1234 567 897 AB{0}Expiry 2030", "1234 567 897 AB")]
+    [InlineData("all", "Health card: 1234 567 897 AB{0}Expiry 2030", "1234 567 897 AB")]
+    [InlineData("br", "Endereço: Rua Exemplo 10, São Paulo - SP, 01001-000{0}1", "01001-000")]
+    [InlineData("all", "Endereço: Rua Exemplo 10, São Paulo - SP, 01001-000{0}1", "01001-000")]
+    [InlineData("all", "Address: 123 Main Street, Springfield, IL 62704{0}CPF: 529.982.247-25", "123 Main Street, Springfield, IL 62704")]
+    [InlineData("us", "Address: 12 Example Street, Sydney NSW 2000{0}SSN 321 54 9876", "12 Example Street")]
+    [InlineData("all", "Phone: (212) 555-0199{0}020 7946 0123", "020 7946 0123")]
+    [InlineData("us", "Contact{0}+1 212 555 0199", "+1 212 555 0199")]
+    [InlineData("all", "Address: 123 Main Street, Springfield, IL 62704 password: {0}Zq8!vT2mKp", "Zq8!vT2mKp")]
+    public void WhatTheTextAsWrittenProtects_StaysProtected(string packs, string format, string value)
+    {
+        var pipeline = Production(packs);
+        var text = string.Format(format, (char)0x200B);
+
+        var covered = Covered(pipeline, text);
+
+        int start = text.IndexOf(value, StringComparison.Ordinal);
+        Assert.All(Enumerable.Range(start, value.Length).Where(i => !char.IsWhiteSpace(text[i])), i => Assert.Contains(i, covered));
+    }
+
+    // Candidates of both readings never overlap: the replacer works on disjoint spans.
+    [Theory]
+    [MemberData(nameof(NoBreakSpaceSweepTests.Packs), MemberType = typeof(NoBreakSpaceSweepTests))]
+    public void Candidates_NeverOverlap(string pack)
+    {
+        var pipeline = new DetectionPipeline(Detectors(NoBreakSpaceSweepTests.Assembly(pack)));
+
+        foreach (var line in NoBreakSpaceSweepTests.Lines)
+        {
+            for (int at = 0; at <= line.Length; at++)
+            {
+                var found = pipeline.Detect(line.Insert(at, ((char)0x200B).ToString()) + (char)0x200B + line).Candidates;
+                var ordered = found.OrderBy(c => c.Span.Start).ToList();
+                for (int i = 1; i < ordered.Count; i++) Assert.True(ordered[i - 1].Span.End <= ordered[i].Span.Start, $"at {at} in \"{line}\"");
+            }
+        }
+    }
+
+    private static SortedSet<int> Covered(DetectionPipeline pipeline, string text) =>
+    [
+        .. pipeline.Detect(text).Candidates.SelectMany(c => Enumerable.Range(c.Span.Start, c.Span.Length)),
+    ];
+
     // The whole U.S. pipeline, with the taxpayer-family arbitration that collects its attempts separately from the detectors.
     [Theory]
     [InlineData("SSN: 321-54-9{0}876")]
@@ -121,7 +224,7 @@ public class ZeroWidthSweepTests
     [InlineData("SSN: {0}321{0}-54-9876{0}")]
     public void TheUsTaxpayerFamily_ReadsThroughZeroWidthCharacters(string format)
     {
-        var pipeline = Privon.UsProductIntegration.UsOptInPipeline.Create();
+        var pipeline = UsOptInPipeline.Create();
         var clean = Assert.Single(pipeline.Detect("SSN: 321-54-9876").Candidates, c => c.PiiType == PiiType.UsSsn);
         var text = string.Format(format, (char)0x200B);
 

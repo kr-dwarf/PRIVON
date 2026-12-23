@@ -32,11 +32,7 @@ public sealed class UsTaxpayerFamilyAttempts : IDetectorFamilyAttemptSource
     public IReadOnlyList<FamilyCandidateAttempt> CollectAttempts(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.ReadWithoutZeroWidth(
-            reading => UsTaxpayerFamilyAttemptSource.Collect(reading.View.RawTextWithPlainBlanks, _labels),
-            static attempt => attempt.Span,
-            static (attempt, span) => new FamilyCandidateAttempt(
-                attempt.DetectorId, attempt.Level, attempt.Evidence, span, attempt.Canonical, attempt.Outcome, attempt.RejectionReason));
+        return UsTaxpayerFamilyAttemptSource.Collect(context.View.RawTextWithPlainBlanks, _labels);
     }
 }
 

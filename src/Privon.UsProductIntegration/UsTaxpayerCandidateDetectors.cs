@@ -52,13 +52,7 @@ public sealed class UsSsnCandidateDetector : IDetector
 
     public DetectorReadinessState Readiness => DetectorReadinessState.Ready;
 
-    public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.ReadWithoutZeroWidth(DetectInText);
-    }
-
-    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context) =>
+    public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context) =>
         UsTaxpayerDetection.Detect(context, UsTaxpayerKind.Ssn, _labels, PiiType, Id, ResolutionRank, Name);
 }
 
@@ -80,13 +74,7 @@ public sealed class UsItinCandidateDetector : IDetector
 
     public DetectorReadinessState Readiness => DetectorReadinessState.Ready;
 
-    public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.ReadWithoutZeroWidth(DetectInText);
-    }
-
-    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context) =>
+    public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context) =>
         UsTaxpayerDetection.Detect(context, UsTaxpayerKind.Itin, _labels, PiiType, Id, ResolutionRank, Name);
 }
 
@@ -108,12 +96,6 @@ public sealed class UsAtinCandidateDetector : IDetector
 
     public DetectorReadinessState Readiness => DetectorReadinessState.Ready;
 
-    public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.ReadWithoutZeroWidth(DetectInText);
-    }
-
-    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context) =>
+    public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context) =>
         UsTaxpayerDetection.Detect(context, UsTaxpayerKind.Atin, _labels, PiiType, Id, ResolutionRank, Name);
 }

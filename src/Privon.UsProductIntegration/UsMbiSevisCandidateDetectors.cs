@@ -30,11 +30,7 @@ public sealed class UsMbiCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.ReadWithoutZeroWidth(DetectInText);
-    }
 
-    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
-    {
         var result = UsMbiScanner.Detect(context.View.RawTextWithPlainBlanks, UsMbiScanner.DefaultStrongLabels, _otherLabels);
 
         var candidates = new List<DetectionCandidate>(result.Candidates.Count);
@@ -71,11 +67,7 @@ public sealed class UsSevisCandidateDetector : IDetector
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.ReadWithoutZeroWidth(DetectInText);
-    }
 
-    private IReadOnlyList<DetectionCandidate> DetectInText(DetectionContext context)
-    {
         var result = UsSevisScanner.Detect(context.View.RawTextWithPlainBlanks, UsSevisScanner.DefaultStrongLabels, _otherLabels);
 
         var candidates = new List<DetectionCandidate>(result.Candidates.Count);

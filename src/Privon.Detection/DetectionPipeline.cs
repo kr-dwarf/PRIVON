@@ -139,6 +139,12 @@ public sealed class DetectionPipeline
     {
         ArgumentNullException.ThrowIfNull(rawText);
 
+        // PRIVON 0.4.9: a text with zero-width characters is also read without them (see ZeroWidthReading).
+        return ZeroWidthReading.Complete(rawText, Scan(rawText), Scan);
+    }
+
+    private DetectionResult Scan(string rawText)
+    {
         // Built once and shared across every detector call -- RawText itself is never
         // modified, and no detector gets its own NormalizedView.
         var view = NormalizedView.Build(rawText);
