@@ -863,3 +863,25 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - Controller 공개 승인으로 [v0.4.9-beta](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.9-beta) pre-release 공개(2026-12-23T14:52:28Z, release id 494747757). 태그 → `b654f7699abddcf25bae3954f94f4986dbb908b5`(PR #37 squash, main 검사 8/8).
 - ZIP 69,839,291 bytes, SHA-256 `e109796bdb86e00fdaca7b62cd374f00f3d1d54a9761fb2be4f334d7f00d538c`, ProductVersion `0.4.9-beta+b654f7699abddcf25bae3954f94f4986dbb908b5`. 로그인 없이 새로 내려받아 `.sha256`·12개 파일·버전을 확인했다. QA 후보 co2와는 `PRIVON.exe`만 다르다.
 - **NOT_RUN:** 공개 ZIP 자체의 실기기 실행, Chrome 웹, Windows 10, C3, 알림 횟수, 실제 두 번째 로그온에서의 점검 도구 확인. 전체 release gate PASS 아님. 기존 OPEN/HOLD 유지.
+
+## 0.5.0 — Restoration / Undo
+
+**구현·검증 진행 중이며 병합·공개는 승인되지 않았다.** Controller 착수 승인 2026-12-24. 기준 `main` `d613c9f`, 브랜치 `feat/0.5.0-restoration`, Draft PR #39. 계약과 시험 기대값: [restoration.md](restoration.md).
+
+### 선행 조건 처분
+
+| 항목 | 처분 |
+|---|---|
+| 0.5 전 P1/P2 | 0.4.9의 처분표 유지. 남아 있던 시험 코드 경고 23개(2026-12-10 기록 15개에서 늘어남)를 0개로 정리 |
+| 기준 성능(배포본 `d613c9f`, 개발 PC, 검출기 81개 전부, 검출~치환 중앙값) | 200자 7.9 ms · 2천 자 50 ms · 2만 자 69 ms · 10만 자 336 ms. 앱 기동·메모리·CPU는 QA에서 |
+| 계약 변경 | 구현 전에 [restoration.md](restoration.md)로 고정 |
+
+### 계획에서 정한 세부 값과 뺀 것
+
+- 0.5.0에 넣지 않음: 전역 단축키(계획의 계약 표에는 있으나 작업 묶음 목록에 없음), 0.5.1 항목 전부.
+- 새로 정한 값: 일시정지 10분, "이 값도 보호"는 메모리만·2~100자·이름/주소, 화면 언어 영어(기본)·한국어, 재시도 7회, 3등급은 복원 때마다 선택.
+- 국가 상태 코드 합치기는 영국·브라질·인도·캐나다·호주에 적용(미국·일본은 문구가 달라 그대로).
+
+### 검증
+
+- T0(개발 계정) 9개 프로젝트 통과. T1은 CI. `Privon.Windows.IntegrationTests`(새 복사본 시험 5건 포함)는 QA 계정 전용 분류라 QA에서 실행한다. 실기기(클립보드 기록 제외, 잠금 순간 회수, 지원 앱 전환 재보호)는 **NOT_RUN**.
