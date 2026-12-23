@@ -12,7 +12,7 @@ internal sealed class ForegroundTargetCapture : IForegroundTargetCapture, IForeg
 {
     private readonly ForegroundTargetInspector _inspector;
 
-    public ForegroundTargetCapture() : this(new ForegroundTargetInspector())
+    public ForegroundTargetCapture() : this(ForegroundTargetInspector.WithPackagedSignatureInspection(TargetGate.PackageFamiliesRequiringSignature))
     {
     }
 

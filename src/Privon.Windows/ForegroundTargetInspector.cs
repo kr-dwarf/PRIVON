@@ -30,11 +30,23 @@ public sealed class ForegroundTargetInspector : IDisposable
     {
     }
 
+    /// <summary>PRIVON 0.4.8 -- an inspector that also inspects the executable signature of packaged processes of the named package families.</summary>
+    public static ForegroundTargetInspector WithPackagedSignatureInspection(IReadOnlyCollection<string> packageFamiliesRequiringSignature)
+    {
+        ArgumentNullException.ThrowIfNull(packageFamiliesRequiringSignature);
+        var source = new Win32ForegroundTargetSource();
+        foreach (string family in packageFamiliesRequiringSignature)
+            source.InspectSignatureFor(family);
+        return new ForegroundTargetInspector(source);
+    }
+
     internal ForegroundTargetInspector(IForegroundTargetSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
         _source = source;
     }
+
+    internal bool InspectsPackageFamily(string packageFamilyName) => _source is Win32ForegroundTargetSource source && source.InspectsPackageFamily(packageFamilyName);
 
     /// <summary>
     /// BUG-004 Gate 2H.3 (E+): a one-line delegation to <see cref="ForegroundIdentityCapture.TryCapture"/>,

@@ -61,4 +61,5 @@ public readonly record struct ForegroundTargetSnapshot(
     PackageIdentityResolution PackageIdentity = PackageIdentityResolution.Unresolved,
     string? PackageFamilyName = null,
     ExecutableSignatureResolution ExecutableSignature = ExecutableSignatureResolution.NotInspected,
-    string? SignerOrganization = null);
+    string? SignerOrganization = null,
+    string? SignedProductName = null);

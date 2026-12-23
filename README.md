@@ -15,7 +15,7 @@
 - **What:** a local-first privacy utility for Windows that protects personal information in text you copy, before you manually paste it into a supported AI target.
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
-- **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the non-packaged, Anthropic-signed build; an original may remain on the clipboard if the protecting write fails.
+- **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; in v0.4.7-beta and earlier Claude Desktop must be the non-packaged, Anthropic-signed build (the v0.4.8 source, not released, also accepts the official MSIX package; not verified on a real device); an original may remain on the clipboard if the protecting write fails.
 - **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta).
 - **Status:** beta. This document describes the v0.4.7-beta line, published as a **pre-release** on December 21, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
@@ -104,10 +104,15 @@ not the original phone number.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the authenticated **Claude Desktop** application: the
   non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
-  trusted and signed by "Anthropic, PBC". A Claude Desktop installed as an MSIX/Store
-  package, an unsigned or differently signed build, and name-only lookalikes are not
-  accepted, and unrecognized identities are not accepted; copies made while such an app is in
-  front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
+  trusted and signed by "Anthropic, PBC". In v0.4.7-beta and earlier a Claude Desktop installed as
+  an MSIX package is not accepted. The source for v0.4.8 (not released) also accepts the
+  official MSIX package by its exact package family name, and only when the running executable is
+  signed by Anthropic and is the desktop application -- implemented, **not verified on a real
+  device** (see [desktop-target-identity.md](docs/desktop-target-identity.md)). From v0.4.8 the
+  non-packaged build must be the desktop application too, so the Claude Code command line, signed by
+  the same publisher, is not a target in either form. An unsigned or
+  differently signed build and name-only lookalikes are not accepted, and unrecognized identities
+  are not accepted; copies made while such an app is in front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
   machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and the v0.4.6-beta and v0.4.7-beta candidates (including UK, Brazil, India, Canada and Australia values); the non-packaged
   Claude Desktop path is **implemented but not verified on a real device**, with UK or Brazil values or any
   other (no such installation was available for QA).

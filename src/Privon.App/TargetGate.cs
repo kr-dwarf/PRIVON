@@ -88,12 +88,29 @@ internal static class TargetGate
     private const string SupportedClaudeOrganization = "Anthropic, PBC";
 
     /// <summary>
+    /// PRIVON 0.4.8 -- CLAUDE_PACKAGED_RULE (docs/desktop-target-identity.md). The Claude desktop app is also distributed as an MSIX package (download MSIX, enterprise
+    /// deployment, machine-wide provisioning). That form carries a package identity, so <see cref="IsSupportedClaudeTarget"/> (unpackaged only) never matched
+    /// it and it went unprotected. It is identified the way the ChatGPT package is: the exact package family name, compared with <see cref="StringComparison.Ordinal"/>
+    /// (PFN_COMPARISON). PACKAGE_CONTEXT: a process started inside the package context (for example a child of Claude.exe such as an MCP server or the Claude Code command line)
+    /// inherits the family name, so the family name ALONE IS NOT ENOUGH (Controller, 2026-12-21). The running executable must also carry a trusted signature of
+    /// <see cref="SupportedClaudeOrganization"/> and sign itself as the desktop application (<see cref="SupportedClaudeDesktopProductName"/>; the command line signs
+    /// "Claude Code", the package's helpers carry no product name; the unpackaged rule asks the same of its executable). Anything not definitely established fails closed. A guarded read or write re-inspects the same facts.
+    /// </summary>
+    private const string SupportedClaudePackageFamilyName = "Claude_pzs8sxrjxfjjc";
+
+    /// <summary>The product name the official Claude desktop executable signs into its version resource.</summary>
+    private const string SupportedClaudeDesktopProductName = "Claude";
+
+    /// <summary>The package families whose processes need executable signature evidence to be authorized.</summary>
+    internal static IReadOnlyList<string> PackageFamiliesRequiringSignature { get; } = [SupportedClaudePackageFamilyName];
+
+    /// <summary>
     /// PRIVON 0.3.0 Gate 1B -- TARGET_RESULT: the typed multi-target authorization operation.
     /// Returns the exact matched <see cref="SupportedTarget"/>, or <see langword="null"/> for
     /// "unsupported" -- never a sentinel enum value (see <see cref="SupportedTarget"/>'s own doc).
-    /// The two rules below are evaluated independently and are structurally mutually exclusive
-    /// (<see cref="PackageIdentityResolution.Resolved"/> vs <see cref="PackageIdentityResolution.NoPackage"/>
-    /// can never both hold for one snapshot), so at most one can ever match. This is the ONLY
+    /// The rules below are evaluated independently and are structurally mutually exclusive: the
+    /// two packaged rules require different exact package family names, and the unpackaged rule
+    /// requires <see cref="PackageIdentityResolution.NoPackage"/>, so at most one can ever match. This is the ONLY
     /// operation TargetGate exposes that knows about signer/publisher/PFN policy; it owns no native
     /// process handle, no native file handle, no native trust-verification call of any kind, and no
     /// reuse/cache lifetime -- those are exclusively <c>Privon.Windows</c>'s mechanical concern (see
@@ -103,7 +120,7 @@ internal static class TargetGate
     {
         if (IsSupportedChatGptTarget(snapshot))
             return SupportedTarget.ChatGpt;
-        if (IsSupportedClaudeTarget(snapshot))
+        if (IsSupportedClaudeTarget(snapshot) || IsSupportedPackagedClaudeTarget(snapshot))
             return SupportedTarget.Claude;
         return null;
     }
@@ -140,6 +157,20 @@ internal static class TargetGate
         snapshot.IsResolved
         && string.Equals(snapshot.ProcessName, SupportedClaudeProcessName, StringComparison.OrdinalIgnoreCase)
         && snapshot.PackageIdentity == PackageIdentityResolution.NoPackage
-        && snapshot.ExecutableSignature == ExecutableSignatureResolution.Trusted
-        && string.Equals(snapshot.SignerOrganization, SupportedClaudeOrganization, StringComparison.Ordinal);
+        && IsClaudeDesktopExecutable(snapshot);
+
+    private static bool IsSupportedPackagedClaudeTarget(ForegroundTargetSnapshot snapshot) =>
+        snapshot.IsResolved
+        && string.Equals(snapshot.ProcessName, SupportedClaudeProcessName, StringComparison.OrdinalIgnoreCase)
+        && snapshot.PackageIdentity == PackageIdentityResolution.Resolved
+        && string.Equals(snapshot.PackageFamilyName, SupportedClaudePackageFamilyName, StringComparison.Ordinal)
+        && IsClaudeDesktopExecutable(snapshot);
+
+    // What both installation forms require of the running executable (Controller, 2026-12-21): a trusted signature of the publisher, and the product name the DESKTOP
+    // application signs into itself. Claude Code, the command line, carries the same publisher's signature and the same process name and is excluded here: it signs
+    // "Claude Code". The match is exact, so every other product, and an unreadable or missing name, is excluded with it.
+    private static bool IsClaudeDesktopExecutable(ForegroundTargetSnapshot snapshot) =>
+        snapshot.ExecutableSignature == ExecutableSignatureResolution.Trusted
+        && string.Equals(snapshot.SignerOrganization, SupportedClaudeOrganization, StringComparison.Ordinal)
+        && string.Equals(snapshot.SignedProductName, SupportedClaudeDesktopProductName, StringComparison.Ordinal);
 }

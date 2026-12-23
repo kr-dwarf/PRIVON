@@ -70,7 +70,7 @@ internal static class ForegroundIdentityCapture
 
         if (!source.TryResolveConfirmedForegroundIdentity(
                 processId, out string? processName, out var packageIdentity, out string? packageFamilyName,
-                out var executableSignature, out string? signerOrganization))
+                out var executableSignature, out string? signerOrganization, out string? signedProductName))
         {
             failureStep = ForegroundCaptureFailureStep.IdentityNotConfirmed;
             return false;
@@ -83,8 +83,30 @@ internal static class ForegroundIdentityCapture
             PackageIdentity: packageIdentity,
             PackageFamilyName: packageFamilyName,
             ExecutableSignature: executableSignature,
-            SignerOrganization: signerOrganization);
+            SignerOrganization: signerOrganization,
+            SignedProductName: signedProductName);
         return true;
+    }
+
+    /// <summary>
+    /// PRIVON 0.4.8 -- the package family whose signature a re-check of <paramref name="expected"/> must inspect again: a packaged target that was authorized with signature
+    /// evidence. Otherwise <see langword="null"/>.
+    /// </summary>
+    internal static string? FamilyToReinspect(ForegroundTargetSnapshot expected) =>
+        expected.PackageIdentity == PackageIdentityResolution.Resolved && expected.ExecutableSignature != ExecutableSignatureResolution.NotInspected
+            ? expected.PackageFamilyName
+            : null;
+
+    /// <summary>
+    /// PRIVON 0.4.8 -- the capture a guarded operation makes to compare against an already authorized <paramref name="expected"/> target.
+    /// </summary>
+    public static bool TryRecapture(IForegroundTargetSource source, ForegroundTargetSnapshot expected, out ForegroundTargetSnapshot current)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        // The same facts the authorization used: a source that cannot gather them reports NotInspected, which does not match.
+        if (FamilyToReinspect(expected) is { } family)
+            (source as IPackagedSignatureInspection)?.InspectSignatureFor(family);
+        return TryCapture(source, out current);
     }
 
     /// <summary>
@@ -121,5 +143,6 @@ internal static class ForegroundIdentityCapture
         && current.PackageIdentity == expected.PackageIdentity
         && string.Equals(current.PackageFamilyName, expected.PackageFamilyName, StringComparison.Ordinal)
         && current.ExecutableSignature == expected.ExecutableSignature
-        && string.Equals(current.SignerOrganization, expected.SignerOrganization, StringComparison.Ordinal);
+        && string.Equals(current.SignerOrganization, expected.SignerOrganization, StringComparison.Ordinal)
+        && string.Equals(current.SignedProductName, expected.SignedProductName, StringComparison.Ordinal);
 }
