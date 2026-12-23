@@ -79,9 +79,9 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
 
     private static readonly (Privon.Detection.ReplacementLanguage Language, string Name)[] LanguageChoices =
     [
-        (Privon.Detection.ReplacementLanguage.ContractDefault, "한국어 — [전화번호1]"),
-        (Privon.Detection.ReplacementLanguage.English, "English — [PHONE1]"),
-        (Privon.Detection.ReplacementLanguage.Japanese, "日本語 — [電話番号1]"),
+        (Privon.Detection.ReplacementLanguage.ContractDefault, "Korean (default)"),
+        (Privon.Detection.ReplacementLanguage.English, "English"),
+        (Privon.Detection.ReplacementLanguage.Japanese, "Japanese"),
     ];
 
     // PRIVON 0.4.0 T-1 -- the United States ON/OFF control. The whole section is collapsed unless the rendered state carries a
