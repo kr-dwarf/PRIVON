@@ -77,6 +77,7 @@ internal sealed class SettingsCoordinator : IDisposable
         "Saved settings are currently unavailable.\nRunning with protective defaults.";
 
     private readonly ProtectionCategorySettingsService _categoryService;
+    private readonly ReplacementLanguageService? _replacementLanguage;
     private readonly UserExceptionService _exceptionService;
     private readonly DetectionPipeline _pipeline;
 
@@ -108,7 +109,8 @@ internal sealed class SettingsCoordinator : IDisposable
         Func<ISettingsSurface> surfaceFactory,
         NativeMessagingHostRegistrationCoordinator registrationCoordinator,
         Func<DetectionPipeline>? pipelineSource = null,
-        CountryChoiceService? countryChoices = null)
+        CountryChoiceService? countryChoices = null,
+        ReplacementLanguageService? replacementLanguage = null)
     {
         ArgumentNullException.ThrowIfNull(categoryService);
         ArgumentNullException.ThrowIfNull(exceptionService);
@@ -124,6 +126,7 @@ internal sealed class SettingsCoordinator : IDisposable
         _surfaceFactory = surfaceFactory;
         _registrationCoordinator = registrationCoordinator;
         _countryChoices = countryChoices;
+        _replacementLanguage = replacementLanguage;
     }
 
     /// <summary>Raised after a United States choice was stored AND read back as the requested one -- never for a failed or unverified save.</summary>
@@ -221,6 +224,7 @@ internal sealed class SettingsCoordinator : IDisposable
             surface.AuToggleRequested += (_, desired) => HandleAuToggle(surface, desired);
         }
 
+        surface.ReplacementLanguageChangeRequested += (_, desired) => HandleMutation(surface, () => _replacementLanguage?.Set(desired));
         surface.ResetProtectionScopeRequested += (_, _) => HandleMutation(surface, () => _categoryService.Reset());
         surface.ResetExceptionsRequested += (_, _) => HandleMutation(surface, () => _exceptionService.Reset());
         surface.DeleteExceptionRequested += (_, value) =>
@@ -662,7 +666,8 @@ internal sealed class SettingsCoordinator : IDisposable
             BrChoice: countryChoiceUnreadable ? (_countryChoices?.BrOffered == true ? UnreadableBrView : null) : _countryChoices?.ViewBr(unavailable),
             InChoice: countryChoiceUnreadable ? (_countryChoices?.InOffered == true ? UnreadableInView : null) : _countryChoices?.ViewIn(unavailable),
             CaChoice: countryChoiceUnreadable ? (_countryChoices?.CaOffered == true ? UnreadableCaView : null) : _countryChoices?.ViewCa(unavailable),
-            AuChoice: countryChoiceUnreadable ? (_countryChoices?.AuOffered == true ? UnreadableAuView : null) : _countryChoices?.ViewAu(unavailable)));
+            AuChoice: countryChoiceUnreadable ? (_countryChoices?.AuOffered == true ? UnreadableAuView : null) : _countryChoices?.ViewAu(unavailable),
+            ReplacementLanguage: _replacementLanguage?.Load()));
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- CHROME_PROVISIONING: the verified Chrome identity is resolved

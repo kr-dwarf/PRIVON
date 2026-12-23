@@ -11,7 +11,8 @@ namespace Privon.Storage;
 /// resolves it to <see cref="ProtectionCategorySettings.AllOn"/> before returning (see that
 /// method's own BACKWARD_COMPATIBILITY doc); direct callers of this constructor that care about
 /// the category value should always supply it explicitly.</summary>
-public sealed record PrivonSettings(bool ProtectionEnabled, DateTimeOffset? PausedUntilUtc = null, ProtectionCategorySettings? Categories = null)
+/// <summary><see cref="ReplacementLanguage"/> (PRIVON 0.4.9) is the display-language code of replacement tokens; null (every record written before 0.4.9) means the default.</summary>
+public sealed record PrivonSettings(bool ProtectionEnabled, DateTimeOffset? PausedUntilUtc = null, ProtectionCategorySettings? Categories = null, string? ReplacementLanguage = null)
 {
     /// <summary>Used whenever settings cannot be read (missing or corrupted). Protection
     /// stays enabled by default -- corruption must never silently weaken protection. Categories

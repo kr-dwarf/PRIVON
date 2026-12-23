@@ -322,9 +322,10 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
 
             // Y/Z. FRESH_ALIASMAP + FINAL_REPLACEMENT -- brand-new AliasMap for this commit attempt
             // only, never reused from the initial (pre-decision) processing pass.
-            var aliasMap = new AliasMap();
+            var language = _processor.CurrentReplacementLanguage();
+            var aliasMap = new AliasMap(language);
             var finalAssignments = AliasAssigner.Assign(overlaidDecisions, aliasMap);
-            var replacementText = AliasReplacer.Apply(snapshot.Text, finalAssignments);
+            var replacementText = AliasReplacer.Apply(snapshot.Text, finalAssignments, language);
 
             // AD. GUARDED_WRITE -- exactly once, this attempt's own fresh target + fresh sequence.
             var writeResult = await _writeTransport.WriteTextIfSequenceMatchesAsync(

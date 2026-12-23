@@ -142,7 +142,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
         CountryChoiceService? countryChoices = null,
         TimeSpan? warningNotifyDelay = null,
         Func<TimeSpan, Action, IDisposable>? startTimer = null,
-        IForegroundTargetCapture? foregroundTargetCapture = null)
+        IForegroundTargetCapture? foregroundTargetCapture = null,
+        ReplacementLanguageService? replacementLanguage = null)
     {
         ArgumentNullException.ThrowIfNull(sessionPublisher);
         ArgumentNullException.ThrowIfNull(lifecycle);
@@ -172,7 +173,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _promptCoordinator = new DecisionPromptCoordinator(sessionPublisher, lifecycle, resolver, scheduler, promptSurfaceFactory, foregroundTargetCapture);
         _settingsCoordinator = new SettingsCoordinator(
             categorySettingsService, userExceptionService, detectionPipeline, isMasterKeyUnavailable, settingsSurfaceFactory,
-            registrationCoordinator, settingsPipelineSource, countryChoices);
+            registrationCoordinator, settingsPipelineSource, countryChoices, replacementLanguage);
 
         // A stored United States choice changes what the opt-in pipeline follows: refresh the readiness line at once (a no-op without a readiness source).
         _settingsCoordinator.CountryChoiceChanged += (_, _) => NotifyUsReadinessChanged();
@@ -229,7 +230,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
             composition.UsReadinessSource,
             composition.CountryChoices,
             ProductionWarningNotifyDelay,
-            foregroundTargetCapture: composition.TargetCapture);
+            foregroundTargetCapture: composition.TargetCapture,
+            replacementLanguage: composition.ReplacementLanguageService);
     }
 
     private static IDisposable StartRealTimer(TimeSpan delay, Action action) =>

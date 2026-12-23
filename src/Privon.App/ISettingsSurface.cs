@@ -76,6 +76,8 @@ internal interface ISettingsSurface
     event EventHandler<bool>? AuToggleRequested;
 
     /// <summary>Raised when the user confirms "Reset protection scope."</summary>
+    event EventHandler<Privon.Detection.ReplacementLanguage>? ReplacementLanguageChangeRequested;
+
     event EventHandler? ResetProtectionScopeRequested;
 
     /// <summary>Raised when the user submits the Add Exception form. Carries the RAW, not-yet-
