@@ -1,9 +1,12 @@
+using Privon.Core;
+
 namespace Privon.Detection;
 
 /// <summary>
 /// PRIVON 0.4.9 -- a zero-width character is not part of what the user reads, so a text that holds one is also scanned without them. The two complete results are put
-/// together here, after every stage of the scan: what the text as written protects is never given up (removing a character can glue a value to what follows it), and
-/// the candidates returned never overlap. A text without zero-width characters is scanned once, exactly as before.
+/// together here, after every stage of the scan. The text as written has priority: removing a character can glue a value to what follows it, so none of its findings is
+/// ever weakened or lost. The other reading adds what it alone finds, and takes the place of written findings only when it holds all of them and is at least as strong.
+/// The candidates returned never overlap. A text without zero-width characters is scanned once, exactly as before.
 /// </summary>
 internal static class ZeroWidthReading
 {
@@ -23,55 +26,56 @@ internal static class ZeroWidthReading
         });
         var map = new RawIndexMap([.. kept]);
 
-        // The reading without the invisible characters comes first; each candidate is moved back to the positions of the original text.
         var result = new List<DetectionCandidate?>();
         var owner = new int[rawText.Length];
         Array.Fill(owner, -1);
+        foreach (var written in asWritten.Candidates) Add(result, owner, written);
+
+        // Each candidate of the other reading is first moved back to the positions of the original text.
         foreach (var candidate in scan(text).Candidates)
         {
-            var moved = candidate with { Span = map.ToRawSpan(candidate.Span.Start, candidate.Span.Length) };
-            owner.AsSpan(moved.Span.Start, moved.Span.Length).Fill(result.Count);
-            result.Add(moved);
+            Merge(rawText, candidate with { Span = map.ToRawSpan(candidate.Span.Start, candidate.Span.Length) }, result, owner);
         }
-
-        foreach (var written in asWritten.Candidates) Merge(rawText, written, result, owner);
 
         return new DetectionResult(result.OfType<DetectionCandidate>().OrderBy(c => c.Span.Start).ToList().AsReadOnly());
     }
 
-    private static void Merge(string rawText, DetectionCandidate written, List<DetectionCandidate?> result, int[] owner)
+    private static void Add(List<DetectionCandidate?> result, int[] owner, DetectionCandidate candidate)
     {
-        var span = written.Span;
-        bool covered = true, replaceable = true;
+        owner.AsSpan(candidate.Span.Start, candidate.Span.Length).Fill(result.Count);
+        result.Add(candidate);
+    }
+
+    // "At least as strong" under every setting the user can choose: Level 3 is always protected; below it a category can be switched off, so the category must be
+    // the same, and neither the level nor the confidence may be lower.
+    private static bool AtLeast(DetectionCandidate candidate, DetectionCandidate other) =>
+        candidate.RiskLevel == RiskLevel.Level3
+        || (candidate.PiiType == other.PiiType && candidate.RiskLevel >= other.RiskLevel && candidate.Confidence >= other.Confidence);
+
+    private static void Merge(string rawText, DetectionCandidate found, List<DetectionCandidate?> result, int[] owner)
+    {
+        var span = found.Span;
+        bool replaces = true;
         for (int i = span.Start; i < span.End; i++)
         {
-            if (owner[i] < 0)
-            {
-                if (IsVisible(rawText[i])) covered = false;
-                continue;
-            }
-
+            if (owner[i] < 0) continue;
             var other = result[owner[i]]!;
-            if (other.RiskLevel < written.RiskLevel) covered = false;
-            if (other.Span.Start < span.Start || other.Span.End > span.End || other.RiskLevel > written.RiskLevel) replaceable = false;
+            if (other.Span.Start < span.Start || other.Span.End > span.End || !AtLeast(found, other)) replaces = false;
         }
 
-        if (covered) return;
-
-        // Everything it overlaps lies inside it: the written text's candidate replaces them.
-        if (replaceable)
+        // Nothing is there, or everything it meets lies inside it and is no stronger.
+        if (replaces)
         {
             for (int i = span.Start; i < span.End; i++)
             {
                 if (owner[i] >= 0) result[owner[i]] = null;
-                owner[i] = result.Count;
             }
 
-            result.Add(written);
+            Add(result, owner, found);
             return;
         }
 
-        // Another candidate sticks out of it: keep that one and add what would otherwise be left in the clear.
+        // What is there stays; add what would otherwise be left in the clear.
         int at = span.Start;
         while (at < span.End)
         {
@@ -91,11 +95,10 @@ internal static class ZeroWidthReading
             string piece = string.Concat(rawText[from..to].Where(c => !TextNormalizer.IsZeroWidth(c)));
             if (piece.Any(char.IsLetterOrDigit))
             {
-                owner.AsSpan(from, to - from).Fill(result.Count);
-                result.Add(written with
+                Add(result, owner, found with
                 {
                     Span = new RawSpan(from, to - from),
-                    Canonical = new CanonicalValue(written.PiiType, piece),
+                    Canonical = new CanonicalValue(found.PiiType, piece),
                     AliasIdentity = null,
                 });
             }

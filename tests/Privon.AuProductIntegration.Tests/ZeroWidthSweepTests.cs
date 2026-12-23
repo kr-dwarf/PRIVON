@@ -97,7 +97,7 @@ public class ZeroWidthSweepTests
         SortedSet<int> All(string text) =>
         [
             .. pipeline.Detect(text).Candidates.SelectMany(c => Enumerable.Range(c.Span.Start, c.Span.Length))
-                .Where(i => !char.IsWhiteSpace(text[i]) && !Invisible.Contains(text[i])),
+                .Where(i => char.IsLetterOrDigit(text[i])),
         ];
 
         foreach (var value in NoBreakSpaceSweepTests.Lines)
@@ -192,6 +192,30 @@ public class ZeroWidthSweepTests
 
         int start = text.IndexOf(value, StringComparison.Ordinal);
         Assert.All(Enumerable.Range(start, value.Length).Where(i => !char.IsWhiteSpace(text[i])), i => Assert.Contains(i, covered));
+    }
+
+    // Covered is not enough: a weaker finding must not take over what a stronger one protected. Here the e-mail category is off, so what only an e-mail
+    // candidate holds stays in the clear (independent review, 0.4.9).
+    [Theory]
+    [InlineData("uk", "Passport number: 123456789{0}user@example.com", "123456789")]
+    [InlineData("uk", "Sort code: 12-34-56 Account number: 12345678{0}user@example.com", "12345678")]
+    [InlineData("uk", "NHS number: 943 476 5919{0}user@example.com", "943 476 5919")]
+    [InlineData("all", "123 Main Street Springfield IL 62704{0}user@example.com", "62704")]
+    [InlineData("us", "212 555 0199{0}a@b.co", "212 555 0199")]
+    [InlineData("uk", "Mr Jane Smith sam{0}ple", "Jane Smith")]
+    [InlineData("all", "37.566535, 126.977969 sam{0}ple", "37.566535, 126.977969")]
+    public void AWeakerFinding_NeverTakesOverWhatWasProtected(string packs, string format, string value)
+    {
+        var text = string.Format(format, (char)0x200B);
+
+        var held = Production(packs).Detect(text).Candidates
+            .Where(c => c.RiskLevel == RiskLevel.Level3
+                || (c.PiiType != PiiType.Email && (c.RiskLevel == RiskLevel.Level2 || c.Confidence != DetectionConfidence.Low)))
+            .SelectMany(c => Enumerable.Range(c.Span.Start, c.Span.Length))
+            .ToHashSet();
+
+        int start = text.IndexOf(value, StringComparison.Ordinal);
+        Assert.All(Enumerable.Range(start, value.Length).Where(i => !char.IsWhiteSpace(text[i])), i => Assert.Contains(i, held));
     }
 
     // Candidates of both readings never overlap: the replacer works on disjoint spans.
