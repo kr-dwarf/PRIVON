@@ -40,7 +40,7 @@ public abstract class BrCandidateDetectorBase : IDetector
         ArgumentNullException.ThrowIfNull(context);
 
         // Raw UTF-16 coordinates throughout: this pack folds nothing, so a hit IS a raw span.
-        var hits = Scan(context.View.RawText);
+        var hits = Scan(context.View.RawTextWithPlainBlanks);
         var candidates = new List<DetectionCandidate>(hits.Count);
         DetectionCandidate Make(BrHit hit, int start, int length) => new(
             _type,
@@ -78,7 +78,7 @@ public abstract class BrCandidateDetectorBase : IDetector
 
         // A value below Level 3 that only PARTLY overlaps an address stays whole and the rest of the address becomes an e-mail value of its own (see GlobalEmailAddressSpans); the
         // other cases keep the part outside the address, or the whole value where no address overlaps it.
-        string text = context.View.RawText;
+        string text = context.View.RawTextWithPlainBlanks;
         foreach (var piece in GlobalEmailAddressSpans.PlanBelowLevel3(context, [.. below.Select(h => (h.Start, h.Length, h.Level))], ResolutionRank))
         {
             var hit = below[piece.HitIndex];
@@ -108,7 +108,7 @@ public abstract class BrCandidateDetectorBase : IDetector
         }
 
         // None of this detector's candidates may tie with another of its own (same level and length, overlapping): the shared resolver refuses such a tie and the whole scan with it.
-        return GlobalEmailAddressSpans.RemoveSameLevelTies(candidates, context.View.RawText);
+        return GlobalEmailAddressSpans.RemoveSameLevelTies(candidates, context.View.RawTextWithPlainBlanks);
     }
 }
 

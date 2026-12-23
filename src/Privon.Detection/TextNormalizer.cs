@@ -22,7 +22,7 @@ internal static class TextNormalizer
             char c = rawText[i];
             if (IsZeroWidth(c)) continue;
 
-            sb.Append(FoldFullwidthDigit(c));
+            sb.Append(FoldBlank(FoldFullwidthDigit(c)));
             map[normalizedLength] = i;
             normalizedLength++;
         }
@@ -46,6 +46,10 @@ internal static class TextNormalizer
 
     private static bool IsZeroWidth(char c) =>
         c == ZeroWidthSpace || c == ZeroWidthNonJoiner || c == ZeroWidthJoiner || c == ZeroWidthNoBreakSpace;
+
+    // PRIVON 0.4.9: a no-break space (U+00A0, U+2007 figure space, U+202F narrow) is a blank. Text copied from web pages and documents holds them, and a detector
+    // that does not treat them as blanks leaves the value in the clear. One character for one character, so raw positions do not move.
+    internal static char FoldBlank(char c) => c is (char)0x00A0 or (char)0x2007 or (char)0x202F ? ' ' : c;
 
     private static char FoldFullwidthDigit(char c) =>
         c >= FullwidthDigitZero && c <= FullwidthDigitNine ? (char)(c - FullwidthDigitZero + '0') : c;

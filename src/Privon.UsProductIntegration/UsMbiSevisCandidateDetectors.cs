@@ -31,7 +31,7 @@ public sealed class UsMbiCandidateDetector : IDetector
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var result = UsMbiScanner.Detect(context.View.RawText, UsMbiScanner.DefaultStrongLabels, _otherLabels);
+        var result = UsMbiScanner.Detect(context.View.RawTextWithPlainBlanks, UsMbiScanner.DefaultStrongLabels, _otherLabels);
 
         var candidates = new List<DetectionCandidate>(result.Candidates.Count);
         foreach (var c in result.Candidates)
@@ -68,7 +68,7 @@ public sealed class UsSevisCandidateDetector : IDetector
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var result = UsSevisScanner.Detect(context.View.RawText, UsSevisScanner.DefaultStrongLabels, _otherLabels);
+        var result = UsSevisScanner.Detect(context.View.RawTextWithPlainBlanks, UsSevisScanner.DefaultStrongLabels, _otherLabels);
 
         var candidates = new List<DetectionCandidate>(result.Candidates.Count);
         foreach (var c in result.Candidates)

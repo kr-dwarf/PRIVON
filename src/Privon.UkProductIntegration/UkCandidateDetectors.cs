@@ -38,7 +38,7 @@ public abstract class UkCandidateDetectorBase : IDetector
         ArgumentNullException.ThrowIfNull(context);
 
         // Raw UTF-16 coordinates throughout: this pack folds nothing, so a hit IS a raw span.
-        var raw = context.View.RawText;
+        var raw = context.View.RawTextWithPlainBlanks;
         var hits = Scan(raw);
         var candidates = new List<DetectionCandidate>(hits.Count);
         foreach (var hit in hits)
