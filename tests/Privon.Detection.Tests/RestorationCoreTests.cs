@@ -256,6 +256,18 @@ public sealed class RestorationCoreTests
     [InlineData("ghp_short")]
     public void K2_LookAlikesAreNotTaken(string value) => Assert.Empty(Pipeline.Detect("값 " + value + " 끝").Candidates);
 
+    // A key-shaped string inside an e-mail address or a host name is part of that address: it must not take over and leave the rest of the address.
+    [Theory]
+    [InlineData("a@AKIAABCDEFGHIJKLMNOP.test")]
+    [InlineData("a@sk-ant-api03-abcdefghijklmnopqrstuv.test")]
+    [InlineData("AKIAABCDEFGHIJKLMNOP@example.com")]
+    public void K2_AKeyShapeInsideAnAddressLeavesTheAddressWhole(string address)
+    {
+        var candidate = Assert.Single(Pipeline.Detect("메일 " + address).Candidates);
+        Assert.Equal(PiiType.Email, candidate.PiiType);
+        Assert.Equal(address.Length, candidate.Span.Length);
+    }
+
     [Fact]
     public void K_AKeyWithItsNameIsOneCandidate()
     {

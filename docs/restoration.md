@@ -66,7 +66,7 @@
 
 ## 9. 비밀 값 형식 보강
 
-"키 이름=값" 형태가 아니어도 아래 공급자 형식은 비밀정보(Level 3)로 잡는다. 앞뒤가 영숫자에 붙어 있으면 잡지 않는다.
+"키 이름=값" 형태가 아니어도 아래 공급자 형식은 비밀정보(Level 3)로 잡는다. 앞뒤가 영숫자에 붙어 있거나 메일 주소·호스트 이름의 일부이면(앞의 `@`·`.`, 뒤의 `@`·`.x`) 잡지 않는다.
 
 `AKIA`/`ASIA` + 16자, GitHub `ghp_`·`gho_`·`ghu_`·`ghs_`·`ghr_` + 36자 이상, `github_pat_`, `sk-ant-`, `sk-proj-`, `sk-` + 32자 이상 영숫자, Google `AIza` + 35자, Slack `xox[abprs]-`, Stripe `sk_live_`·`rk_live_`, GitLab `glpat-`, JWT 세 조각(`eyJ….eyJ….…`), PEM 개인 키 블록.
 

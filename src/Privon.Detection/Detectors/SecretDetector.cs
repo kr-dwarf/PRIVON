@@ -90,9 +90,10 @@ public sealed class SecretDetector : IDetector
         @"(?<prefix>authorization\s*:\s*)?bearer\s+(?<token>" + UnquotedValueChars + ")",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // 0.5.0 (docs/restoration.md §9): provider key formats that identify themselves, with no "key=" around them. Both ends must be free of letters, digits, '_' and '-'.
+    // 0.5.0 (docs/restoration.md §9): provider key formats that identify themselves, with no "key=" around them. Both ends must be free of letters, digits, '_' and '-',
+    // and the string must not be part of an e-mail address or host name ('@' or '.' before it, '@' or ".x" after it): taking only that part would leave the rest.
     private static readonly Regex VendorPattern = new(
-        @"(?<![A-Za-z0-9_\-])(?:" +
+        @"(?<![A-Za-z0-9_\-@.])(?:" +
         @"(?:AKIA|ASIA)[0-9A-Z]{16}" +
         @"|gh[pousr]_[A-Za-z0-9]{36,}" +
         @"|github_pat_[A-Za-z0-9_]{22,}" +
@@ -103,7 +104,7 @@ public sealed class SecretDetector : IDetector
         @"|(?:sk|rk)_live_[0-9A-Za-z]{16,}" +
         @"|glpat-[0-9A-Za-z_\-]{20,}" +
         @"|eyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}" +
-        @")(?![A-Za-z0-9_\-])",
+        @")(?![A-Za-z0-9_\-@]|\.[A-Za-z0-9])",
         RegexOptions.Compiled);
 
     // A private key block. One whose end line is missing is taken to the end of the text.
