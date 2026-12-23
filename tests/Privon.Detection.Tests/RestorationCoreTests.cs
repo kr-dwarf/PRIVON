@@ -462,6 +462,15 @@ public sealed class RestorationRecheckTests
         Assert.Equal("-----BEGIN PRIVATE KEY-----\nTUlJQ2tleWJvZHk=\nQUJDREVGR0g=", text.Substring(candidate.Span.Start, candidate.Span.Length));
     }
 
+    // A line after a cut-off key is taken only when the whole line is key characters: an ordinary line must not be cut in two.
+    [Theory]
+    [InlineData("-----BEGIN PRIVATE KEY-----\n010-0000-1111", "0000")]
+    [InlineData("-----BEGIN PRIVATE KEY-----\na@b.test", "b.test")]
+    [InlineData("-----BEGIN PRIVATE KEY-----\nTUlJQ2tleWJvZHk=\nsomeone@example.com", "example.com")]
+    [InlineData("-----BEGIN PRIVATE KEY-----\nTUlJQ2tleWJvZHk=\n010-0000-1111 연락", "1111")]
+    public void N3_AnOrdinaryLineAfterACutOffKeyKeepsItsOwnProtection(string text, string fragment) =>
+        Assert.DoesNotContain(fragment, Uncovered(text));
+
     [Theory]
     [InlineData("{\"email\":\"a@b.test\",\"key\":\"sk-ant-api03-abcdefghijklmnopqrstuv\"}")]
     [InlineData("{\"key\":\"sk-ant-api03-abcdefghijklmnopqrstuv\",\"email\":\"a@b.test\"}")]

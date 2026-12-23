@@ -106,9 +106,9 @@ public sealed class SecretDetector : IDetector
         @")(?![A-Za-z0-9_\-])",
         RegexOptions.Compiled);
 
-    // A private key block. One whose end line is missing (a cut-off copy) takes the key lines that follow its first line, not the rest of the text.
+    // A private key block. One whose end line is missing (a cut-off copy) takes the lines after its first line that hold only key characters, not the rest of the text.
     private static readonly Regex PrivateKeyPattern = new(
-        @"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:[ \t]*\r?\n[A-Za-z0-9+/=]+)*)",
+        @"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:[ \t]*\r?\n[A-Za-z0-9+/=]+(?=[ \t]*(?:\r?\n|\z)))*)",
         RegexOptions.Compiled);
 
     private static readonly HashSet<string> StrongKeys = new(StringComparer.OrdinalIgnoreCase)
