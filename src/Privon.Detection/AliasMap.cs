@@ -24,6 +24,10 @@ public sealed class AliasMap
 {
     private readonly Dictionary<CanonicalValue, AliasToken> _assigned = [];
     private readonly Dictionary<PiiType, int> _nextNumber = [];
+    private readonly ReplacementLanguage _language;
+
+    /// <summary>PRIVON 0.4.9: <paramref name="language"/> changes only the text written; identity and numbering do not depend on it.</summary>
+    public AliasMap(ReplacementLanguage language = ReplacementLanguage.ContractDefault) => _language = language;
 
     /// <summary>
     /// Returns the existing token for <paramref name="value"/> if this exact typed canonical
@@ -37,11 +41,12 @@ public sealed class AliasMap
     {
         if (_assigned.TryGetValue(value, out var existing)) return existing;
 
-        var label = AliasLabelProvider.GetLabel(value.PiiType); // throws first -- see doc above
+        var family = AliasFamilyTable.FamilyOf(value.PiiType); // throws first -- see doc above
         int number = _nextNumber.GetValueOrDefault(value.PiiType, 0) + 1;
+        var text = LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(family, number), _language); // throws before any state changes
         _nextNumber[value.PiiType] = number;
 
-        var token = new AliasToken(value.PiiType, number, $"[{label}{number}]");
+        var token = new AliasToken(value.PiiType, number, text);
         _assigned[value] = token;
         return token;
     }

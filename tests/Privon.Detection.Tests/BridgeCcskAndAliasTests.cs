@@ -163,7 +163,7 @@ public sealed class BridgeCcskAndAliasTests
     {
         var identity = new AliasIdentity(AliasFamilyTable.FamilyOf(PiiType.UsSsn), 3);
 
-        // D3B0 ships exactly one renderer; it returns the canonical contract token verbatim.
+        // The default renderer returns the canonical contract token verbatim.
         var rendererType = typeof(AliasIdentity).Assembly
             .GetType("Privon.Detection.ContractDefaultAliasTokenRenderer");
         Assert.NotNull(rendererType);
@@ -172,7 +172,10 @@ public sealed class BridgeCcskAndAliasTests
         Assert.Equal(identity.CanonicalContractToken,
                      renderer.Render(identity, ReplacementLanguage.ContractDefault));
 
-        // ReplacementLanguage stays closed at one member until an audited amendment.
-        Assert.Single(Enum.GetValues<ReplacementLanguage>());
+        // PRIVON 0.4.9 (Controller-approved amendment): English and Japanese display languages were added. The default stays 0, and identity does not depend on the language.
+        Assert.Equal(0, (int)ReplacementLanguage.ContractDefault);
+        Assert.Equal(3, Enum.GetValues<ReplacementLanguage>().Length);
+        Assert.Equal("[SSN3]", LocalizedAliasTokenRenderer.Instance.Render(identity, ReplacementLanguage.Japanese));
+        Assert.Equal("[SSN3]", identity.CanonicalContractToken);
     }
 }
