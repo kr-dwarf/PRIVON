@@ -796,7 +796,7 @@ public sealed class ReadmeContractTests
     }
 
     [Fact]
-    public void TheClaudeTarget_IsDescribedByItsTwoForms_AndTheMsixFormAsUnverified()
+    public void TheClaudeTarget_IsDescribedByItsTwoForms_WithWhatWasObservedAndWhatWasNot()
     {
         // behavior pinned by TargetGate: both forms need a Trusted signature of "Anthropic, PBC" and, from 0.4.8, the desktop application's product name; the unpackaged form
         // has no package identity, the packaged form needs the exact package family name (DesktopTargetIdentityMatrixTests). Until 0.4.7 this contract said "non-packaged only"; 0.4.8 changed the behaviour on the Controller's approval.
@@ -804,13 +804,17 @@ public sealed class ReadmeContractTests
         Assert.Contains("non-MSIX", en, StringComparison.Ordinal);
         Assert.Contains("Anthropic, PBC", en, StringComparison.Ordinal);
         Assert.Contains("In v0.4.7-beta and earlier a Claude Desktop installed as an MSIX package is not accepted", en, StringComparison.Ordinal);
-        Assert.Contains("official MSIX package by its exact package family name", en, StringComparison.Ordinal);
-        Assert.Contains("**not verified on a real device**", en, StringComparison.Ordinal);
+        Assert.Contains("MSIX package also needs its exact package family name", en, StringComparison.Ordinal);
+        Assert.Contains("The Claude Code command line, signed by", en, StringComparison.Ordinal);
+        Assert.Contains("observed on a real machine for the v0.4.8-beta candidate, in both forms", en, StringComparison.Ordinal);
+        Assert.Contains("**not verified** with country-pack values", en, StringComparison.Ordinal);
         string ko = Read("README.ko.md");
         Assert.Contains("Anthropic, PBC", ko, StringComparison.Ordinal);
         Assert.Contains("v0.4.7-beta 이하에서는 MSIX 패키지로 설치된 Claude Desktop을 허용하지 않습니다", ko, StringComparison.Ordinal);
-        Assert.Contains("정확한 패키지 패밀리 이름으로 허용합니다", ko, StringComparison.Ordinal);
-        Assert.Contains("**실제 기기에서 검증하지 않았습니다**", ko, StringComparison.Ordinal);
+        Assert.Contains("MSIX 패키지는 정확한 패키지 패밀리", ko, StringComparison.Ordinal);
+        Assert.Contains("Claude Code 명령줄은 두 형태 모두에서 대상이 아닙니다", ko, StringComparison.Ordinal);
+        Assert.Contains("v0.4.8-beta 후보로 두 형태를 실제 기기에서 관찰했고", ko, StringComparison.Ordinal);
+        Assert.Contains("**검증하지 않았습니다**", ko, StringComparison.Ordinal);
     }
 
     [Fact]

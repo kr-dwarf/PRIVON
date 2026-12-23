@@ -695,7 +695,7 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - `PRIVON-0.4.7-beta-win-x64.zip` 69,828,304바이트, SHA-256 `89381e209df10d96fdc5a61d59d454961cfb6c327490342f5cef45e6875eddfb`. 12개 파일 중 11개는 `co2` ZIP과 같고 `PRIVON.exe`(버전 표기·commit)만 다르다. 공개 뒤 다시 내려받아 `.sha256`과 일치를 확인했다.
 - 위의 "공개되지 않았다" 서술은 그 시점의 기록으로 보존한다. 전체 release gate 통과로 표시하지 않았다. 공개 ZIP 자체의 실기기 실행은 하지 않았고, NOT_RUN 항목·기존 한계(D2c, `NI` 뒤 U+00A0·붙여 쓴 입력 등)·열린 항목(O-3, W1b, T69-A, G3 미검증, MIT 전환 보류, Dependabot #13·#14 보류, 처리 중 종료 미측정, T1 필수 검사 승격 보류, 작업 집합 150 MB 초과 조사)은 그대로 유지한다.
 
-## 0.4.8 플랫폼·호환성 (2026-12-21~, 개발 중)
+## 0.4.8 플랫폼·호환성 (2026-12-21~, main 병합·공개 전)
 
 **0.4.8은 공개되지 않았다.** 기준: `main` `079d8c3`. Controller 승인 범위: Edge·Antigravity 지원 가능성 재평가, ChatGPT·Claude 공식 설치 형태별 신원 검증 정리, 설치 형태·경로·서명·업데이트 호환성 확인. 지원 여부는 실제 검증 근거로 정하며, 기존 OPEN/HOLD는 종결하지 않는다. 설치 형태별 판정 기준은 [desktop-target-identity.md](desktop-target-identity.md)다.
 
@@ -750,3 +750,9 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - **환경 이탈(보존):** ① 12-21 보충 시험 중 Edge 백그라운드 프로세스 5개 실행(C9). 12-23에 Edge 없이 같은 구성을 다시 확인해 일치했다. ② C8: 12-23에 Mouse Without Borders가 실행 중이었고 **시험 당시 QA는 클립보드 공유 설정을 직접 읽지 못했다**(연결된 TCP 세션 0건 관측, Controller 답변이 근거). 이후 Controller가 **클립보드 공유 OFF를 화면으로 확인했다**(12-23 전달). 설정을 읽으려던 시도로 MWB 서비스가 잠시 시작됐다. ③ 로그인 상태의 Claude·ChatGPT Classic 창을 전경으로만 사용(입력·붙여넣기·전송 없음). ④ C4·C6·C7 일부 회차는 같은 날 앞선 확인값을 사용.
 - **NOT_RUN:** MSIX Claude가 띄우는 별도 창(콘솔·SSH 확인창, 패키지 안 CLI), MSIX Claude 자체 재시작. 비패키지 19.39161.1은 개발 PC의 신원 확인만 했고 실기기 보호는 시험하지 않았다.
 - **문서 표기:** README와 [desktop-target-identity.md](desktop-target-identity.md)의 "실기기 미검증" 표기는 아직 바꾸지 않았다(실제보다 낮춰 말하는 상태). 출시 준비에서 위 범위로 갱신한다.
+
+### 0.4.8 병합과 공개 준비 (2026-12-23)
+- **병합:** Controller 승인으로 pull request #34를 squash 병합했다(`main` `bcf9ec7`). `src`와 `extension` 트리는 QA한 `5125977`과 바이트 동일하고, 그 뒤 차이는 이 문서뿐이었다.
+- **문서:** Controller 지시로 공개 전에 `README.md`·`README.ko.md`와 [desktop-target-identity.md](desktop-target-identity.md)를 0.4.8 기준으로 갱신했다(실기기 관측 범위와 미검증, 첫 보호 시간). 앞 절의 "문서 표기" 항목은 이 갱신으로 끝났다. README 계약 시험 1개를 새 기술에 맞췄다.
+- **판정 기준(G1/G2/G3):** G1 — 관측 범위에서 보호 실패·잘못된 성공 표시·원문 노출·데이터 손상 결과 없음. G2 — 첫 보호 약 1초(1회 2.2초)는 비차단, 문서에 적음. G3 — 활성화된 Claude Desktop 두 형태는 위 범위에서 관측, 국가 팩 값·별도 창은 미검증으로 남음. 전체 release gate 통과로 표시하지 않는다.
+- **공개 상태:** 0.4.8은 **공개되지 않았다**. 태그는 만들지 않았고 공개는 Controller의 별도 승인(Microsoft 구성요소 조건 확인 포함)이 필요하다.

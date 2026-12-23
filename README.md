@@ -15,15 +15,15 @@
 - **What:** a local-first privacy utility for Windows that protects personal information in text you copy, before you manually paste it into a supported AI target.
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
-- **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; in v0.4.7-beta and earlier Claude Desktop must be the non-packaged, Anthropic-signed build (the v0.4.8 source, not released, also accepts the official MSIX package; not verified on a real device); an original may remain on the clipboard if the protecting write fails.
-- **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta).
-- **Status:** beta. This document describes the v0.4.7-beta line, published as a **pre-release** on December 21, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the Anthropic-signed desktop application (in v0.4.7-beta and earlier only the non-packaged build, so an MSIX installation is not protected there); an original may remain on the clipboard if the protecting write fails.
+- **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule.
+- **Status:** beta. This document describes the v0.4.8-beta line, a **pre-release**. Until v0.4.8-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.4.7-beta (December 21, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.7-beta release line, published as a
+> 1.0-level stability. This document describes the v0.4.8-beta release line, a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
-> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and v0.4.6-beta have already been published on GitHub (see
+> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta and v0.4.7-beta have already been published on GitHub (see
 > [Release provenance](#release-provenance)). The
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page lists the releases that are
 > actually published, and [Release provenance](#release-provenance) records the verified
@@ -98,35 +98,36 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the QA target for v0.4.7-beta (its release verification
+- Windows 11 (64-bit, win-x64) — the QA target for v0.4.8-beta (its release verification
   is incomplete; see Verification Status). Earlier beta releases documented Windows 10 / 11; no new
-  Windows 10 verification is claimed for v0.4.7-beta.
+  Windows 10 verification is claimed for v0.4.8-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
-  package identity** and the authenticated **Claude Desktop** application: the
-  non-packaged (non-MSIX / non-Store) Claude executable whose Authenticode signature is
-  trusted and signed by "Anthropic, PBC". In v0.4.7-beta and earlier a Claude Desktop installed as
-  an MSIX package is not accepted. The source for v0.4.8 (not released) also accepts the
-  official MSIX package by its exact package family name, and only when the running executable is
-  signed by Anthropic and is the desktop application -- implemented, **not verified on a real
-  device** (see [desktop-target-identity.md](docs/desktop-target-identity.md)). From v0.4.8 the
-  non-packaged build must be the desktop application too, so the Claude Code command line, signed by
-  the same publisher, is not a target in either form. An unsigned or
-  differently signed build and name-only lookalikes are not accepted, and unrecognized identities
-  are not accepted; copies made while such an app is in front are not processed. **Verification state:** the ChatGPT desktop path was observed on a real
-  machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and the v0.4.6-beta and v0.4.7-beta candidates (including UK, Brazil, India, Canada and Australia values); the non-packaged
-  Claude Desktop path is **implemented but not verified on a real device**, with UK or Brazil values or any
-  other (no such installation was available for QA).
+  package identity** and the **Claude Desktop** application in either official installation
+  form, non-packaged (non-MSIX / non-Store) or MSIX package. In both, the running executable must
+  carry a trusted Authenticode signature of "Anthropic, PBC" and be the desktop application; an
+  MSIX package also needs its exact package family name. The Claude Code command line, signed by
+  the same publisher, is not a target in either form. In v0.4.7-beta and earlier a Claude Desktop installed as
+  an MSIX package is not accepted (see [desktop-target-identity.md](docs/desktop-target-identity.md)).
+  An unsigned or differently signed build and name-only lookalikes are not accepted, and unrecognized
+  identities are not accepted; copies made while such an app is in front are not processed.
+  **Verification state:** the ChatGPT desktop path was observed on a real
+  machine for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta and the v0.4.6-beta, v0.4.7-beta and v0.4.8-beta candidates (the earlier ones including UK, Brazil, India, Canada and Australia values).
+  Claude Desktop was observed on a real machine for the v0.4.8-beta candidate, in both forms, with
+  phone-number and e-mail values and no country pack on; it is **not verified** with country-pack values
+  or in other windows the app opens.
+  With a newly started PRIVON the first protection in front of the MSIX app took about 1 s in QA
+  (once 2.2 s); text pasted before it finishes is the original.
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
   `https://gemini.google.com`, `https://grok.com`, and `https://chat.deepseek.com`, through
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
   malformed, or other origins are not supported. **Verification state:** the extension and its
   authorization logic are covered by automated tests; the path has **not been verified on a real
-  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta or v0.4.7-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
+  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta or v0.4.8-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
   not verified.
 - **How to read the verification states above:** they say what has been verified and what this project claims. They are
-  not an on/off switch. The product does not disable the non-packaged Claude Desktop or Chrome web paths: when the
+  not an on/off switch. The product does not disable the Chrome web path, or Claude Desktop with values that were not observed: when the
   foreground identity or the authenticated Chrome tab meets the conditions listed here, PRIVON processes the copy even
-  though that path is not verified on a real device.
+  where that is not verified on a real device.
 - Microsoft Edge integration is unavailable and deferred.
 - Antigravity is unsupported.
 - Korean (KR) usage prioritized
@@ -542,7 +543,7 @@ PRIVON does not claim or guarantee any of the following:
   cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
   managers); PRIVON does not remove it from those places. This residual exposure (known
   internally as O-3) remains open.
-- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta and v0.4.7-beta the status named
+- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta and v0.4.8-beta the status named
   "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
   that the text in a composer was read back or matched, and a composer-level check is not
   part of the released status.
@@ -649,7 +650,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the intended QA target for v0.4.7-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.4.8-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -689,7 +690,7 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.4.7-beta"
+.\tools\publish-release.ps1 -Version "0.4.8-beta"
 ```
 
 (The command above shows the invocation shape; published packages are made this
@@ -730,6 +731,11 @@ signing, and this release line has no automatic updater.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.4.8-beta verification status: partial — the release gate is not complete.** The product change is pull request #34 (Claude Desktop identity for both installation forms); the release notes name the exact released commit, whose `src` and `extension` trees are identical to the QA candidate `co3` (`5125977d2d5d8ed07234494ff9c4ee9c9e1a29b2`; documents and one README contract test differ). For the pull-request head, the build, safe tests, CodeQL and the managed suites passed in GitHub Actions (9 of 9 checks).
+> Isolated QA of `co3` on one computer ran the named Windows integration tests (13 of 13) and real-device cases with synthetic values and no country pack on: Claude Desktop was protected in both forms (MSIX 4.23118.1.0 and 19.39161.4.0, non-packaged 19.39161.4), as was the ChatGPT Store app; the standalone Claude Code command line 2.1.356, ChatGPT Classic, Antigravity and Notepad were left unchanged; all 11 expected values matched. The managed suites were not repeated in the QA account.
+> **Not verified:** the published ZIP itself on a real device, country-pack values in Claude Desktop, other windows the MSIX app opens, restarting the MSIX app on its own, the Chrome web path, Windows 10, and the v0.4.7-beta unverified items that this release does not touch.
+> O-3 remains open (see [release-gate.md](docs/release-gate.md)).
 
 > **v0.4.7-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `c6ab28a79dcac8307a6719772e212bba0a8c58e8` (pull request #31, documents only; the product changes are those of pull request #30); its `src`, `extension`, `tests`, `tools`, `.github` and
 > `third-party` trees and `LICENSE` are identical to the QA candidate `co2` (`4e4b74039f5e6aed1cc6f6dd7dd3bac8353ad680`; only documents differ). For the pull-request head, the build, safe tests, CodeQL and the managed suites passed in GitHub Actions (9 of 9 checks).
