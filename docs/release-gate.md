@@ -765,7 +765,7 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 
 ## 0.4.9 — 치환 표시 언어, 설치·업데이트·AutoStart·경로 안전, 국가 팩 마무리, 0.5 전 잔여 점검
 
-**0.4.9는 공개되지 않았다.** 기준: `main` `508fc0b`, 브랜치 `feat/0.4.9-stabilization`. Controller 승인(2026-12-23): 위 네 항목. 기존 보안 계약과 QA·기록 체계 유지.
+**0.4.9-beta는 2026-12-23에 pre-release로 공개됐다(아래 "0.4.9-beta 공개"). 아래 표와 판정은 공개 전 기록이다.** 기준: `main` `508fc0b`, 브랜치 `feat/0.4.9-stabilization`. Controller 승인(2026-12-23): 위 네 항목. 기존 보안 계약과 QA·기록 체계 유지.
 
 ### 변경
 
@@ -857,3 +857,9 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - **정상 종료:** 049co2a2에서 같은 ZIP을 트레이 Exit로 종료해 프로세스 0 확인(실제 Windows 화면). 049co2v는 등록 프로세스 정리로 종료했다. 처리 중 종료는 미측정.
 - **비보호 대상:** 메모장(원문 유지), ChatGPT Classic(원문 유지), 터미널·셸·PRIVON 자신(`Outside`). 대상 판별 코드는 0.4.8 이후 변경 없음. Antigravity·Edge는 이번에 관측하지 않았다.
 - **판정:** 확인된 G1 차단 사항 없음. Controller의 조건부 지시에 따라 PR #37을 병합하고 Draft까지 준비한다. 공개는 별도 승인이며 전체 release gate PASS가 아니다.
+
+### 0.4.9-beta 공개 (2026-12-23)
+
+- Controller 공개 승인으로 [v0.4.9-beta](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.9-beta) pre-release 공개(2026-12-23T14:52:28Z, release id 494747757). 태그 → `b654f7699abddcf25bae3954f94f4986dbb908b5`(PR #37 squash, main 검사 8/8).
+- ZIP 69,839,291 bytes, SHA-256 `e109796bdb86e00fdaca7b62cd374f00f3d1d54a9761fb2be4f334d7f00d538c`, ProductVersion `0.4.9-beta+b654f7699abddcf25bae3954f94f4986dbb908b5`. 로그인 없이 새로 내려받아 `.sha256`·12개 파일·버전을 확인했다. QA 후보 co2와는 `PRIVON.exe`만 다르다.
+- **NOT_RUN:** 공개 ZIP 자체의 실기기 실행, Chrome 웹, Windows 10, C3, 알림 횟수, 실제 두 번째 로그온에서의 점검 도구 확인. 전체 release gate PASS 아님. 기존 OPEN/HOLD 유지.
