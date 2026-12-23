@@ -92,7 +92,8 @@ not the original phone number.
 > (`[전화번호1]`, "phone number 1") is in Korean, regardless of the language of the
 > surrounding text you copy — this is current behavior, not a translation gap in this
 > README. Some types added by the country packs use ASCII labels instead (for example
-> `[NI-NUMBER1]`).
+> `[NI-NUMBER1]`). From v0.4.9-beta you can choose English or Japanese labels in Settings (see
+> [Replacement language](#replacement-language-v049-beta)); Korean stays the default.
 
 ---
 
@@ -224,6 +225,7 @@ live:
 - Reset your exception list
 - Turn U.S., Japan or United Kingdom personal information detection on or off (each is off until
   you turn it on; see below). v0.4.3-beta adds the same switch for Brazil, v0.4.4-beta for India, v0.4.5-beta for Canada and v0.4.6-beta for Australia.
+- Choose the language of the placeholder labels (v0.4.9-beta; see below)
 - Your choices are saved locally and persist across restarts
 - If PRIVON's encrypted local storage is currently unavailable, Settings honestly shows
   this degraded state rather than silently pretending your changes were saved
@@ -232,6 +234,20 @@ Not yet live: outside the optional country packs, Name, Address, and Company hav
 detector, so they have no Settings control of their own. Settings has
 no Undo/Restore for a change you already made; a reset restores defaults, it does not step
 back through history.
+
+### Replacement language (v0.4.9-beta)
+
+**Replacement Language** in Settings chooses the labels written in place of protected values: Korean (default,
+`[전화번호1]`), English (`[PHONE1]`) or Japanese (`[電話番号1]`). It changes only those labels. It does not change what
+is detected, and it is separate from the country switches. Country identifiers keep their own abbreviation in every
+language (`[SSN1]`, `[MY-NUMBER1]`, `[CPF1]`). Text copied before you change it is not rewritten again.
+
+### No-break spaces (v0.4.9-beta)
+
+Text copied from web pages and documents often holds no-break spaces. v0.4.8-beta and earlier could leave a value
+written with them in the clear (names, identifiers and account numbers in the country packs, and some shared
+patterns). From v0.4.9-beta they are read like ordinary spaces. A zero-width character inside a value is still not
+read by the country packs.
 
 ### U.S. personal information detection (optional, off by default)
 
@@ -254,7 +270,7 @@ your choice is kept across restarts.
   Unverifiable" / "Unavailable"). That is not a choice you made; you can enable it again in
   Settings.
 - The placeholder labels PRIVON writes are still Korean for U.S. values too (for example
-  `[전화번호1]` for a phone number); this is current behavior.
+  `[전화번호1]` for a phone number) unless you choose another replacement language.
 
 ### Japan personal information detection (optional, off by default)
 
@@ -624,14 +640,25 @@ PRIVON can optionally launch automatically when you log in to Windows.
 - If you later move or rename the extracted PRIVON folder while Auto-start is enabled,
   PRIVON will not falsely report Auto-start as still working — it fails closed and shows
   Auto-start as off. Simply turn it back on from the new location to re-register it.
+- From v0.4.9-beta the tray menu also says why it is off: the registration points to another
+  copy (for example the previous version's folder) or to a file that no longer exists, and
+  PRIVON shows one notification about it at startup. Nothing is changed until you click.
+- PRIVON never overwrites or deletes a `PRIVON` startup entry that it did not write.
+- A copy running from a temporary folder (for example started from inside the ZIP) is not
+  registered for Auto-start, and does not connect Chrome. Extract it to a permanent folder first.
+
+**Updating:** exit the running PRIVON from its tray menu, extract the new ZIP, and start the new
+`PRIVON.exe`. If you use Auto-start or the Chrome connection from a different folder than before,
+turn Auto-start on again and choose **Reconnect Chrome**. Your settings and exception list are kept.
 
 Native Messaging and Auto-start store separate absolute executable paths. After moving
 PRIVON, use **Reconnect Chrome** for the Chrome connection and explicitly toggle
 Auto-start from the new location. Neither path repairs itself silently.
 
 Running PRIVON a second time while it's already running does not start a duplicate copy —
-the newer launch simply closes, and your original PRIVON instance (tray icon, clipboard
-protection) keeps running unchanged.
+the newer launch closes, and your original PRIVON instance (tray icon, clipboard protection)
+keeps running unchanged. From v0.4.9-beta the newer launch first says that PRIVON is already
+running, so that an updated copy is not mistaken for the running one.
 
 ---
 
