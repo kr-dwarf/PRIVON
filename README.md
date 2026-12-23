@@ -17,10 +17,10 @@
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the Anthropic-signed desktop application (in v0.4.7-beta and earlier only the non-packaged build, so an MSIX installation is not protected there); an original may remain on the clipboard if the protecting write fails.
 - **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule.
-- **Status:** beta. This document describes the v0.4.8-beta line, a **pre-release**. Until v0.4.8-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.4.7-beta (December 21, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Status:** beta. This document describes the v0.4.8-beta line, published as a **pre-release** on December 23, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.4.8-beta release line, a
+> 1.0-level stability. This document describes the v0.4.8-beta release line, published as a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
 > v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta and v0.4.7-beta have already been published on GitHub (see
@@ -732,7 +732,7 @@ signing, and this release line has no automatic updater.)
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
 
-> **v0.4.8-beta verification status: partial — the release gate is not complete.** The product change is pull request #34 (Claude Desktop identity for both installation forms); the release notes name the exact released commit, whose `src` and `extension` trees are identical to the QA candidate `co3` (`5125977d2d5d8ed07234494ff9c4ee9c9e1a29b2`; documents and one README contract test differ). For the pull-request head, the build, safe tests, CodeQL and the managed suites passed in GitHub Actions (9 of 9 checks).
+> **v0.4.8-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `495a6888478f75620a5682c4a115a060b83fddac` (pull request #35, documents and one README contract test; the product change is pull request #34, Claude Desktop identity for both installation forms); its `src` and `extension` trees are identical to the QA candidate `co3` (`5125977d2d5d8ed07234494ff9c4ee9c9e1a29b2`; documents and one README contract test differ). For the pull-request head, the build, safe tests, CodeQL and the managed suites passed in GitHub Actions (9 of 9 checks).
 > Isolated QA of `co3` on one computer ran the named Windows integration tests (13 of 13) and real-device cases with synthetic values and no country pack on: Claude Desktop was protected in both forms (MSIX 4.23118.1.0 and 19.39161.4.0, non-packaged 19.39161.4), as was the ChatGPT Store app; the standalone Claude Code command line 2.1.356, ChatGPT Classic, Antigravity and Notepad were left unchanged; all 11 expected values matched. The managed suites were not repeated in the QA account.
 > **Not verified:** the published ZIP itself on a real device, country-pack values in Claude Desktop, other windows the MSIX app opens, restarting the MSIX app on its own, the Chrome web path, Windows 10, and the v0.4.7-beta unverified items that this release does not touch.
 > O-3 remains open (see [release-gate.md](docs/release-gate.md)).
@@ -944,6 +944,18 @@ mean "works perfectly in every environment."
   processing on a real device, the Chrome web path and non-packaged Claude Desktop, which are implemented but not
   verified on a real device) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
 <!-- PROVENANCE_CHECKED 2026-12-17: the v0.4.4-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 56218b6) and a fresh download of the release ZIP (69,762,986 bytes, SHA-256 78ca70cf...0e42) against the .sha256 asset content. -->
+
+**v0.4.8-beta**
+
+- Published on GitHub Releases as a pre-release on December 23, 2026 (KST) (2026-12-23T08:59:41Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.4.8-beta>
+- Tagged commit: `495a6888478f75620a5682c4a115a060b83fddac` (a `main` commit)
+- Release ZIP `PRIVON-0.4.8-beta-win-x64.zip` (69,832,638 bytes) SHA-256:
+  `aadca49a7954b9f662c53eda3c32a86b5eff598fe1213cba31efc0fc19aff332`
+- The release was not marked as passing the full release gate. The open and unverified items (including the published
+  ZIP itself on a real device, country-pack values in Claude Desktop, other windows the MSIX app opens and the Chrome
+  web path) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
+<!-- PROVENANCE_CHECKED 2026-12-23: the v0.4.8-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 495a688) and a fresh download of the release ZIP (69,832,638 bytes, SHA-256 aadca49a...f332) against the .sha256 asset content. -->
 
 **v0.4.7-beta**
 
