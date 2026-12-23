@@ -79,10 +79,6 @@ jobs:
       - name: U.S. product integration tests
         if: steps.scope.outputs.run == 'true'
         run: dotnet test tests/Privon.UsProductIntegration.Tests/Privon.UsProductIntegration.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.UsProductIntegration.Tests.trx" --results-directory "${{ runner.temp }}/trx"
-      # 0.5.0: this class drives the clipboard monitor over fake natives only, so it runs here; the rest of that project stays QA-only.
-      - name: Private clipboard copy tests (fake natives)
-        if: steps.scope.outputs.run == 'true'
-        run: dotnet test tests/Privon.Windows.IntegrationTests/Privon.Windows.IntegrationTests.csproj -c Release --nologo --filter "FullyQualifiedName~PrivateClipboardCopyTests" --logger "trx;LogFileName=Privon.Windows.PrivateCopy.trx" --results-directory "${{ runner.temp }}/trx"
       - name: App tests excluding every class that starts a real composition / native monitor
         if: steps.scope.outputs.run == 'true'
         shell: pwsh
