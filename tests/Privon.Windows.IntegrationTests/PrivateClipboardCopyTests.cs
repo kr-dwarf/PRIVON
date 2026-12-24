@@ -10,8 +10,10 @@ public sealed class PrivateClipboardCopyTests
 
     private static (ClipboardChangeMonitor Monitor, FakeClipboardMonitorNative Native, FakeClipboardTextNative Text) Start()
     {
-        var native = new FakeClipboardMonitorNative { SequenceNumber = 10 };
+        // The production precondition of a write: text is on the clipboard (it was just read), and the read-back finds the format.
+        var native = new FakeClipboardMonitorNative { UnicodeTextAvailable = true, SequenceNumber = 10 };
         var text = new FakeClipboardTextNative();
+        text.SetUnicodeTextPayload("ORIGINAL-CLIPBOARD-TEXT");
         var foreground = new FakeForegroundTargetSource();   // reports the same process as Target
         var monitor = new ClipboardChangeMonitor(native, textNative: text, foregroundSource: foreground);
         monitor.Start();

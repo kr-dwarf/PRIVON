@@ -304,10 +304,15 @@ public sealed class UsAppCompositionOptInTests : IDisposable
             var outcome = processor.Process(ChatGpt, Snapshot(text));
 
             Assert.Equal(shipped.Result, outcome.Result);
-            Assert.Equal(shipped.WritePlan?.ReplacementText, outcome.WritePlan?.ReplacementText);
+            // Each composition has its own session, so the six letters differ (docs/restoration.md §3); everything else is equal.
+            Assert.Equal(WithoutSessionLetters(shipped.WritePlan?.ReplacementText), WithoutSessionLetters(outcome.WritePlan?.ReplacementText));
             Assert.Equal(shipped.DecisionPlan?.Items.Count, outcome.DecisionPlan?.Items.Count);
         }
     }
+
+    // A token without its session letters -- and a token that carries none is left as it is, so a missing suffix still shows.
+    private static string? WithoutSessionLetters(string? text) =>
+        text is null ? null : System.Text.RegularExpressions.Regex.Replace(text, "-[BCDFGHJKLMNPQRSTVWXZ]{6}\\]", "-S]");
 
     [Fact]
     public async Task OptIn_Level3StaysNeedsDecision_AndTheUsersProtectDecisionStillProducesTheAlias()
@@ -332,7 +337,7 @@ public sealed class UsAppCompositionOptInTests : IDisposable
         Assert.Equal(1, pending.Result.NeedsDecisionCount);
         Assert.Null(pending.WritePlan);
         Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
-        Assert.Equal("SSN: [SSN1]", Assert.Single(write.ReceivedReplacementTexts));
+        Assert.Matches("^SSN: \\[SSN1-[BCDFGHJKLMNPQRSTVWXZ]{6}\\]$", Assert.Single(write.ReceivedReplacementTexts));
     }
 
     [Fact]

@@ -299,15 +299,16 @@ public sealed class AplusIsolatedIntegrationTests
     public async Task A_SetClipboardData_that_keeps_failing_is_rolled_back_every_time_by_the_monitor_and_is_never_Verified()
     {
         using var rig = new Rig();
-        // every attempt: the protected text cannot be set (false), then the rollback of the original can (true). Four attempts.
-        rig.Text.QueueSetClipboardDataResults((false, 1418), (true, 0), (false, 1418), (true, 0), (false, 1418), (true, 0), (false, 1418), (true, 0));
+        // every attempt: the protected text cannot be set (false), then the rollback of the original can (true). Seven attempts (docs/restoration.md §10).
+        const int attempts = ClipboardPrivacyCoordinator.MaxAttemptsContractDefault;
+        rig.Text.QueueSetClipboardDataResults([.. Enumerable.Range(0, attempts).SelectMany(_ => new[] { (false, 1418), (true, 0) })]);
 
         rig.Copy(S0);
         await rig.WaitForAttemptsAsync(1);
 
         Assert.Equal(S0, await rig.ClipboardAsync());                       // the original is back, byte for byte: nothing was lost and nothing protected claims to be there
         var completions = rig.Events().Where(e => e.Kind == ClipboardWriteDiagnosticKind.WriteCompleted).ToList();
-        Assert.Equal(4, completions.Count);                                 // the coordinator's bounded autonomous retry
+        Assert.Equal(attempts, completions.Count);                          // the coordinator's bounded autonomous retry
         Assert.All(completions, c =>
         {
             Assert.Equal(ClipboardWriteOutcome.NativeFailure, c.Outcome);

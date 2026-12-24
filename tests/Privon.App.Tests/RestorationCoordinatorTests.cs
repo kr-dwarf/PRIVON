@@ -15,13 +15,14 @@ public sealed class RestorationCoordinatorTests
         public readonly ClipboardDecisionScopeLifecycle Lifecycle = new();
         public readonly FakeClipboardForegroundTrigger Foreground = new();
         public readonly FakeClipboardRetryDelay Delay = new();
+        public readonly FakeForegroundTargetCapture Capture = new();
         public readonly ClipboardPrivacyCoordinator Coordinator;
         public bool Paused;
 
         public Rig()
         {
             Coordinator = new ClipboardPrivacyCoordinator(
-                Transport, new FakeForegroundTargetCapture(), Processor, Write, Lifecycle, new FakeClipboardDecisionSessionPublisher(), new ClipboardOperationGate(),
+                Transport, Capture, Processor, Write, Lifecycle, new FakeClipboardDecisionSessionPublisher(), new ClipboardOperationGate(),
                 new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
                 foregroundTrigger: Foreground, retryDelay: Delay, isPaused: () => Paused);
             Transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, "synthetic"));
@@ -83,6 +84,30 @@ public sealed class RestorationCoordinatorTests
         rig.Coordinator.NoteOwnClipboardWrite(10);
         Assert.NotEqual(generation, rig.Lifecycle.CurrentGeneration);
         await Task.CompletedTask;
+    }
+
+    // 050co1 QA, 01:57: the supported app came to the front, PRIVON began to look at its own restored copy, and the user left before the read. The attempt ends
+    // unconfirmed (the copy does hold original values) and stays open: the next time the supported app comes to the front it is looked at again.
+    [Fact]
+    public async Task ASwitchAwayDuringTheReRead_LeavesTheCopyToBeLookedAtTheNextTime()
+    {
+        using var rig = new Rig();
+        rig.Coordinator.NoteOwnClipboardWrite(2);
+        rig.Transport.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.TargetUnavailable);
+        rig.Delay.BlockUntilReleased = true;
+        rig.Foreground.Raise();
+        Assert.True(rig.Delay.WaitUntilEntered(TimeSpan.FromSeconds(5)));
+        rig.Capture.SnapshotToReturn = new(IsResolved: true, ProcessId: 7, ProcessName: "synthetic-editor");   // the user left
+        rig.Delay.ReleaseNext();
+        await WaitUntil(() => rig.Transport.ReadCallCount == 1);
+        await Task.Delay(100);
+        Assert.Equal(0, rig.Processor.CallCount);
+
+        rig.Delay.BlockUntilReleased = false;
+        rig.Capture.SnapshotToReturn = new FakeForegroundTargetCapture().SnapshotToReturn;                     // back to the supported app
+        rig.Transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(2, true, "synthetic"));
+        rig.Foreground.Raise();
+        await WaitUntil(() => rig.Processor.CallCount == 1);
     }
 
     [Theory]
