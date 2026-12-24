@@ -5,7 +5,8 @@ internal readonly record struct FoundToken(int Start, int Length, PiiType Type, 
 
 internal static class AliasTokenScanner
 {
-    private const int MaxNumberDigits = 5;
+    // a session or a copy can number past 99,999; nine digits still fit the number
+    private const int MaxNumberDigits = 9;
 
     public static List<FoundToken> Scan(string text)
     {

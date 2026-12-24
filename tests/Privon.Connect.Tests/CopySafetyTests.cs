@@ -154,3 +154,37 @@ public sealed class CopySafetyTests
         Assert.Equal((ExportFailure.WriteFailed, 1), (export.Failure, export.NotRemoved));
     }
 }
+
+/// <summary>PRE06-05: numbers past five digits, a clock set back and settings put back the way they were.</summary>
+public sealed class SessionBoundaryConnectTests
+{
+    [Fact]
+    public void A_copy_token_keeps_its_form_past_five_digits() =>
+        Assert.Matches(ProtectedCopy.TokenPattern("BCDFGH"), "[전화번호100000-BCDFGH]");
+
+    [Fact]
+    public void An_allowance_does_not_come_back_when_the_settings_do()
+    {
+        var settings = "one";
+        var ledger = new PasteLedger(() => DateTimeOffset.UnixEpoch, () => settings);
+        ledger.Allow("x");
+
+        settings = "two";
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf("x")));
+        settings = "one";
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf("x")));
+    }
+
+    [Fact]
+    public void A_clock_set_back_does_not_lengthen_an_allowance()
+    {
+        var now = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var ledger = new PasteLedger(() => now);
+        ledger.Allow("x");
+
+        now -= TimeSpan.FromHours(1);
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf("x")));
+        now += TimeSpan.FromHours(1);
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf("x")));
+    }
+}

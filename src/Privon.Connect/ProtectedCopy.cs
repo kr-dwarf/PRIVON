@@ -61,7 +61,7 @@ public static class ProtectedCopy
     public static bool IsHistoryOrSettingsFolder(string name) => HistoryAndSettings.Contains(name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The placeholders of a copy look like the session's: [label number-six letters].</summary>
-    public static Regex TokenPattern(string letters) => new(@"\[[^\[\]\r\n]{1,24}?\d{1,5}-" + Regex.Escape(letters) + @"\]", RegexOptions.CultureInvariant);
+    public static Regex TokenPattern(string letters) => new(@"\[[^\[\]\r\n]{1,24}?\d{1,9}-" + Regex.Escape(letters) + @"\]", RegexOptions.CultureInvariant);
 
     public static CopyResult Create(
         IWorkspaceFiles files, string source, string destination, SensitiveScanner scan, ReplacementLanguage language, string letters, string id,

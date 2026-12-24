@@ -37,6 +37,33 @@ public sealed class RestorationCoreTests
     private const string Phone = "010-0000-1111";
 
     [Fact]
+    public void PRE06_05_ATokenPastFiveDigitsIsStillOneOfTheSessions()
+    {
+        var vault = Vault();
+        var map = vault.CreateAliasMap(ReplacementLanguage.ContractDefault);
+        AliasToken last = default;
+        for (int i = 0; i < 100_000; i++) last = map.GetOrAdd(new CanonicalValue(PiiType.Phone, $"p{i}"));
+
+        Assert.Equal(100_000, last.Number);
+        Assert.DoesNotContain("KRTWMB", vault.Mask($"앞 {last.Value} 뒤"));
+    }
+
+    [Fact]
+    public void PRE06_05_AClockSetBackEndsTheSessionInsteadOfLengtheningIt()
+    {
+        var clock = new Clock();
+        var vault = Vault(clock);
+        var (text, _) = Protect(vault, Phone);
+
+        clock.Now -= TimeSpan.FromSeconds(30);   // a small correction is left alone
+        Assert.False(vault.ExpireIfIdle());
+        clock.Now -= TimeSpan.FromHours(5);
+
+        Assert.True(vault.ExpireIfIdle());
+        Assert.Equal(0, vault.Plan(text).RestoredCount);
+    }
+
+    [Fact]
     public void M1_M2_TheSameValueKeepsItsToken_AcrossSeparateOperations()
     {
         var vault = Vault();
