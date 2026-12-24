@@ -85,7 +85,8 @@ const pastePageSource = `<!doctype html><meta charset="utf-8"><textarea id="area
   window.listeners = {};
   const add = window.addEventListener.bind(window);
   window.addEventListener = (type, listener, capture) => { if (type === "paste") window.listeners.paste = listener; else add(type, listener, capture); };
-  window.chrome = { runtime: { id: "self", sendMessage: null } };
+  window.chrome = { runtime: { id: "self", sendMessage: null },
+    storage: { local: { get: async () => ({ pasteCheck: true }) }, onChanged: { addListener: (f) => { window.switched = f; } } } };
 </script>
 <script src="/paste/gate.js"></script>
 <script src="/paste/paste.js"></script>
@@ -141,6 +142,21 @@ const pastePageSource = `<!doctype html><meta charset="utf-8"><textarea id="area
     await paste(area, "unchecked line");
     result.unchecked = area.value;
     result.notice = document.querySelector("[role=alert]")?.textContent.startsWith("PRIVON") ?? false;
+
+    // the answer comes after the user has gone to another field: nothing is put anywhere
+    const before = rich.textContent;
+    area.focus();
+    const late = paste(area, "checked line");
+    rich.focus();
+    await late;
+    result.moved = area.value === "" && rich.textContent === before;
+
+    // switched off, the script still in the page leaves the paste alone
+    window.switched({ pasteCheck: { newValue: false } }, "local");
+    let prevented = false;
+    await window.listeners.paste({ isTrusted: true, target: area, clipboardData: { getData: () => "unchecked line", types: ["text/plain"] },
+      preventDefault() { prevented = true; }, stopImmediatePropagation() {} });
+    result.off = prevented === false;
     result.ran = true;
   } catch (e) {
     result.errors.push(e.message);
@@ -203,6 +219,6 @@ test("the paste check allows a checked text into real elements and blocks an unc
   const result = await runInBrowser(browser, "/paste-page");
 
   assert.deepEqual(result, {
-    ran: true, errors: [], registered: ["paste/gate.js", "paste/paste.js"], area: "checked line", rich: "checked line", unchecked: "", notice: true,
+    ran: true, errors: [], registered: ["paste/gate.js", "paste/paste.js"], area: "checked line", rich: "checked line", unchecked: "", notice: true, moved: true, off: true,
   });
 });

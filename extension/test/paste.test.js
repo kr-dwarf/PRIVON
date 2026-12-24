@@ -122,7 +122,12 @@ test("the session asks with a hash and believes only its own verdict", async () 
 });
 
 test("no connection, a bad hash, a timeout and a disconnect all refuse", async () => {
-  assert.equal(await fakeSession({ connected: false }).session.checkPaste(HASH), false);
+  // never accepted: waited for until the time limit, then refused, and nothing but the greeting was sent
+  const silent = fakeSession({ connected: false });
+  const unanswered = silent.session.checkPaste(HASH);
+  silent.timers.at(-1)();
+  assert.equal(await unanswered, false);
+  assert.deepEqual(silent.posted.map((m) => m.type), ["Hello"]);
   assert.equal(await fakeSession().session.checkPaste("ABC"), false);
 
   const timed = fakeSession();
@@ -175,4 +180,66 @@ test("only this extension's own page script is answered", async () => {
   assert.deepEqual(await chrome.message({ type: "privon-paste-check", hash: HASH }, { id: "self" }), { allowed: true });
   assert.equal(await chrome.message({ type: "privon-paste-check", hash: HASH }, { id: "other" }), undefined);
   assert.equal(await chrome.message({ type: "something" }, { id: "self" }), undefined);
+});
+
+test("PRE06-03: switched off, an already open page is left to itself", async () => {
+  const log = [];
+  const handler = createPasteHandler({
+    hash: sha256Hex, ask: async () => false, insert: () => true, notify: (k) => log.push(k), isTrusted: () => true, isOn: () => false,
+  });
+  const event = pasteEvent("text");
+  await handler(event);
+  assert.equal(event.prevented, false);
+  assert.equal(event.stopped, false);
+  assert.deepEqual(log, []);
+});
+
+test("PRE06-03: a place that changed while the answer was awaited gets nothing", async () => {
+  let focused = "box";
+  const log = { inserted: [], notices: [] };
+  const handler = createPasteHandler({
+    hash: sha256Hex,
+    ask: async () => { focused = "other"; return true; },
+    insert: (_target, text) => { log.inserted.push(text); return true; },
+    notify: (kind) => log.notices.push(kind),
+    isTrusted: () => true,
+    place: () => { const at = focused; return () => focused === at; },
+  });
+  await handler(pasteEvent("text"));
+  assert.deepEqual(log.inserted, []);
+  assert.deepEqual(log.notices, ["moved"]);
+});
+
+test("PRE06-03: the options page is told what is really registered, also when registering fails", async () => {
+  const chrome = fakeChrome({ pasteCheck: true });
+  chrome.scripting.registerContentScripts = async () => { throw new Error("refused"); };
+  startPasteCheck(chrome, { checkPaste: async () => true });
+  assert.deepEqual(await chrome.message({ type: "privon-paste-state" }, { id: "self" }), { wanted: true, registered: false });
+
+  const working = fakeChrome({ pasteCheck: true });
+  startPasteCheck(working, { checkPaste: async () => true });
+  assert.deepEqual(await working.message({ type: "privon-paste-state" }, { id: "self" }), { wanted: true, registered: true });
+});
+
+test("PRE06-03: a paste that finds no accepted connection waits for one, within the same limit", async () => {
+  // the handshake has not been answered yet, as just after the worker was started again
+  const starting = fakeSession({ connected: false });
+  const first = starting.session.checkPaste(HASH);
+  starting.listeners.message({ v: 1, type: "HelloAck", accepted: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  const sent = starting.posted.at(-1);
+  assert.equal(sent.type, "PasteCheck");
+  starting.listeners.message({ v: 1, type: "PasteVerdict", id: sent.id, allowed: true });
+  assert.equal(await first, true);
+
+  // the connection dropped and the next attempt is still waiting its turn: a paste asks for it now
+  const dropped = fakeSession();
+  dropped.listeners.disconnect();
+  const before = dropped.posted.length;
+  const second = dropped.session.checkPaste(HASH);
+  assert.equal(dropped.posted.at(before).type, "Hello");
+  dropped.listeners.message({ v: 1, type: "HelloAck", accepted: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  dropped.listeners.message({ v: 1, type: "PasteVerdict", id: dropped.posted.at(-1).id, allowed: true });
+  assert.equal(await second, true);
 });

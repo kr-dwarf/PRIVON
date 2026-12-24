@@ -46,6 +46,7 @@ export class PrivonSession {
     this._port = null;
     this._handshakeAccepted = false;
     this._pasteChecks = new Map();
+    this._handshakeWaiters = new Set();
     this._pasteSequence = 0;
     this._reconnectAttempt = 0;
     this._reconnectHandle = null;
@@ -93,9 +94,10 @@ export class PrivonSession {
     this._disconnectPort();
   }
 
-  /** Resolves true only when the running PRIVON says this text was checked. No connection, a bad hash, no answer: false. */
+  /** Resolves true only when the running PRIVON says this text was checked. No connection, a bad hash, no answer: false. A connection that is
+   * being made (the worker just started, or a retry is waiting its turn) is waited for, inside the same time limit. */
   checkPaste(hash) {
-    if (!this.isConnected) return Promise.resolve(false);
+    if (this._stopped) return Promise.resolve(false);
     this._pasteSequence += 1;
     const id = `p${this._pasteSequence}`;
     let message;
@@ -108,8 +110,28 @@ export class PrivonSession {
     return new Promise((resolve) => {
       const timer = this._setTimeout(() => this._settlePaste(id, false), PASTE_CHECK_TIMEOUT_MS);
       this._pasteChecks.set(id, { resolve, timer });
-      this._sendToPort(message);
+      if (this.isConnected) {
+        this._sendToPort(message);
+        return;
+      }
+
+      this._handshakeWaiters.add(() => {
+        if (this._pasteChecks.has(id)) this._sendToPort(message);
+      });
+      if (this._port === null) {
+        if (this._reconnectHandle !== null) {
+          this._clearTimeout(this._reconnectHandle);
+          this._reconnectHandle = null;
+        }
+        this._connect();
+      }
     });
+  }
+
+  _sendWaitingPastes() {
+    const waiting = [...this._handshakeWaiters];
+    this._handshakeWaiters.clear();
+    for (const send of waiting) send();
   }
 
   _settlePaste(id, allowed) {
@@ -121,6 +143,7 @@ export class PrivonSession {
   }
 
   _refusePendingPastes() {
+    this._handshakeWaiters.clear();
     for (const id of [...this._pasteChecks.keys()]) this._settlePaste(id, false);
   }
 
@@ -162,6 +185,7 @@ export class PrivonSession {
       this._handshakeAccepted = true;
       this._reconnectAttempt = 0;
       this._stateMachine.requestRecompute(); // A) fresh Unresolved -> compute -> assert directly.
+      this._sendWaitingPastes();
       return;
     }
 

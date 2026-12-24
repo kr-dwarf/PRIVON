@@ -57,8 +57,14 @@ test("paste check: registered only by pasteRegistration.js, only its two files, 
 
   const pageFiles = ["gate.js", "paste.js"].map((f) => stripComments(fs.readFileSync(path.join(extensionRoot, "paste", f), "utf8")));
   assert.deepEqual(fs.readdirSync(path.join(extensionRoot, "paste")).sort(), ["gate.js", "paste.js"]);
-  for (const token of ["innerText", "innerHTML", ".value", "fetch(", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "chrome.storage", "console.", "querySelector"]) {
+  for (const token of ["innerText", "innerHTML", ".value", "fetch(", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "storage.sync", "storage.session", "storage.local.set", ".set(", "console.", "querySelector"]) {
     for (const content of pageFiles) assert.equal(content.includes(token), false, `forbidden token in the paste check: ${token}`);
+  }
+  // the one thing read from storage is the switch itself, so that a script left in an open page steps aside when it is turned off
+  for (const content of pageFiles) {
+    const reads = [...content.matchAll(/storage\??\.local\??\.get\(([^)]*)\)/g)].map((m) => m[1]);
+    for (const key of reads) assert.equal(key, '"pasteCheck"');
+    assert.equal((content.match(/storage\??\.local/g) ?? []).length, reads.length, "storage used for something other than reading the switch");
   }
 });
 
