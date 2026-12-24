@@ -553,4 +553,63 @@ public sealed class ConnectionTests
             Directory.Delete(elsewhere, recursive: true);
         }
     }
+
+    // PRE06 review F-1: a change that is reported as refused must not have happened.
+    [Fact]
+    public void A_file_another_program_wrote_and_still_reads_is_left_where_it_is()
+    {
+        var folder = Temp();
+        FileStream? reader = null;
+        try
+        {
+            var path = Path.Combine(folder, "settings.json");
+            File.WriteAllText(path, "{\"a\":1}");
+            var settings = new ClaudeSettingsFile(path)
+            {
+                BeforeSwap = () =>
+                {
+                    File.Delete(path);
+                    File.WriteAllText(path, "{\"theirs\":3}");
+                    reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                },
+            };
+
+            Assert.ThrowsAny<Exception>(() => settings.Write("{\"b\":2}", "{\"a\":1}"));
+
+            Assert.Equal("{\"theirs\":3}", File.ReadAllText(path));
+        }
+        finally
+        {
+            reader?.Dispose();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_backup_that_cannot_be_replaced_refuses_the_change_before_anything_changes()
+    {
+        var folder = Temp();
+        FileStream? backup = null, reader = null;
+        try
+        {
+            var path = Path.Combine(folder, "settings.json");
+            File.WriteAllText(path, "{\"a\":1}");
+            File.WriteAllText(path + ClaudeSettingsFile.BackupSuffix, "{}");
+            backup = new FileStream(path + ClaudeSettingsFile.BackupSuffix, FileMode.Open, FileAccess.Read, FileShare.Read);
+            // and, should the new file get in all the same, something reads it at once (a scanner), so it cannot be taken back
+            var settings = new ClaudeSettingsFile(path) { AfterSwap = () => reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read) };
+
+            Assert.ThrowsAny<Exception>(() => settings.Write("{\"b\":2}", "{\"a\":1}"));
+
+            Assert.Equal("{\"a\":1}", File.ReadAllText(path));
+            Assert.Empty(Directory.GetFiles(folder, "*.privon-tmp"));
+            Assert.Empty(Directory.GetFiles(folder, "*.privon-old"));
+        }
+        finally
+        {
+            backup?.Dispose();
+            reader?.Dispose();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

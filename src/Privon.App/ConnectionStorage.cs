@@ -169,6 +169,9 @@ internal sealed class ClaudeSettingsFile(string path)
     /// <summary>For tests: runs after the file was compared and before it is replaced, where another program could act.</summary>
     internal Action? BeforeSwap { get; set; }
 
+    /// <summary>For tests: runs right after the new file took the settings file's name.</summary>
+    internal Action? AfterSwap { get; set; }
+
     public string? Read() => File.Exists(path) ? File.ReadAllText(path) : null;
 
     /// <summary>Replaces the file only while it still says what was read, and only where its access rights can be kept: the settings can hold
@@ -208,6 +211,7 @@ internal sealed class ClaudeSettingsFile(string path)
                 throw;
             }
 
+            AfterSwap?.Invoke();
             try
             {
                 // a file deleted and written again in between is not the one that was compared
