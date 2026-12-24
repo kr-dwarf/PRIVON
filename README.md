@@ -268,6 +268,19 @@ adds commands to the tray menu. The full rules are in [docs/restoration.md](docs
 - **Pause protection for 10 minutes** — nothing is checked while paused; the tray says so.
 - Original values are kept in memory only. They are never written to disk, a log or a notification.
 
+### App connections (v0.5.1-beta, in preparation)
+
+v0.5.1-beta is **in preparation and not published**. It adds three ways to use PRIVON besides the clipboard, under
+**AI tools and files** in the tray menu. The full rules and limits are in [docs/app-connections.md](docs/app-connections.md).
+
+- **Protected copy of a folder** — a copy in which detected values are placeholders, for an AI tool to work in. The original is only
+  read. Files that cannot be checked (not text, too large, links, `.git`, `.claude`, names holding a value) are left out.
+- **Export** — writes the AI tool's work to an empty folder you choose, with your values read back from the unchanged originals.
+  Highest-sensitivity values and values inside links stay placeholders unless you tick them.
+- **Claude Code connection** (2.1.295 or later) — official hooks that block prompts, `@` files and the Read, Grep, Write and Edit tools
+  when a value would be exposed. **Not covered:** output of shell commands, MCP and web tools, and files Claude Code loads by itself.
+- **Chrome paste check** (extension option, off by default) — allows a paste on a supported site only when PRIVON has checked that text.
+
 ### Replacement language (v0.4.9-beta)
 
 **Replacement Language** in Settings chooses the labels written in place of protected values: Korean (default,

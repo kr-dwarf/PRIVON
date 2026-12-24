@@ -47,3 +47,10 @@ Enter 단독 전송 차단은 기술적으로 PASS했지만, 마우스로 Send �
 - 검출 라이브러리는 그대로 호출마다 새 `AliasMap`을 쓸 수 있다. 앱 조립은 `Privon.Detection.Restoration.SessionVault` 하나가 번호를 세션 동안 유지하고, 검출 전에 그 세션의 표시를 가린다.
 - 원래 값의 쓰기는 `ClipboardChangeMonitor.WritePrivateTextIfSequenceMatchesAsync`(제외 형식과 PRIVON 표식), 회수는 `ReplacePrivateCopyAsync`(표식이 있을 때만)를 쓴다. 둘 다 기존 쓰기와 같은 소유 스레드와 가드를 거친다.
 - 앱: `RestorationController`(동작), `RestorationUiCoordinator`·`RestoreWindow`(화면), `ProtectionPause`. 화면 문구의 한국어는 `KoreanText`·`Ui.T`로 그릴 때만 바꾼다. 계약: [restoration.md](restoration.md).
+
+## 정정 및 보충 (0.5.1) — 위 결정은 변경하지 않는다
+
+- `Privon.Connect`(순수 관리 코드): 보호 사본·내보내기, Claude Code 훅 판정과 설정 편집, 붙여넣기 지문 기록, 훅 중계 프레임. 파일·검출·저장은 앱이 넣어 준다.
+- 판정은 앱의 `ClipboardPrivacyProcessor.FindSensitive` 하나다(클립보드와 같은 평가, 표시 부여 없음).
+- 훅은 `PRIVON.exe --hook claude-code`가 현재 사용자 전용 명명 파이프로 실행 중인 PRIVON에 전달한다. 전달하지 못하면 종료 코드 2.
+- 웹 프로토콜에 `PasteCheck`·`PasteVerdict` 두 메시지(해시와 판정만). 계약: [app-connections.md](app-connections.md).

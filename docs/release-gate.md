@@ -944,3 +944,12 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - 병합: PR #39 squash → `main` `aa4a21b75a7aecef1e58e60dfe68ab3baab904ca`(트리 = 검토한 head, main CI·CodeQL 성공).
 - 공개: [v0.5.0-beta](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.5.0-beta) pre-release, 2026-12-24T03:33:39Z, tag → `aa4a21b`. ZIP 69,876,697 bytes, SHA-256 `621387fecea38249915763c8cc70c893dfd3a5004fc522552d108b12f0d6d3c0`, ProductVersion `0.5.0-beta+aa4a21b…`, 12개 파일(QA 후보 `co1`과 `PRIVON.exe`만 다름). 공개 뒤 로그인 없이 다시 내려받아 대조.
 - 공개 ZIP의 실기기 실행은 `NOT_RUN`. 위의 미검증 항목과 계정 절차 이탈, 기존 OPEN/HOLD는 유지한다.
+
+## 0.5.1 — 앱 연결
+
+**구현·검증 진행 중이며 병합·공개는 승인되지 않았다.** Controller 착수 승인 2026-12-24. 기준 `main` `cfd5291`, 브랜치 `feat/0.5.1-app-connections`, Draft PR #41. 계약과 시험 기대값: [app-connections.md](app-connections.md).
+
+- 범위: 공통 연결 규격, 보호 파일 사본·내보내기, Claude Code 공식 훅, Chrome 붙여넣기 확인(선택). 지연 렌더링은 비출고 실험 도구만 만들었고 **채택하지 않았다**(실험 `NOT_RUN`).
+- 다른 CLI(Gemini·Copilot·Codex)는 연결하지 않는다(app-connections §4의 이유). 화면 잠금 뒤 다시 잇기는 내보내기가 원본을 다시 읽는 방식으로 해결했다(원래 값 비저장).
+- 실기기 확인은 모두 `NOT_RUN`: 트레이 메뉴와 폴더 대화상자, 실제 Claude Code 훅, 실제 Chrome(기존 G3 미검증 포함), 붙여넣기 삽입, 지연 렌더링 실험.
+- 확장 프로그램 0.5.1은 권한 `scripting`·`storage`가 늘었다. Chrome Web Store 게시는 Controller 작업이며 이 릴리스에 포함되지 않는다.
