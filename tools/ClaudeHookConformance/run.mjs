@@ -89,7 +89,11 @@ function runClaude(args, cwd, env) {
   });
 }
 
-const quote = (text) => `"${text.replace(/"/g, '\\"')}"`;
+// The prompts are fixed texts of this file. Rather than escaping for the shell, one that would need it is refused.
+const quote = (text) => {
+  if (/["\\%^&|<>!]/.test(text)) throw new Error("this prompt cannot be passed to the shell as it is");
+  return `"${text}"`;
+};
 
 // the "@" setting exists from 2.1.299 on; below it, only the prompt check stands between an "@" file and the model
 const version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(claude, ["--version"], { shell: true }).stdout.toString()).slice(1).map(Number);
