@@ -190,6 +190,30 @@ public static class WebFrameDecoder
             OriginResolution? originResolution = null;
             string? origin = null;
             string? nonce = null;
+            string? id = null;
+            string? hash = null;
+            bool? verdict = null;
+
+            if (allowed.Contains("id"))
+            {
+                if (fields["id"].ValueKind != JsonValueKind.String || fields["id"].GetString() is not { } value || !IsPasteId(value))
+                    return WebFrameDecodeStatus.InvalidValue;
+                id = value;
+            }
+
+            if (allowed.Contains("hash"))
+            {
+                if (fields["hash"].ValueKind != JsonValueKind.String || fields["hash"].GetString() is not { } value || !IsPasteHash(value))
+                    return WebFrameDecodeStatus.InvalidValue;
+                hash = value;
+            }
+
+            if (allowed.Contains("allowed"))
+            {
+                if (fields["allowed"].ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return WebFrameDecodeStatus.InvalidValue;
+                verdict = fields["allowed"].ValueKind == JsonValueKind.True;
+            }
 
             if (allowed.Contains("accepted"))
             {
@@ -238,7 +262,7 @@ public static class WebFrameDecoder
                     return WebFrameDecodeStatus.InvalidValue;
             }
 
-            message = new WebProtocolMessage(messageType, accepted, focus, originResolution, origin, nonce);
+            message = new WebProtocolMessage(messageType, accepted, focus, originResolution, origin, nonce) { Id = id, Hash = hash, Allowed = verdict };
             return WebFrameDecodeStatus.Ok;
         }
     }
@@ -253,12 +277,19 @@ public static class WebFrameDecoder
             case "StateAssert": type = WebProtocolMessageType.StateAssert; return true;
             case "ChallengeRequest": type = WebProtocolMessageType.ChallengeRequest; return true;
             case "ChallengeResponse": type = WebProtocolMessageType.ChallengeResponse; return true;
+            case "PasteCheck": type = WebProtocolMessageType.PasteCheck; return true;
+            case "PasteVerdict": type = WebProtocolMessageType.PasteVerdict; return true;
             default: type = default; return false;
         }
     }
 
     // Exact-string matching, deliberately not Enum.Parse -- see this type's own
     // EXPLICIT_ENUM_MATCHING doc.
+    internal static bool IsPasteId(string value) =>
+        value.Length is > 0 and <= 16 && value.All(c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9'));
+
+    internal static bool IsPasteHash(string value) => value.Length == 64 && value.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
+
     private static bool TryParseFocus(JsonElement element, out BrowserFocus value)
     {
         value = default;
@@ -337,6 +368,10 @@ public static class WebFrameDecoder
             (["nonce"], new HashSet<string>(StringComparer.Ordinal) { "nonce" }),
         WebProtocolMessageType.ChallengeResponse =>
             (["nonce", "focus", "originResolution"], new HashSet<string>(StringComparer.Ordinal) { "nonce", "focus", "originResolution", "origin" }),
+        WebProtocolMessageType.PasteCheck =>
+            (["id", "hash"], new HashSet<string>(StringComparer.Ordinal) { "id", "hash" }),
+        WebProtocolMessageType.PasteVerdict =>
+            (["id", "allowed"], new HashSet<string>(StringComparer.Ordinal) { "id", "allowed" }),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 }

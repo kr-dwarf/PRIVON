@@ -23,6 +23,11 @@ internal sealed class WebChannelManager
         _registry = registry;
     }
 
+    /// <summary>0.5.1: answers "was this pasted text checked?". Set once by the composition; without it every paste check is refused.</summary>
+    public Func<string, Task<bool>>? PasteCheck { get; set; }
+
+    public Task<bool> CheckPasteAsync(string hash) => PasteCheck is { } check ? check(hash) : Task.FromResult(false);
+
     public void BeginShutdown()
     {
         lock (_gate)

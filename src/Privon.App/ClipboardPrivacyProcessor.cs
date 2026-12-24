@@ -1,3 +1,4 @@
+using Privon.Connect;
 using Privon.Core;
 using Privon.Detection;
 using Privon.Detection.Restoration;
@@ -127,6 +128,9 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     // 0.5.0 (docs/restoration.md §2): the running app's session memory. Null (every test that does not ask for it) keeps the earlier behaviour: a fresh alias map per call.
     private readonly SessionVault? _vault;
 
+    // 0.5.1 (docs/app-connections.md §5): the texts that may be pasted in Chrome when its paste check is on. Null keeps the earlier behaviour.
+    internal PasteLedger? PasteLedger { get; set; }
+
     public ClipboardPrivacyProcessor(
         ITrustExceptionProvider trustExceptionProvider,
         IProtectionCategorySettingsProvider? categorySettingsProvider = null,
@@ -246,7 +250,11 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     }
 
     private ClipboardWritePlan Plan(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments) =>
-        new(writtenText, _vault is null ? null : () => ConfirmWritten(rawText, writtenText, assignments));
+        new(writtenText, _vault is null && PasteLedger is null ? null : () =>
+        {
+            ConfirmWritten(rawText, writtenText, assignments);
+            PasteLedger?.Allow(writtenText);
+        });
 
     public ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
@@ -275,6 +283,10 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         // NEEDSDECISION_BLOCKS_REPLACEMENT (frozen): any NeedsDecision candidate blocks
         // AliasReplacer entirely -- this attempt yields a DecisionPlan for the candidates that
         // need one instead, and never a write plan. (041-JP-TRIGGER-23: the one revision is TryBuildAutoProtectPlan, below.)
+        // 0.5.1: a text with nothing to protect may be pasted; one that needs protection or a decision may not (the protected text is allowed once written).
+        if (result.NeedsDecisionCount > 0 || result.ProtectCount > 0) PasteLedger?.Forbid(snapshot.Text);
+        else PasteLedger?.Allow(snapshot.Text);
+
         if (result.NeedsDecisionCount > 0)
         {
             var decisionPlan = BuildDecisionPlan(assignments!);
@@ -458,24 +470,26 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     /// itself is constructed here, used, and discarded -- it is NEVER part of this return value
     /// and never escapes this method in any other way either.
     /// </summary>
-    internal (ClipboardPrivacyProcessingResult Result, IReadOnlyList<AliasAssignment>? Assignments) ProcessWithAssignments(
-        ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot, ReplacementLanguage? language = null)
+    /// <summary>The policy's answer for one text: every candidate with its final disposition. Null when nothing was detected.</summary>
+    private sealed record Evaluation(
+        IReadOnlyList<CandidatePolicyDecision> Decisions, int CandidateCount, int TrustedCount, int ProtectCount, int NeedsDecisionCount, int BypassCount);
+
+    private Evaluation? Evaluate(string text)
     {
         var pipeline = _pipeline
             ?? _pipelineSource!()
             ?? throw new InvalidOperationException("The detection pipeline source returned no pipeline.");
         // 0.5.0: tokens this session issued are read in their plain form; spans come back in the positions of the text as copied, which replacement below uses.
-        var detectionResult = _vault is null ? pipeline.Detect(snapshot.Text) : _vault.Detect(snapshot.Text, pipeline.Detect);
+        var detectionResult = _vault is null ? pipeline.Detect(text) : _vault.Detect(text, pipeline.Detect);
 
         // NO_PII fast path (Phase 3B STEP7 audit's LOAD_TIMING finding): the trust/exception
         // provider is never touched when nothing was detected -- no DPAPI/AES-GCM/file IO, and
         // no sensitive canonical trust/exception values ever enter memory for an attempt that
         // has nothing to evaluate them against. CandidatePolicyEvaluator/AliasAssigner are
         // likewise never reached -- there is nothing for either to act on.
-        if (detectionResult.Candidates.Count == 0 && _vault?.ContainsUserValue(snapshot.Text) != true)
+        if (detectionResult.Candidates.Count == 0 && _vault?.ContainsUserValue(text) != true)
         {
-            var zero = new ClipboardPrivacyProcessingResult(CandidateCount: 0, TrustedCount: 0, ProtectCount: 0, NeedsDecisionCount: 0, BypassCount: 0);
-            return (zero, null);
+            return null;
         }
 
         var trust = _trustExceptionProvider.Load();
@@ -516,7 +530,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
 
         // 0.5.0 (docs/restoration.md §7): the values the user added. Added after the category and exception stages, so neither switches them off.
         int detectedCount = decisions.Count;
-        if (_vault is not null) decisions = _vault.AddUserValueDecisions(snapshot.Text, decisions);
+        if (_vault is not null) decisions = _vault.AddUserValueDecisions(text, decisions);
 
         // Counted from the FINAL (post-category, post-user-exception) decisions, not
         // baseDecisions/categoryDecisions -- these counts drive NEEDSDECISION_BLOCKS_REPLACEMENT/
@@ -546,16 +560,32 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
                 throw new InvalidOperationException("A candidate that must be protected or decided carries no canonical value; the attempt is ended before any plan or write.");
         }
 
+        return new Evaluation(
+            decisions, detectionResult.Candidates.Count + (decisions.Count - detectedCount), trustedCount, protectCount, needsDecisionCount, bypassCount);
+    }
+
+    /// <summary>0.5.1 (docs/app-connections.md §1): what a connection must protect in a text -- the candidates the policy protects or would ask about.
+    /// The same chain as the clipboard, with no alias, plan, prompt or write.</summary>
+    internal IReadOnlyList<CandidatePolicyDecision> FindSensitive(string text) =>
+        Evaluate(text) is { } evaluation ? [.. evaluation.Decisions.Where(d => d.Disposition != CandidateDisposition.Bypass)] : [];
+
+    internal (ClipboardPrivacyProcessingResult Result, IReadOnlyList<AliasAssignment>? Assignments) ProcessWithAssignments(
+        ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot, ReplacementLanguage? language = null)
+    {
+        if (Evaluate(snapshot.Text) is not { } evaluation)
+            return (new ClipboardPrivacyProcessingResult(CandidateCount: 0, TrustedCount: 0, ProtectCount: 0, NeedsDecisionCount: 0, BypassCount: 0), null);
+
         // ALIAS_MAP_LIFETIME_FOR_CLIPBOARD (Phase 3B STEP11 audit, frozen): PER_PROCESS_ATTEMPT
         // -- a brand-new AliasMap for this call only, never a field anywhere. It retains real
         // canonical PII internally for as long as it is reachable, so it must never outlive this
         // method; it is used here and nowhere else, and this local variable is the map's only
         // reference.
         var aliasMap = CreateAliasMap(language ?? CurrentReplacementLanguage());
-        var assignments = AliasAssigner.Assign(decisions, aliasMap);
+        var assignments = AliasAssigner.Assign(evaluation.Decisions, aliasMap);
 
         var result = new ClipboardPrivacyProcessingResult(
-            detectionResult.Candidates.Count + (decisions.Count - detectedCount), trustedCount, protectCount, needsDecisionCount, bypassCount);
+            evaluation.CandidateCount, evaluation.TrustedCount, evaluation.ProtectCount, evaluation.NeedsDecisionCount, evaluation.BypassCount);
+
         return (result, assignments);
     }
 }

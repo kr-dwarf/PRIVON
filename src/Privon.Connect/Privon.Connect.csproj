@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 0.5.1 app connections (docs/app-connections.md): pure managed rules for the protected file copy, the export, the Claude Code hook
+       and the paste ledger. Files, detection and storage are handed in by the app, so every rule here is tested without a disk. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Privon.Core\Privon.Core.csproj" />
+    <ProjectReference Include="..\Privon.Detection\Privon.Detection.csproj" />
+  </ItemGroup>
+
+</Project>

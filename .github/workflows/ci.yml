@@ -57,6 +57,8 @@ jobs:
       # use no PrivonLocalStore, ProtectedData, Clipboard, Registry or window APIs.
       - name: Core tests
         run: dotnet test tests/Privon.Core.Tests/Privon.Core.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.Core.Tests.trx" --results-directory "${{ runner.temp }}/trx"
+      - name: App connection rules (files, hook and paste ledger are handed in; no disk, store or registry)
+        run: dotnet test tests/Privon.Connect.Tests/Privon.Connect.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.Connect.Tests.trx" --results-directory "${{ runner.temp }}/trx"
       - name: Detection tests
         run: dotnet test tests/Privon.Detection.Tests/Privon.Detection.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.Detection.Tests.trx" --results-directory "${{ runner.temp }}/trx"
       - name: U.S. SSN tests

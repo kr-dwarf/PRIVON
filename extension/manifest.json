@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "PRIVON",
-  "version": "0.3.2",
-  "description": "PRIVON mechanical browser authorization runtime. No page content, DOM, or clipboard access of any kind.",
-  "permissions": ["nativeMessaging"],
+  "version": "0.5.1",
+  "description": "PRIVON browser companion. Reads no page content. An optional paste check, off by default, fingerprints pasted text locally.",
+  "permissions": ["nativeMessaging", "scripting", "storage"],
   "host_permissions": [
     "https://chatgpt.com/*",
     "https://claude.ai/*",
@@ -21,5 +21,6 @@
     "48": "icons/privon-48.png",
     "128": "icons/privon-128.png"
   },
+  "options_ui": { "page": "options/options.html", "open_in_tab": true },
   "minimum_chrome_version": "116"
 }
