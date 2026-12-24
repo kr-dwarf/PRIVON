@@ -16,6 +16,6 @@ public sealed class UkRegexStartupTests
         var regex = UkPatterns.Make("[0-9]{3}[ ]x", ignoreCase);
         Assert.Equal(RegexOptions.None, regex.Options & RegexOptions.Compiled);
         Assert.NotEqual(Timeout.InfiniteTimeSpan, regex.MatchTimeout);        // the match timeout (fail-closed on a runaway expression) stays
-        Assert.True(regex.IsMatch("123 x"));
+        Assert.Matches(regex, "123 x");
     }
 }

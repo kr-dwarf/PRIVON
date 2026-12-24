@@ -423,7 +423,7 @@ public sealed class UsOptInCompositionChainTests : IDisposable
         Assert.Equal(ProtectionState.Error, rig.Tray.ProtectionStatusHistory[^1].Presentation.State);
         Assert.Single(rig.Tray.ProtectionStatusHistory, h => h.Notify);                 // one warning balloon, as before
         Assert.Equal(statusCalls, rig.Tray.ProtectionStatusHistory.Count);              // the readiness line never touched the protection surface
-        Assert.False(rig.Tray.CurrentUsReadiness!.Detail.Contains("remain on the clipboard"));
+        Assert.DoesNotContain("remain on the clipboard", rig.Tray.CurrentUsReadiness!.Detail);
     }
 
     [Fact]

@@ -86,6 +86,7 @@ public sealed class UsDocumentIdExecutionPathTests : IDisposable
     [MemberData(nameof(NewTexts))]
     public void WhileADecisionIsPending_NoAliasExistsForTheNewTypes(string text, PiiType type)
     {
+        Assert.True(Enum.IsDefined(type));
         var (_, assignments) = UsProcessor().ProcessWithAssignments(ChatGpt, Snapshot(text));
 
         Assert.Null(Assert.Single(assignments!).Alias);

@@ -338,7 +338,7 @@ public class Bug002AutonomousRetryTests
         Assert.Equal(1, h.Lifecycle.CompleteEvaluationCallCount);
     }
 
-    // RED-005: repeated Busy exhausts the exact budget -- 4 attempts, 3 delays, no fifth, no fake success.
+    // RED-005: repeated Busy exhausts the exact budget -- 7 attempts and 6 delays since 0.5.0 (docs/restoration.md §10), nothing further, no fake success.
     [Fact]
     public async Task Red005_RepeatedBusy_ExhaustsExactBudgetWithoutFakingSuccess()
     {
@@ -348,20 +348,20 @@ public class Bug002AutonomousRetryTests
 
         h.Transport.RaiseChanged(TextNotification);
 
+        const int attempts = ClipboardPrivacyCoordinator.MaxAttemptsContractDefault;
         Assert.True(
-            await WaitUntilAsync(() => h.Transport.ReadCallCount >= 4),
-            "RED-005: only one attempt was ever made for a persistently Busy clipboard -- the bounded " +
-            "4-attempt autonomous retry budget does not exist.");
+            await WaitUntilAsync(() => h.Transport.ReadCallCount >= attempts),
+            "RED-005: the bounded autonomous retry budget was not used for a persistently Busy clipboard.");
 
         Assert.True(
             await WaitUntilFirstItemFullyFinishedAsync(h),
             "The retry loop never released the operation gate -- cannot prove the budget terminated.");
 
-        Assert.Equal(4, h.Transport.ReadCallCount);
-        Assert.Equal(3, h.RetryDelay.CallCount);
-        Assert.All(h.RetryDelay.RequestedDurations, d => Assert.Equal(ContractRetryDelay, d));
+        Assert.Equal(7, h.Transport.ReadCallCount);
+        Assert.Equal(6, h.RetryDelay.CallCount);
+        Assert.Equal(ClipboardPrivacyCoordinator.RetryDelaysContractDefault, h.RetryDelay.RequestedDurations);
         // One Abandon per attempt, made by the single-attempt pipeline -- the controller adds none.
-        Assert.Equal(4, h.Lifecycle.AbandonEvaluationCallCount);
+        Assert.Equal(7, h.Lifecycle.AbandonEvaluationCallCount);
         Assert.Equal(0, h.Lifecycle.CompleteEvaluationCallCount);
         Assert.Equal(0, h.WriteTransport.CallCount);
         Assert.Equal(0, h.VerificationHandoff.CallCount);

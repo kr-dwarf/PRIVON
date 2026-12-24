@@ -98,8 +98,19 @@ public partial class App : System.Windows.Application
         _uiBridge = uiBridge;
     }
 
+    // 0.5.0: a logoff or shutdown must not leave original values on the clipboard or in memory.
+    protected override void OnSessionEnding(System.Windows.SessionEndingCancelEventArgs e)
+    {
+        _composition?.EndSession();
+        base.OnSessionEnding(e);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        // 0.5.0 (docs/restoration.md §6): take back copies of original values first. The tray is about to go away, so a failure is said in a window.
+        if (_composition?.EndSession() == true)
+            System.Windows.MessageBox.Show(RestorationPresenter.Notice(RestorationNotice.CopyMayRemain), "PRIVON", MessageBoxButton.OK, MessageBoxImage.Warning);
+
         // SHUTDOWN_ORDER (Phase 3C STEP40 instruction, extended Phase 0.2I): the UI/tray surface is
         // torn down first -- prevents any new decision-prompt dispatch, closes any
         // currently-visible prompt, removes the tray icon -- strictly before the composition root's

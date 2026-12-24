@@ -1,4 +1,5 @@
 using System.IO;
+using Privon.Detection.Restoration;
 using System.Runtime.ExceptionServices;
 using Privon.BrProductIntegration;
 using Privon.CaProductIntegration;
@@ -257,6 +258,11 @@ internal sealed class PrivonAppComposition : IDisposable
     private PrivonLocalStore? _store;
     private ProtectionCategorySettingsService? _categorySettingsService;
     private ReplacementLanguageService? _replacementLanguageService;
+    private UiLanguageService? _uiLanguageService;
+    private SessionVault? _sessionVault;
+    private RestorationController? _restoration;
+    private ProtectionPause? _protectionPause;
+    private System.Threading.Timer? _idleTimer;
 
     // PRIVON 0.4.0 T-1 -- EXPLICIT OPT-IN (false unless a gated owner or the experimental host asks for it): offer the United States ON/OFF choice in Settings. Only when set does
     // BuildGraph create the service that stores it (over the SAME store instance as the other services); otherwise Settings shows no country control.
@@ -571,6 +577,12 @@ internal sealed class PrivonAppComposition : IDisposable
     internal ProtectionCategorySettingsService? CategorySettingsService => _categorySettingsService;
     internal ReplacementLanguageService? ReplacementLanguageService => _replacementLanguageService;
 
+    internal RestorationController? Restoration => _restoration;
+
+    internal UiLanguageService? UiLanguageService => _uiLanguageService;
+
+    internal ProtectionPause? ProtectionPause => _protectionPause;
+
     /// <summary>The United States choice service, or <see langword="null"/> unless the explicit internal opt-in was given (then Settings shows no country control).</summary>
     internal CountryChoiceService? CountryChoices => _countryChoiceService;
 
@@ -644,6 +656,11 @@ internal sealed class PrivonAppComposition : IDisposable
         // channel host server consults the exact same channel truth as the already-composed
         // _webAuthorizationSource above.
         _webServer = WebServerRuntime.StartOrNull(_webRegistry!, _webManager!);
+
+        // 0.5.0: a copy of original values left by an earlier run is removed, and an unused session ends on time.
+        _ = _restoration!.CleanUpLeftoverAsync();
+        var vault = _sessionVault!;
+        _idleTimer = new System.Threading.Timer(_ => vault.ExpireIfIdle(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
     }
 
     // Constructs the complete object graph -- store/processor first (so a storage-construction
@@ -663,9 +680,14 @@ internal sealed class PrivonAppComposition : IDisposable
         var categorySettingsProvider = new ProtectionCategorySettingsProvider(store);
         var userExceptionProvider = new UserExceptionProvider(store);
         _replacementLanguageService = new ReplacementLanguageService(store);
+        _uiLanguageService = new UiLanguageService(store);
+        Ui.Language = _uiLanguageService.Load();
+        // 0.5.0 (docs/restoration.md §2): one session memory for this run, never stored.
+        _sessionVault = new SessionVault();
+        _protectionPause = new ProtectionPause();
         var processor = _detectionPipelineSource is null
-            ? new ClipboardPrivacyProcessor(trustExceptionProvider, categorySettingsProvider, userExceptionProvider, _replacementLanguageService)
-            : new ClipboardPrivacyProcessor(_detectionPipelineSource, trustExceptionProvider, categorySettingsProvider, userExceptionProvider, _replacementLanguageService);
+            ? new ClipboardPrivacyProcessor(trustExceptionProvider, categorySettingsProvider, userExceptionProvider, _replacementLanguageService, _sessionVault)
+            : new ClipboardPrivacyProcessor(_detectionPipelineSource, trustExceptionProvider, categorySettingsProvider, userExceptionProvider, _replacementLanguageService, _sessionVault);
 
         // PRIVON v0.2.1 Gate 3C -- the SAME store instance backs both the read-only providers above
         // (consumed by the clipboard-privacy pipeline) and these mutation-capable services (consumed
@@ -757,7 +779,13 @@ internal sealed class PrivonAppComposition : IDisposable
             diagnostics: (IClipboardDiagnosticRecorder?)_protectionStatus ?? _diagnostics,
             foregroundTrigger: foregroundTrigger,
             webAuthorizationSource: _webAuthorizationSource,
-            intakeDiagnostics: _enableDiagnostics);
+            intakeDiagnostics: _enableDiagnostics,
+            isPaused: () => _protectionPause?.IsPaused == true);
+
+        var coordinator = _coordinator;
+        _restoration = new RestorationController(
+            _sessionVault, _operationGate, _targetCapture, readTransport, new MonitorPrivateClipboard(_monitor), coordinator.NoteOwnClipboardWrite);
+        _protectionPause.Resumed += (_, _) => coordinator.Reevaluate();
 
         _resolver = new ClipboardDecisionActionResolver(
             _operationGate,
@@ -785,6 +813,27 @@ internal sealed class PrivonAppComposition : IDisposable
     {
         _lifecycle!.Reset();
         _verifier!.InvalidatePending();
+        EndSessionMemory();
+    }
+
+    // 0.5.0 (docs/restoration.md §2, §6): a lock, a logoff and an exit drop the session memory; every copy of original values PRIVON placed is taken back
+    // (that part runs on its own, so the lock callback does not wait for the clipboard). A pause ends too -- after the memory, so the look it asks for sees none.
+    private void EndSessionMemory()
+    {
+        _sessionVault?.Clear();
+        _protectionPause?.Resume();
+    }
+
+    /// <summary>
+    /// 0.5.0: the user session or PRIVON is ending. Waits, for a bounded time, until copies of original values are taken back. True when one may still be on the
+    /// clipboard, so the caller can tell the user while it still can.
+    /// </summary>
+    internal bool EndSession()
+    {
+        EndSessionMemory();
+        if (_restoration is not { } restoration) return false;
+        bool finished = restoration.WaitForCleanupAsync().Wait(TimeSpan.FromSeconds(3));
+        return !finished || restoration.HoldsCopy;
     }
 
     // STARTUP_FAILURE_ROLLBACK -- every step independently swallowed (the ORIGINAL startup exception,
@@ -802,6 +851,9 @@ internal sealed class PrivonAppComposition : IDisposable
             _sessionLockNotification.Locked -= OnSessionLocked;
             _sessionLockNotification.Stop();
         });
+        Safe(() => _restoration?.Dispose());
+        Safe(() => _protectionPause?.Dispose());
+        Safe(() => _idleTimer?.Dispose());
         Safe(() => _coordinator?.Dispose());
         Safe(() => _verifier?.InvalidatePending());
         Safe(() => _lifecycle?.Reset());
@@ -815,6 +867,10 @@ internal sealed class PrivonAppComposition : IDisposable
         Safe(() => _protectionStatus?.Dispose());
 
         _coordinator = null;
+        _restoration = null;
+        _protectionPause = null;
+        _sessionVault = null;
+        _idleTimer = null;
         _epochTracker = null;
         _resolver = null;
         _sessionPublisher = null;
@@ -825,6 +881,7 @@ internal sealed class PrivonAppComposition : IDisposable
         _diagnostics = null;
         _categorySettingsService = null;
         _replacementLanguageService = null;
+        _uiLanguageService = null;
         _userExceptionService = null;
         _countryChoiceService = null;
         _store = null;
@@ -868,6 +925,10 @@ internal sealed class PrivonAppComposition : IDisposable
             _sessionLockNotification.Locked -= OnSessionLocked;
             _sessionLockNotification.Stop();
         });
+        Step(() => _ = EndSession());   // while the clipboard monitor still runs
+        Step(() => _restoration?.Dispose());
+        Step(() => _protectionPause?.Dispose());
+        Step(() => _idleTimer?.Dispose());
         Step(() => _coordinator?.Dispose());
         Step(() => _verifier?.InvalidatePending());
         Step(() => _lifecycle?.Reset());

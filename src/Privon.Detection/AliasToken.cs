@@ -6,4 +6,4 @@ namespace Privon.Detection;
 /// original canonical PII value -- <see cref="Value"/> is only ever the display token text
 /// itself, never the thing it stands in for.
 /// </summary>
-public readonly record struct AliasToken(PiiType PiiType, int Number, string Value);
+public readonly record struct AliasToken(PiiType PiiType, int Number, string Value, string? Session = null);

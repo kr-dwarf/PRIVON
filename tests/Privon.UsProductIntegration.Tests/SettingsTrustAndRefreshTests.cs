@@ -217,7 +217,7 @@ public sealed class SettingsTrustAndRefreshTests : IDisposable
     }
 
     [Fact]
-    public void ConcurrentScansAndSettingChanges_NeverFail_NeverMix_AndNeverServeAnOldPipelineAfterAChangeCompleted()
+    public async Task ConcurrentScansAndSettingChanges_NeverFail_NeverMix_AndNeverServeAnOldPipelineAfterAChangeCompleted()
     {
         var source = new TestOnlyCountrySettingSource(CountrySettingObservation.AuthenticatedOff);
         var host = new CountryScopedPipelineHost(source, Build);
@@ -250,7 +250,7 @@ public sealed class SettingsTrustAndRefreshTests : IDisposable
         }
 
         stop.Cancel();
-        Task.WaitAll(scanners);
+        await Task.WhenAll(scanners);
         Assert.True(failures.IsEmpty, string.Join(", ", failures.Distinct().Take(5)));
     }
 

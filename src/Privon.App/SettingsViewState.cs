@@ -59,4 +59,5 @@ internal sealed record SettingsViewState(
     InChoiceView? InChoice = null,
     CaChoiceView? CaChoice = null,
     AuChoiceView? AuChoice = null,
-    Privon.Detection.ReplacementLanguage? ReplacementLanguage = null);
+    Privon.Detection.ReplacementLanguage? ReplacementLanguage = null,
+    UiLanguage? UiLanguage = null);

@@ -55,7 +55,7 @@ namespace Privon.App;
 /// PNG/ICO resources, never a filesystem path). Purely visual -- no control behavior, no
 /// provisioning/security state logic, and no architectural change to this window.
 /// </summary>
-internal sealed class SettingsWindow : Window, ISettingsSurface
+internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettingsSurface
 {
     // CheckBox/RadioButton/TextBox/Button/ListBox are ambiguous between System.Windows.Controls and
     // System.Windows.Forms in this project (UseWPF + UseWindowsForms both true -- see
@@ -158,6 +158,13 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
     private readonly TextBlock _statusText;
 
     private bool _suppressToggleEvents;
+
+    private readonly TextBlock _screenLanguageHeader;
+    private readonly System.Windows.Controls.ComboBox _screenLanguageBox;
+    // What each element said in English and what was drawn for it, so a language change can redraw text no render touched.
+    private readonly Dictionary<DependencyObject, (string English, string Shown)> _drawn = [];
+
+    public event EventHandler<UiLanguage>? UiLanguageChangeRequested;
 
     public SettingsWindow()
     {
@@ -281,6 +288,17 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         _auToggle.Unchecked += auChanged;
         _auNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
 
+        // 0.5.0 screen language. Its own names are never translated, so either language can always be found again.
+        _screenLanguageHeader = new TextBlock { Text = "Screen language / 화면 언어", FontWeight = FontWeights.Bold, Margin = new Thickness(16, 8, 16, 4), Visibility = Visibility.Collapsed };
+        _screenLanguageBox = new System.Windows.Controls.ComboBox { Margin = new Thickness(16, 0, 16, 8), Visibility = Visibility.Collapsed };
+        _screenLanguageBox.Items.Add("English");
+        _screenLanguageBox.Items.Add("한국어");
+        _screenLanguageBox.SelectionChanged += (_, _) =>
+        {
+            if (_suppressToggleEvents || _screenLanguageBox.SelectedIndex < 0) return;
+            UiLanguageChangeRequested?.Invoke(this, _screenLanguageBox.SelectedIndex == 1 ? UiLanguage.Korean : UiLanguage.English);
+        };
+
         _resetProtectionScopeButton = new System.Windows.Controls.Button { Content = "Reset protection scope", Margin = new Thickness(16, 4, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         _resetProtectionScopeButton.Click += (_, _) => ConfirmThenRaise("Reset the protection scope to its defaults?", () => ResetProtectionScopeRequested?.Invoke(this, EventArgs.Empty));
 
@@ -353,6 +371,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
         panel.Children.Add(_languageHeader);
         panel.Children.Add(_languageBox);
         panel.Children.Add(_languageNote);
+        panel.Children.Add(_screenLanguageHeader);
+        panel.Children.Add(_screenLanguageBox);
         panel.Children.Add(_countryHeader);
         panel.Children.Add(_unitedStatesToggle);
         panel.Children.Add(_unitedStatesNote);
@@ -442,6 +462,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
             var languageVisibility = state.ReplacementLanguage is null ? Visibility.Collapsed : Visibility.Visible;
             _languageHeader.Visibility = _languageBox.Visibility = _languageNote.Visibility = languageVisibility;
             _languageBox.SelectedIndex = state.ReplacementLanguage is { } language ? Array.FindIndex(LanguageChoices, choice => choice.Language == language) : -1;
+            _screenLanguageHeader.Visibility = _screenLanguageBox.Visibility = state.UiLanguage is null ? Visibility.Collapsed : Visibility.Visible;
+            _screenLanguageBox.SelectedIndex = state.UiLanguage is { } screen ? (screen == UiLanguage.Korean ? 1 : 0) : -1;
             // G5-R2-01 / CD-1: when the read-back for the redraw failed (after a failed save, or after a stored one) the coordinator sends one of these exact messages
             // with read-only unverifiable country views. The message says which; the controls say only that the state cannot be confirmed.
             bool countryUnreadable = state.StatusMessage == SettingsCoordinator.CountrySettingsUnreadableMessage
@@ -488,6 +510,35 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
 
         RenderChromeSection(state.ChromeNativeMessagingReadiness);
         RenderEdgeSection(state.EdgeNativeMessagingReadiness);
+        DrawInLanguage(this);
+    }
+
+    private void DrawInLanguage(DependencyObject element)
+    {
+        switch (element)
+        {
+            case Window window:
+                window.Title = Draw(element, window.Title);
+                break;
+            case TextBlock block:
+                block.Text = Draw(element, block.Text);
+                break;
+            case System.Windows.Controls.ContentControl { Content: string content } control:
+                control.Content = Draw(element, content);
+                break;
+        }
+
+        if (element is System.Windows.Controls.ComboBox or System.Windows.Controls.ListBox) return;   // their items are data or language names
+        foreach (var child in LogicalTreeHelper.GetChildren(element).OfType<DependencyObject>()) DrawInLanguage(child);
+    }
+
+    private string Draw(DependencyObject element, string current)
+    {
+        // Text this window did not draw itself is new English from a render; otherwise the English it was drawn from is still the source.
+        var english = _drawn.TryGetValue(element, out var known) && known.Shown == current ? known.English : current;
+        var shown = KoreanText.Show(english);
+        _drawn[element] = (english, shown);
+        return shown;
     }
 
     // PRIVON 0.4.0 T-1 -- always shows the STORED truth the coordinator just reloaded: after a failed save the control is put back to the last
@@ -874,7 +925,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface
 
     private void ConfirmThenRaise(string question, Action raise)
     {
-        var result = System.Windows.MessageBox.Show(this, question, "PRIVON", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        var result = System.Windows.MessageBox.Show(this, KoreanText.Show(question), "PRIVON", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (result == MessageBoxResult.Yes)
         {
             raise();

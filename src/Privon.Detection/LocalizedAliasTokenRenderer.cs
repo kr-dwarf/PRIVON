@@ -13,30 +13,44 @@ public sealed class LocalizedAliasTokenRenderer : IAliasTokenRenderer
 
     private static readonly ContractDefaultAliasTokenRenderer ContractDefault = new();
 
-    private static readonly Lazy<string[]> TokenPrefixes = new(() =>
+    private static readonly Lazy<IReadOnlyList<(string Prefix, PiiType Type)>> TokenPrefixes = new(() =>
         Enum.GetValues<PiiType>()
-            .Select(AliasFamilyTable.FamilyOf)
-            .SelectMany(family => Enum.GetValues<ReplacementLanguage>().Select(language => Instance.Render(new AliasIdentity(family, 1), language)[..^2]))
-            .Distinct(StringComparer.Ordinal)
+            .SelectMany(type => Enum.GetValues<ReplacementLanguage>()
+                .Select(language => (Prefix: Instance.Render(new AliasIdentity(AliasFamilyTable.FamilyOf(type), 1), language)[..^2], Type: type)))
+            .Distinct()
             .ToArray());
+
+    /// <summary>Every "[label" PRIVON writes, in every display language, with the type it names.</summary>
+    internal static IReadOnlyList<(string Prefix, PiiType Type)> LabelPrefixes => TokenPrefixes.Value;
 
     // A longer number is not an occurrence PRIVON writes in practice, and it can be a real identifier in brackets: such a value stays a secret.
     private const int MaxOccurrenceDigits = 3;
 
     /// <summary>
     /// True only when the WHOLE of <paramref name="value"/> is a token PRIVON writes in some display language: a label prefix followed by a positive occurrence
-    /// without leading zeros and "]". Text that merely contains or resembles a token is not one.
+    /// without leading zeros, optionally "-" and six session letters (0.5.0), and "]". Text that merely contains or resembles a token is not one.
     /// </summary>
     internal static bool IsReplacementToken(string value)
     {
         if (value.Length < 3 || value[^1] != ']') return false;
-        foreach (var prefix in TokenPrefixes.Value)
+        foreach (var (prefix, _) in TokenPrefixes.Value)
         {
             if (!value.StartsWith(prefix, StringComparison.Ordinal)) continue;
             var number = value.AsSpan(prefix.Length, value.Length - prefix.Length - 1);
+            int dash = number.Length - Restoration.SessionLetters.Length - 1;
+            if (dash > 0 && number[dash] == '-' && Restoration.SessionLetters.IsValid(number[(dash + 1)..])) number = number[..dash];
             if (number.Length is > 0 and <= MaxOccurrenceDigits && number[0] != '0' && !number.ContainsAnyExceptInRange('0', '9')) return true;
         }
         return false;
+    }
+
+    /// <summary>0.5.0: the same token carrying the session's letters, or the plain token when <paramref name="session"/> is null.</summary>
+    internal string Render(AliasIdentity identity, ReplacementLanguage language, string? session)
+    {
+        var plain = Render(identity, language);
+        if (session is null) return plain;
+        if (!Restoration.SessionLetters.IsValid(session)) throw new ArgumentException("The session letters are not valid.", nameof(session));
+        return plain[..^1] + "-" + session + "]";
     }
 
     public string Render(AliasIdentity identity, ReplacementLanguage language)

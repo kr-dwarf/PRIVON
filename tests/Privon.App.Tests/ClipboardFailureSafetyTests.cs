@@ -20,6 +20,9 @@ namespace Privon.App.Tests;
 // not verify, to keep a failure visible until a later scan completes, and to leave the clipboard text untouched on failure.
 public sealed class ClipboardFailureSafetyTests : IDisposable
 {
+    // docs/restoration.md §10: the bounded retry budget (7 attempts since 0.5.0).
+    private const int Attempts = ClipboardPrivacyCoordinator.MaxAttemptsContractDefault;
+
     private readonly List<Rig> _rigs = [];
 
     public void Dispose()
@@ -186,26 +189,27 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
         Assert.Equal(ProtectionState.NeedsDecision, status.State);
         Assert.False(status.ClaimsProtected);
         Assert.True(status.UnprotectedTextMayRemain);
-        Assert.Equal(4, rig.Write.CallCount);                                    // the existing bounded retry, then the fallback
+        Assert.Equal(Attempts, rig.Write.CallCount);                             // the existing bounded retry, then the fallback
     }
 
     [Fact]
     public async Task ALevel3FallbackDecision_ProtectAll_WritesTheProtectedText_AndOnlyThenIsVerified()
     {
-        // 041-JP-TRIGGER-25: the whole fallback chain with the real processor, publisher, lifecycle and resolver: the automatic write fails four times (nothing changed), the validated fallback
+        // 041-JP-TRIGGER-25: the whole fallback chain with the real processor, publisher, lifecycle and resolver: the automatic write fails on every attempt of the bounded retry (nothing changed), the validated fallback
         // publishes the decision, the user presses Protect All, the resolver's guarded write succeeds -- and only that verified rewrite releases the pending state.
         var rig = NewRig(() => Build(CountrySettingObservation.AuthenticatedOn));
         rig.Write.ScriptWriteResults(
-            ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false), ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false),
-            ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false), ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false),
-            ClipboardWriteResult.Success(resultSequence: 9));
+        [
+            .. Enumerable.Range(0, Attempts).Select(_ => ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false)),
+            ClipboardWriteResult.Success(resultSequence: 9),
+        ]);
         rig.Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, UsSsn));
         rig.Read.RaiseChanged(new ClipboardChangeNotification(1, true, true));
         await WaitAsync(() => rig.Lifecycle.HasActiveScope);
 
         Assert.Equal(ProtectionState.NeedsDecision, rig.Tracker.Current.State);
         Assert.False(rig.Tracker.Current.ClaimsProtected);
-        Assert.Equal(4, rig.Write.CallCount);                                    // nothing was verified yet
+        Assert.Equal(Attempts, rig.Write.CallCount);                             // nothing was verified yet
 
         var scope = rig.Lifecycle.GetActiveScope()!;
         var resolver = new ClipboardDecisionActionResolver(
@@ -216,7 +220,7 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
 
         Assert.Equal(ClipboardDecisionActionOutcome.Applied, last.Outcome);
         Assert.True(last.ScopeCommitted);
-        Assert.Equal(5, rig.Write.CallCount);
+        Assert.Equal(Attempts + 1, rig.Write.CallCount);
         Assert.DoesNotContain("321-54-9876", rig.Write.ReceivedReplacementTexts[^1]);
         Assert.Equal(ProtectionState.Verified, rig.Tracker.Current.State);
         Assert.True(rig.Tracker.Current.ClaimsProtected);

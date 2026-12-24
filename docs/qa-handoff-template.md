@@ -21,6 +21,7 @@ INPUT: <복사할 문장 파일>
 - 제품 수정·병합·공개 없음. 기대와 다른 결과는 그대로 기록한다.
 
 ## 시작 전
+- 계정: 대상 앱은 개인정보 없는 전용 시험 계정이거나 로그아웃 상태(로그인 창)여야 한다(qa-environment.md §4-1). 아니면 그 항목은 BLOCKED. QA AI가 쓰는 계정의 종류도 결과에 적는다
 - `qa-env-check.ps1 -VerifyView` 종료 코드 0 확인(qa-environment.md §1-1). 아니면 중단
 - BASELINE(채팅으로 받은 값) 대조, C1–C9 현재 확인, 실제 저장소 이름 변경 보존, Run 키 기록 (qa-environment.md §3–§6)
 

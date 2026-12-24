@@ -325,7 +325,7 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
 
             // Y/Z. FRESH_ALIASMAP + FINAL_REPLACEMENT -- brand-new AliasMap for this commit attempt
             // only, never reused from the initial (pre-decision) processing pass.
-            var aliasMap = new AliasMap(language);
+            var aliasMap = _processor.CreateAliasMap(language);
             var finalAssignments = AliasAssigner.Assign(overlaidDecisions, aliasMap);
             var replacementText = AliasReplacer.Apply(snapshot.Text, finalAssignments, language);
 
@@ -342,6 +342,9 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
                     ? ClipboardDecisionActionResult.MutatedUnverified()
                     : ClipboardDecisionActionResult.WriteFailed();
             }
+
+            // 0.5.0: the verified rewrite can now be taken back.
+            _processor.ConfirmWritten(snapshot.Text, replacementText, finalAssignments);
 
             // AG. POST_WRITE_REVISION -- optional fail-fast before touching the scope's tracker again.
             if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale(clipboardMutated: true);

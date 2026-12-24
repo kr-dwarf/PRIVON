@@ -37,75 +37,45 @@ internal sealed record InReadinessPresentation(InReadinessKind Kind, string Menu
 
 internal static class InReadinessPresenter
 {
-    internal const string ScopeNote = "This line describes India detection only.";
+    // 0.5.0: the words come from CountryReadiness, shared by the packs whose lines read the same way.
+    private static readonly CountryNames Names = new("India", "India");
 
-    internal const string SettingsOnlyNote = "It reflects saved settings only; it does not show that detectors are running, that anything you copied was protected, or that a send is safe.";
+    internal static string ScopeNote => CountryReadiness.ScopeNote(Names);
+    internal static string SettingsOnlyNote => CountryReadiness.SettingsOnlyNote;
+    internal static string SharedFileNote => CountryReadiness.SharedFileNote;
 
-    internal const string SharedFileNote =
-        "Enablement records can be kept in a file shared with another country's setting; saving a new setting over a missing or damaged file replaces that file as a whole.";
-
-    internal const string NotEnabledMenuText = "India Detection: Not Enabled";
-    internal const string DisabledMenuText = "India Detection: Off (your setting)";
-    internal const string ConfiguredMenuText = "India Detection: On (configured)";
-    internal const string DefaultChoiceMenuText = "India Detection: On (saved setting unverified)";
-    internal const string UnverifiedMenuText = "India Detection: Off (enablement record unverified)";
-    internal const string UnknownMenuText = "India Detection: status cannot be determined";
+    internal static string NotEnabledMenuText => CountryReadiness.NotEnabledMenu(Names);
+    internal static string DisabledMenuText => CountryReadiness.DisabledMenu(Names);
+    internal static string ConfiguredMenuText => CountryReadiness.ConfiguredMenu(Names);
+    internal static string DefaultChoiceMenuText => CountryReadiness.DefaultChoiceMenu(Names);
+    internal static string UnverifiedMenuText => CountryReadiness.UnverifiedMenu(Names);
+    internal static string UnknownMenuText => CountryReadiness.UnknownMenu(Names);
 
     public static InReadinessPresentation Present(InReadinessSnapshot snapshot)
     {
-        switch (snapshot.Gate)
+        var gate = snapshot.Gate switch
         {
-            case InOptInGate.NotSelected:
-                // Without a usable key every read is "cannot be verified", never Missing: that combination is inconsistent and is not shown as a state.
-                if (snapshot.MasterKeyUnavailable) return Unknown();
-                return new(InReadinessKind.NotEnabled, NotEnabledMenuText,
-                    "No verified record shows that India detection was enabled, so India detectors are not part of detection. This is not proof that it was never enabled: "
-                    + "a missing or replaced settings file looks the same. Enable it in Settings if you want it. " + ScopeNote);
-
-            case InOptInGate.Unverifiable:
-                return new(InReadinessKind.ActivationUnverified, UnverifiedMenuText, UnverifiedDetail(snapshot));
-
-            case InOptInGate.OptedIn:
-                // An intact activation cannot coexist with an unavailable key, and the choice is always read once the gate is open: anything else is inconsistent.
-                if (snapshot.MasterKeyUnavailable || snapshot.Choice is not { } choice) return Unknown();
-                return choice switch
-                {
-                    CountryChoiceState.Off => new(InReadinessKind.DisabledByUser, DisabledMenuText,
-                        "India detection was enabled, and your saved setting turns it off. India detectors do not run while this setting is Off. " + ScopeNote),
-                    CountryChoiceState.On => new(InReadinessKind.EnabledConfigured, ConfiguredMenuText,
-                        "India detection is enabled and your saved setting is On. " + SettingsOnlyNote + " " + ScopeNote),
-                    CountryChoiceState.Missing or CountryChoiceState.Corrupt or CountryChoiceState.Unauthenticated or CountryChoiceState.UnknownVersion =>
-                        new(InReadinessKind.EnabledDefaultChoiceUnverified, DefaultChoiceMenuText, DefaultChoiceDetail(choice)),
-                    _ => Unknown(),
-                };
-
-            default:
-                return Unknown();
-        }
-    }
-
-    public static InReadinessPresentation Unknown() =>
-        new(InReadinessKind.Unknown, UnknownMenuText, "The saved state of India detection could not be read just now. Do not assume it is on or off. " + ScopeNote);
-
-    private static string DefaultChoiceDetail(CountryChoiceState choice)
-    {
-        string basis = choice switch
-        {
-            CountryChoiceState.Missing => "No saved India on/off setting was found, so the default (on) applies.",
-            CountryChoiceState.UnknownVersion => "The saved India on/off setting was written by a newer version and cannot be read, so the default (on) applies.",
-            _ => "The saved India on/off setting could not be verified, so the default (on) applies. It is not confirmed as your own choice.",
+            InOptInGate.NotSelected => CountryGate.NotSelected,
+            InOptInGate.Unverifiable => CountryGate.Unverifiable,
+            InOptInGate.OptedIn => CountryGate.OptedIn,
+            _ => CountryGate.Other,
         };
-        return "India detection is enabled. " + basis + " " + SettingsOnlyNote + " " + ScopeNote;
+        return From(CountryReadiness.Present(Names, gate, snapshot.Activation, snapshot.Choice, snapshot.MasterKeyUnavailable));
     }
 
-    private static string UnverifiedDetail(InReadinessSnapshot snapshot)
+    public static InReadinessPresentation Unknown() => From(CountryReadiness.Unknown(Names));
+
+    private static InReadinessPresentation From((CountryReadinessKind Kind, string MenuText, string Detail) line)
     {
-        // A save is refused when the key is unavailable or the record is of a newer version, so the shared-file note applies only to the other causes.
-        if (snapshot.MasterKeyUnavailable)
-            return "Saved settings are currently unavailable, so the India enablement record cannot be verified. India detection is off. This is not a choice you made. " + ScopeNote;
-        if (snapshot.Activation == CountryChoiceState.UnknownVersion)
-            return "The India enablement record was written by a newer version and cannot be changed here. India detection is off. This is not a choice you made. " + ScopeNote;
-        return "The India enablement record could not be verified, so India detection is off. This is not a choice you made. Open Settings to enable it again. "
-            + SharedFileNote + " " + ScopeNote;
+        var kind = line.Kind switch
+        {
+            CountryReadinessKind.NotEnabled => InReadinessKind.NotEnabled,
+            CountryReadinessKind.DisabledByUser => InReadinessKind.DisabledByUser,
+            CountryReadinessKind.EnabledConfigured => InReadinessKind.EnabledConfigured,
+            CountryReadinessKind.EnabledDefaultChoiceUnverified => InReadinessKind.EnabledDefaultChoiceUnverified,
+            CountryReadinessKind.ActivationUnverified => InReadinessKind.ActivationUnverified,
+            _ => InReadinessKind.Unknown,
+        };
+        return new(kind, line.MenuText, line.Detail);
     }
 }

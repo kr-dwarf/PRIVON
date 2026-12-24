@@ -85,6 +85,11 @@ jobs:
         run: |
           $excluded = (Get-Content .github/windows-native-test-classes.txt | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { "FullyQualifiedName!~$_" }) -join '&'
           dotnet test tests/Privon.App.Tests/Privon.App.Tests.csproj -c Release --nologo --filter $excluded --logger "trx;LogFileName=Privon.App.Tests.trx" --results-directory "$env:RUNNER_TEMP/trx"
+      # AplusIsolatedIntegrationTests is compiled only in Debug (in-memory doubles only: no store, DPAPI, native call or composition), so the
+      # Release step above never runs it.
+      - name: App isolated integration tests (Debug only)
+        if: steps.scope.outputs.run == 'true'
+        run: dotnet test tests/Privon.App.Tests/Privon.App.Tests.csproj -c Debug --nologo --filter "FullyQualifiedName~AplusIsolatedIntegrationTests" --logger "trx;LogFileName=Privon.App.Tests.Isolated.trx" --results-directory "${{ runner.temp }}/trx"
       # Test results (TRX) are kept for 14 days, failures included. Only the .trx files of these synthetic-data tests are uploaded: no logs,
       # binaries, user files, tokens or local QA evidence.
       - name: Keep test results (TRX)

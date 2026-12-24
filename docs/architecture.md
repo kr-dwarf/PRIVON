@@ -41,3 +41,9 @@ Enter 단독 전송 차단은 기술적으로 PASS했지만, 마우스로 Send �
 - O-3: 처리기(`ProcessWithAutoProtect`)가 Level 3가 포함된 복사의 모든 보호 대상을 한 번의 쓰기 계획으로 만들고, 코디네이터가 guarded write와 read-back으로 적용한다. 결정 흐름은 Level 1만 있는 경우와 쓰기 실패 대체 경로로 남아 있다.
 - composer 검증: `ClipboardComposerVerifier`가 보호된 텍스트를 보류하고 composer 텍스트와 비교할 수 있으나, 검토한 범위에서 그 결과는 보호 상태 표시에 연결되어 있지 않다. 출고 상태의 `Verified`는 clipboard 수준이다.
 - 출고 산출물: 수동 배포 ZIP과 SHA-256이며 자동 updater, 코드서명, manifest는 포함되지 않는다.
+
+## 정정 및 보충 (0.5.0) — 위 결정은 변경하지 않는다
+
+- 검출 라이브러리는 그대로 호출마다 새 `AliasMap`을 쓸 수 있다. 앱 조립은 `Privon.Detection.Restoration.SessionVault` 하나가 번호를 세션 동안 유지하고, 검출 전에 그 세션의 표시를 가린다.
+- 원래 값의 쓰기는 `ClipboardChangeMonitor.WritePrivateTextIfSequenceMatchesAsync`(제외 형식과 PRIVON 표식), 회수는 `ReplacePrivateCopyAsync`(표식이 있을 때만)를 쓴다. 둘 다 기존 쓰기와 같은 소유 스레드와 가드를 거친다.
+- 앱: `RestorationController`(동작), `RestorationUiCoordinator`·`RestoreWindow`(화면), `ProtectionPause`. 화면 문구의 한국어는 `KoreanText`·`Ui.T`로 그릴 때만 바꾼다. 계약: [restoration.md](restoration.md).

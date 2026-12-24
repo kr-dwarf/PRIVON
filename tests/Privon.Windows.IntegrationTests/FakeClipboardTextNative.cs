@@ -164,6 +164,47 @@ internal sealed class FakeClipboardTextNative : IClipboardTextNative, IDisposabl
 
     public void SetRawPayload(byte[] bytes) => _payload = bytes;
 
+    // 0.5.0: registered formats (PRIVON's private-copy formats).
+    private readonly Dictionary<string, uint> _formats = new(StringComparer.Ordinal);
+    private readonly Dictionary<uint, nint> _formatData = [];
+
+    public string? FailSetForFormat { get; set; }
+
+    public byte[]? FormatData(string name) =>
+        _formats.TryGetValue(name, out var id) && _formatData.TryGetValue(id, out var handle) ? ReadAllocatedBytes(handle) : null;
+
+    public string? CurrentText => _payload.Length == 0 ? null : Encoding.Unicode.GetString(_payload).TrimEnd('\0');
+
+    public bool TryRegisterFormat(string name, out uint format, out int win32Error)
+    {
+        CallLog.Add(nameof(TryRegisterFormat));
+        if (!_formats.TryGetValue(name, out format)) _formats[name] = format = (uint)(0xC000 + _formats.Count);
+        win32Error = 0;
+        return true;
+    }
+
+    public bool TrySetClipboardData(uint format, nint handle, out int win32Error)
+    {
+        CallLog.Add(nameof(TrySetClipboardData) + ":format");
+        if (FailSetForFormat is not null && _formats.TryGetValue(FailSetForFormat, out var failing) && failing == format)
+        {
+            win32Error = 5;
+            return false;
+        }
+
+        _formatData[format] = handle;
+        win32Error = 0;
+        return true;
+    }
+
+    public bool TryGetDataHandle(uint format, out nint handle, out int win32Error)
+    {
+        CallLog.Add(nameof(TryGetDataHandle));
+        bool found = _formatData.TryGetValue(format, out handle);
+        win32Error = 0;
+        return found;
+    }
+
     public bool OpenClipboard(nint hwnd, out int win32Error)
     {
         CallLog.Add(nameof(OpenClipboard));
@@ -206,7 +247,8 @@ internal sealed class FakeClipboardTextNative : IClipboardTextNative, IDisposabl
     public bool TryGetGlobalSize(nint handle, out nuint size, out int win32Error)
     {
         CallLog.Add(nameof(TryGetGlobalSize));
-        size = GetGlobalSizeResult ? (nuint)_payload.Length : 0;
+        int length = _formatData.ContainsValue(handle) ? _allocationSizes[handle] : _payload.Length;
+        size = GetGlobalSizeResult ? (nuint)length : 0;
         win32Error = GetGlobalSizeResult ? 0 : GetGlobalSizeError;
         return GetGlobalSizeResult;
     }
@@ -393,6 +435,7 @@ internal sealed class FakeClipboardTextNative : IClipboardTextNative, IDisposabl
         if (EmptyClipboardResult)
         {
             _payload = [];
+            _formatData.Clear();
             FreeBuffer();
         }
 

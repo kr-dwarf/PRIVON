@@ -554,7 +554,7 @@ public sealed class DecisionForegroundMatrixTests : IDisposable
         Assert.DoesNotContain("OnActivated", source);
         Assert.DoesNotContain("SetForegroundWindow", source);     // nothing here brings any window forward or sends the previous one back
         Assert.DoesNotContain(".Activate()", source);
-        Assert.False(System.Text.RegularExpressions.Regex.IsMatch(source, @"\bWM_ACTIVATE\b"));   // WM_ACTIVATE's lParam is useless across processes (0)
+        Assert.DoesNotMatch(@"\bWM_ACTIVATE\b", source);   // WM_ACTIVATE's lParam is useless across processes (0)
     }
 
     [Fact]

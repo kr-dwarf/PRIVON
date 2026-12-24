@@ -69,4 +69,11 @@ internal interface IClipboardTextNative
     /// called on it again, by anyone, for any reason.
     /// </summary>
     bool TrySetClipboardData(nint handle, out int win32Error);
+
+    // 0.5.0 (docs/restoration.md §6) -- the registered formats that keep a copy of original values out of clipboard history and cloud sync and mark it as PRIVON's.
+    bool TryRegisterFormat(string name, out uint format, out int win32Error);
+
+    bool TrySetClipboardData(uint format, nint handle, out int win32Error);
+
+    bool TryGetDataHandle(uint format, out nint handle, out int win32Error);
 }

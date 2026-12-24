@@ -299,21 +299,22 @@ public sealed class AplusIsolatedIntegrationTests
     public async Task A_SetClipboardData_that_keeps_failing_is_rolled_back_every_time_by_the_monitor_and_is_never_Verified()
     {
         using var rig = new Rig();
-        // every attempt: the protected text cannot be set (false), then the rollback of the original can (true). Four attempts.
-        rig.Text.QueueSetClipboardDataResults((false, 1418), (true, 0), (false, 1418), (true, 0), (false, 1418), (true, 0), (false, 1418), (true, 0));
+        // every attempt: the protected text cannot be set (false), then the rollback of the original can (true). Seven attempts (docs/restoration.md §10).
+        const int attempts = ClipboardPrivacyCoordinator.MaxAttemptsContractDefault;
+        rig.Text.QueueSetClipboardDataResults([.. Enumerable.Range(0, attempts).SelectMany(_ => new[] { (false, 1418), (true, 0) })]);
 
         rig.Copy(S0);
         await rig.WaitForAttemptsAsync(1);
 
         Assert.Equal(S0, await rig.ClipboardAsync());                       // the original is back, byte for byte: nothing was lost and nothing protected claims to be there
         var completions = rig.Events().Where(e => e.Kind == ClipboardWriteDiagnosticKind.WriteCompleted).ToList();
-        Assert.Equal(4, completions.Count);                                 // the coordinator's bounded autonomous retry
+        Assert.Equal(attempts, completions.Count);                          // the coordinator's bounded autonomous retry
         Assert.All(completions, c =>
         {
             Assert.Equal(ClipboardWriteOutcome.NativeFailure, c.Outcome);
             Assert.True(c.ClipboardMutated);                                // a recovered failure still reports that the clipboard was touched
         });
-        Assert.Equal(8, rig.TextCalls().Count(c => c == nameof(FakeClipboardTextNative.TrySetClipboardData)));   // the replacement, then the rollback, four times
+        Assert.Equal(attempts * 2, rig.TextCalls().Count(c => c == nameof(FakeClipboardTextNative.TrySetClipboardData)));   // the replacement, then the rollback, once per attempt
         AssertNeverVerified(rig);
         Assert.True(rig.Tracker.Current.UnprotectedTextMayRemain);
     }
@@ -370,8 +371,10 @@ public sealed class AplusIsolatedIntegrationTests
     public async Task A_clipboard_that_stays_busy_for_every_write_attempt_offers_the_decision_for_a_Level3_copy_and_the_decision_then_writes_and_verifies()
     {
         using var rig = new Rig();
-        // per attempt: the guarded read opens the clipboard (succeeds), the write's mutation bracket cannot (busy). Four attempts, then the fallback's own guarded re-read, then everything succeeds.
-        rig.Text.QueueOpenClipboardResults((true, 0), (false, 1418), (true, 0), (false, 1418), (true, 0), (false, 1418), (true, 0), (false, 1418), (true, 0));
+        // per attempt: the guarded read opens the clipboard (succeeds), the write's mutation bracket cannot (busy). Seven attempts (docs/restoration.md §10),
+        // then the fallback's own guarded re-read, then everything succeeds.
+        const int attempts = ClipboardPrivacyCoordinator.MaxAttemptsContractDefault;
+        rig.Text.QueueOpenClipboardResults([.. Enumerable.Range(0, attempts).SelectMany(_ => new[] { (true, 0), (false, 1418) }), (true, 0)]);
 
         rig.Copy(O1);
         await rig.WaitForAttemptsAsync(1);

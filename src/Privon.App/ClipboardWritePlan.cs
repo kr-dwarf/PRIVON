@@ -29,11 +29,15 @@ namespace Privon.App;
 /// </summary>
 internal sealed class ClipboardWritePlan
 {
-    public ClipboardWritePlan(string replacementText)
+    public ClipboardWritePlan(string replacementText, Action? confirmed = null)
     {
         ArgumentNullException.ThrowIfNull(replacementText);
         ReplacementText = replacementText;
+        Confirmed = confirmed;
     }
+
+    /// <summary>0.5.0: to be run once, and only after this text is confirmed on the clipboard -- it records what can be restored. Never throws.</summary>
+    public Action? Confirmed { get; }
 
     public string ReplacementText { get; }
 

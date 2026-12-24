@@ -192,7 +192,7 @@ public sealed class CountryChoiceSourceTests : IDisposable
     }
 
     [Fact]
-    public void ConcurrentChangesAndReads_NeverYieldAnOffUnlessAnOffWasRecordedLast()
+    public async Task ConcurrentChangesAndReads_NeverYieldAnOffUnlessAnOffWasRecordedLast()
     {
         var store = Open();
         var source = new StoreBackedCountrySettingSource(store);
@@ -213,7 +213,7 @@ public sealed class CountryChoiceSourceTests : IDisposable
         }
 
         stop.Cancel();
-        Task.WaitAll(readers.ToArray());
+        await Task.WhenAll(readers);
 
         // damaged or newer data is never observed, and the final read is the last recorded choice (59 is odd -> On)
         Assert.DoesNotContain(seen, o => o is CountrySettingObservation.Corrupt or CountrySettingObservation.UnknownVersion);

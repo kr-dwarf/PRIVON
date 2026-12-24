@@ -129,7 +129,10 @@ public sealed class O3AutoProtectCoordinatorTests
     private static IEnumerable<ClipboardDiagnosticTerminalReason> Terminals(Harness h) =>
         h.Recorder.Events.Where(e => e.Stage == ClipboardDiagnosticStage.AttemptTerminal && e.Terminal is not null).Select(e => e.Terminal!.Value);
 
-    private static void ConfigureFourBusyWrites(Harness h)
+    // 0.5.0 (docs/restoration.md §10): the bounded budget is 7 attempts (it was 4).
+    private const int Attempts = ClipboardPrivacyCoordinator.MaxAttemptsContractDefault;
+
+    private static void ConfigureBusyWrites(Harness h)
     {
         h.Write.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false);
         h.Transport.NextReadResult = RawRead();
@@ -182,7 +185,7 @@ public sealed class O3AutoProtectCoordinatorTests
     public async Task R5_a_write_that_fails_on_every_attempt_falls_back_to_the_decision_prompt_after_the_existing_retries()
     {
         using var h = CreateStarted();
-        ConfigureFourBusyWrites(h);
+        ConfigureBusyWrites(h);
 
         h.Transport.RaiseChanged(TextNotification);
         Assert.True(
@@ -190,14 +193,14 @@ public sealed class O3AutoProtectCoordinatorTests
             "R5: the write failed on every attempt and the copy was still the same, yet the raw text was left with no decision prompt and no way to protect it");
         Assert.True(await FinishedAsync(h));
 
-        Assert.Equal(4, h.Write.CallCount);                                          // the existing budget: 1 + 3 retries
-        Assert.Equal(3, h.RetryDelay.CallCount);
-        Assert.Equal(5, h.Transport.ReadCallCount);                                  // four attempts + the fallback's own re-validation read
+        Assert.Equal(Attempts, h.Write.CallCount);                                   // the existing budget: 1 + 6 retries
+        Assert.Equal(Attempts - 1, h.RetryDelay.CallCount);
+        Assert.Equal(Attempts + 1, h.Transport.ReadCallCount);                       // every attempt + the fallback's own re-validation read
         Assert.Equal(1L, Assert.Single(h.Publisher!.ReceivedExpectedGenerations));
         Assert.Equal(Raw, Assert.Single(h.Publisher.ReceivedRawTexts));
         Assert.Equal(Level3Item, Assert.Single(Assert.Single(h.Publisher.ReceivedDecisionPlans).Items));
         Assert.Equal(ClipboardDiagnosticTerminalReason.DecisionPending, Terminals(h).Last());
-        Assert.Equal(3, h.Lifecycle!.AbandonEvaluationCallCount);
+        Assert.Equal(Attempts - 1, h.Lifecycle!.AbandonEvaluationCallCount);
         Assert.Equal(1, h.Lifecycle.CompleteEvaluationCallCount);
 
         var status = h.Tracker.Current;                                              // the failure is not hidden: raw text may remain, nothing claims protection
@@ -223,10 +226,10 @@ public sealed class O3AutoProtectCoordinatorTests
     {
         using var h = CreateStarted();
         h.Write.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false);
-        h.Transport.ScriptReadResults(RawRead(), RawRead(), RawRead(), RawRead(), ChangedCopies[variant]());
+        h.Transport.ScriptReadResults([.. Enumerable.Range(0, Attempts).Select(_ => RawRead()), ChangedCopies[variant]()]);
 
         h.Transport.RaiseChanged(TextNotification);
-        Assert.True(await WaitUntilAsync(() => h.Write.CallCount >= 4));
+        Assert.True(await WaitUntilAsync(() => h.Write.CallCount >= Attempts));
         Assert.True(await FinishedAsync(h));
 
         Assert.Equal(0, h.Publisher!.CallCount);                                     // an old decision for content that is no longer the clipboard is never published
@@ -240,11 +243,11 @@ public sealed class O3AutoProtectCoordinatorTests
     public async Task R5_the_fallback_is_never_offered_when_the_authorized_target_left()
     {
         using var h = CreateStarted();
-        ConfigureFourBusyWrites(h);
-        h.Capture.Policy = n => n <= 4 ? Supported() : Unsupported;                  // the 5th capture is the fallback's re-validation
+        ConfigureBusyWrites(h);
+        h.Capture.Policy = n => n <= Attempts ? Supported() : Unsupported;           // the capture after the last attempt is the fallback's re-validation
 
         h.Transport.RaiseChanged(TextNotification);
-        Assert.True(await WaitUntilAsync(() => h.Write.CallCount >= 4));
+        Assert.True(await WaitUntilAsync(() => h.Write.CallCount >= Attempts));
         Assert.True(await FinishedAsync(h));
 
         Assert.Equal(0, h.Publisher!.CallCount);
@@ -256,11 +259,11 @@ public sealed class O3AutoProtectCoordinatorTests
     public async Task R5_the_fallback_is_never_offered_when_another_process_became_the_foreground_target()
     {
         using var h = CreateStarted();
-        ConfigureFourBusyWrites(h);
-        h.Capture.Policy = n => n == 5 ? Supported(pid: 4343) : Supported();         // still a supported app, but not the one the copy was read for
+        ConfigureBusyWrites(h);
+        h.Capture.Policy = n => n == Attempts + 1 ? Supported(pid: 4343) : Supported();         // still a supported app, but not the one the copy was read for
 
         h.Transport.RaiseChanged(TextNotification);
-        Assert.True(await WaitUntilAsync(() => h.Write.CallCount >= 4));
+        Assert.True(await WaitUntilAsync(() => h.Write.CallCount >= Attempts));
         Assert.True(await FinishedAsync(h));
 
         Assert.Equal(0, h.Publisher!.CallCount);
@@ -300,7 +303,7 @@ public sealed class O3AutoProtectCoordinatorTests
         h.Write.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: true);    // the original was restored; the clipboard sequence moved on
 
         h.Transport.RaiseChanged(TextNotification);
-        Assert.True(await WaitUntilAsync(() => h.Write.CallCount >= 4));
+        Assert.True(await WaitUntilAsync(() => h.Write.CallCount >= Attempts));
         Assert.True(await FinishedAsync(h));
 
         Assert.Equal(0, h.Publisher!.CallCount);
@@ -427,7 +430,7 @@ public sealed class O3AutoProtectCoordinatorTests
     public async Task R12_no_diagnostic_event_or_status_carries_the_raw_text_on_the_fallback_path()
     {
         using var h = CreateStarted();
-        ConfigureFourBusyWrites(h);
+        ConfigureBusyWrites(h);
 
         h.Transport.RaiseChanged(TextNotification);
         Assert.True(await WaitUntilAsync(() => h.Publisher!.CallCount >= 1));
@@ -454,8 +457,8 @@ public sealed class O3AutoProtectCoordinatorTests
     private static async Task<Harness> StartWithTheFallbackInsideItsRereadAsync(Harness h)
     {
         h.Write.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: false);
-        h.Transport.ScriptReadResults(RawRead(), RawRead(), RawRead(), RawRead());
-        h.Transport.HoldReadsUntilReleased = true;                                   // the fifth read is the fallback's own re-validation
+        h.Transport.ScriptReadResults([.. Enumerable.Range(0, Attempts).Select(_ => RawRead())]);
+        h.Transport.HoldReadsUntilReleased = true;                                   // the read after the last attempt is the fallback's own re-validation
         h.Transport.RaiseChanged(TextNotification);
         Assert.True(await WaitUntilAsync(() => h.Transport.PendingHeldReadCount >= 1), "the fallback never reached its guarded re-read");
         return h;
@@ -474,7 +477,7 @@ public sealed class O3AutoProtectCoordinatorTests
         await stop;
 
         Assert.Equal(0, h.Publisher!.CallCount);
-        Assert.Equal(4, h.Write.CallCount);                                          // and nothing was written after the teardown began
+        Assert.Equal(Attempts, h.Write.CallCount);                                   // and nothing was written after the teardown began
         Assert.False(h.Tracker.Current.ClaimsProtected);
     }
 
@@ -538,7 +541,7 @@ public sealed class O3AutoProtectCoordinatorTests
     {
         using var h = CreateStarted();
         h.Publisher!.ResultToReturn = false;                                         // e.g. the generation went stale at the very last moment
-        ConfigureFourBusyWrites(h);
+        ConfigureBusyWrites(h);
 
         h.Transport.RaiseChanged(TextNotification);
         Assert.True(await WaitUntilAsync(() => h.Publisher.CallCount >= 1));

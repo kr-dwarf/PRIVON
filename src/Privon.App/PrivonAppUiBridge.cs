@@ -79,6 +79,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
     private readonly DecisionPromptCoordinator _promptCoordinator;
     private readonly SettingsCoordinator _settingsCoordinator;
     private readonly ITrayIconSurface _traySurface;
+    private readonly RestorationUiCoordinator? _restorationUi;
     private readonly IDispatcherScheduler _scheduler;
 
     // Built for every composition. The status itself is read on the UI thread at render time, so a render
@@ -143,7 +144,11 @@ internal sealed class PrivonAppUiBridge : IDisposable
         TimeSpan? warningNotifyDelay = null,
         Func<TimeSpan, Action, IDisposable>? startTimer = null,
         IForegroundTargetCapture? foregroundTargetCapture = null,
-        ReplacementLanguageService? replacementLanguage = null)
+        ReplacementLanguageService? replacementLanguage = null,
+        RestorationController? restoration = null,
+        ProtectionPause? protectionPause = null,
+        Func<IRestoreWindow>? restoreWindowFactory = null,
+        UiLanguageService? uiLanguage = null)
     {
         ArgumentNullException.ThrowIfNull(sessionPublisher);
         ArgumentNullException.ThrowIfNull(lifecycle);
@@ -173,7 +178,13 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _promptCoordinator = new DecisionPromptCoordinator(sessionPublisher, lifecycle, resolver, scheduler, promptSurfaceFactory, foregroundTargetCapture);
         _settingsCoordinator = new SettingsCoordinator(
             categorySettingsService, userExceptionService, detectionPipeline, isMasterKeyUnavailable, settingsSurfaceFactory,
-            registrationCoordinator, settingsPipelineSource, countryChoices, replacementLanguage);
+            registrationCoordinator, settingsPipelineSource, countryChoices, replacementLanguage, uiLanguage);
+        _settingsCoordinator.UiLanguageChanged += (_, _) => _scheduler.Post(() =>
+        {
+            if (_disposed) return;
+            RenderProtectionStatus();
+            ShowAutoStartState();
+        });
 
         // A stored United States choice changes what the opt-in pipeline follows: refresh the readiness line at once (a no-op without a readiness source).
         _settingsCoordinator.CountryChoiceChanged += (_, _) => NotifyUsReadinessChanged();
@@ -187,6 +198,9 @@ internal sealed class PrivonAppUiBridge : IDisposable
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForCa;
         _settingsCoordinator.CountryChoiceChanged += OnCountryChoiceChangedForAu;
         _settingsCoordinator.CountryChoiceSaveFailed += OnCountryChoiceSaveFailed;
+
+        if (restoration is not null && protectionPause is not null && restoreWindowFactory is not null && traySurface is IRestorationTraySurface commands)
+            _restorationUi = new RestorationUiCoordinator(commands, restoration, protectionPause, scheduler, restoreWindowFactory);
     }
 
     /// <summary>The only production construction path -- wires the real
@@ -231,7 +245,11 @@ internal sealed class PrivonAppUiBridge : IDisposable
             composition.CountryChoices,
             ProductionWarningNotifyDelay,
             foregroundTargetCapture: composition.TargetCapture,
-            replacementLanguage: composition.ReplacementLanguageService);
+            replacementLanguage: composition.ReplacementLanguageService,
+            restoration: composition.Restoration,
+            protectionPause: composition.ProtectionPause,
+            restoreWindowFactory: () => new RestoreWindow(),
+            uiLanguage: composition.UiLanguageService);
     }
 
     private static IDisposable StartRealTimer(TimeSpan delay, Action action) =>
@@ -1001,6 +1019,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(StopCaReadinessDisplay);
         Safe(StopAuReadinessDisplay);
         Safe(UnsubscribeCountryChoiceHandlers);
+        Safe(() => _restorationUi?.Dispose());
         _promptCoordinator.Dispose();
         _settingsCoordinator.Dispose();
 

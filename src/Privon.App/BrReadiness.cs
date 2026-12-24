@@ -37,75 +37,45 @@ internal sealed record BrReadinessPresentation(BrReadinessKind Kind, string Menu
 
 internal static class BrReadinessPresenter
 {
-    internal const string ScopeNote = "This line describes Brazil detection only.";
+    // 0.5.0: the words come from CountryReadiness, shared by the packs whose lines read the same way.
+    private static readonly CountryNames Names = new("Brazil", "Brazil");
 
-    internal const string SettingsOnlyNote = "It reflects saved settings only; it does not show that detectors are running, that anything you copied was protected, or that a send is safe.";
+    internal static string ScopeNote => CountryReadiness.ScopeNote(Names);
+    internal static string SettingsOnlyNote => CountryReadiness.SettingsOnlyNote;
+    internal static string SharedFileNote => CountryReadiness.SharedFileNote;
 
-    internal const string SharedFileNote =
-        "Enablement records can be kept in a file shared with another country's setting; saving a new setting over a missing or damaged file replaces that file as a whole.";
-
-    internal const string NotEnabledMenuText = "Brazil Detection: Not Enabled";
-    internal const string DisabledMenuText = "Brazil Detection: Off (your setting)";
-    internal const string ConfiguredMenuText = "Brazil Detection: On (configured)";
-    internal const string DefaultChoiceMenuText = "Brazil Detection: On (saved setting unverified)";
-    internal const string UnverifiedMenuText = "Brazil Detection: Off (enablement record unverified)";
-    internal const string UnknownMenuText = "Brazil Detection: status cannot be determined";
+    internal static string NotEnabledMenuText => CountryReadiness.NotEnabledMenu(Names);
+    internal static string DisabledMenuText => CountryReadiness.DisabledMenu(Names);
+    internal static string ConfiguredMenuText => CountryReadiness.ConfiguredMenu(Names);
+    internal static string DefaultChoiceMenuText => CountryReadiness.DefaultChoiceMenu(Names);
+    internal static string UnverifiedMenuText => CountryReadiness.UnverifiedMenu(Names);
+    internal static string UnknownMenuText => CountryReadiness.UnknownMenu(Names);
 
     public static BrReadinessPresentation Present(BrReadinessSnapshot snapshot)
     {
-        switch (snapshot.Gate)
+        var gate = snapshot.Gate switch
         {
-            case BrOptInGate.NotSelected:
-                // Without a usable key every read is "cannot be verified", never Missing: that combination is inconsistent and is not shown as a state.
-                if (snapshot.MasterKeyUnavailable) return Unknown();
-                return new(BrReadinessKind.NotEnabled, NotEnabledMenuText,
-                    "No verified record shows that Brazil detection was enabled, so Brazil detectors are not part of detection. This is not proof that it was never enabled: "
-                    + "a missing or replaced settings file looks the same. Enable it in Settings if you want it. " + ScopeNote);
-
-            case BrOptInGate.Unverifiable:
-                return new(BrReadinessKind.ActivationUnverified, UnverifiedMenuText, UnverifiedDetail(snapshot));
-
-            case BrOptInGate.OptedIn:
-                // An intact activation cannot coexist with an unavailable key, and the choice is always read once the gate is open: anything else is inconsistent.
-                if (snapshot.MasterKeyUnavailable || snapshot.Choice is not { } choice) return Unknown();
-                return choice switch
-                {
-                    CountryChoiceState.Off => new(BrReadinessKind.DisabledByUser, DisabledMenuText,
-                        "Brazil detection was enabled, and your saved setting turns it off. Brazil detectors do not run while this setting is Off. " + ScopeNote),
-                    CountryChoiceState.On => new(BrReadinessKind.EnabledConfigured, ConfiguredMenuText,
-                        "Brazil detection is enabled and your saved setting is On. " + SettingsOnlyNote + " " + ScopeNote),
-                    CountryChoiceState.Missing or CountryChoiceState.Corrupt or CountryChoiceState.Unauthenticated or CountryChoiceState.UnknownVersion =>
-                        new(BrReadinessKind.EnabledDefaultChoiceUnverified, DefaultChoiceMenuText, DefaultChoiceDetail(choice)),
-                    _ => Unknown(),
-                };
-
-            default:
-                return Unknown();
-        }
-    }
-
-    public static BrReadinessPresentation Unknown() =>
-        new(BrReadinessKind.Unknown, UnknownMenuText, "The saved state of Brazil detection could not be read just now. Do not assume it is on or off. " + ScopeNote);
-
-    private static string DefaultChoiceDetail(CountryChoiceState choice)
-    {
-        string basis = choice switch
-        {
-            CountryChoiceState.Missing => "No saved Brazil on/off setting was found, so the default (on) applies.",
-            CountryChoiceState.UnknownVersion => "The saved Brazil on/off setting was written by a newer version and cannot be read, so the default (on) applies.",
-            _ => "The saved Brazil on/off setting could not be verified, so the default (on) applies. It is not confirmed as your own choice.",
+            BrOptInGate.NotSelected => CountryGate.NotSelected,
+            BrOptInGate.Unverifiable => CountryGate.Unverifiable,
+            BrOptInGate.OptedIn => CountryGate.OptedIn,
+            _ => CountryGate.Other,
         };
-        return "Brazil detection is enabled. " + basis + " " + SettingsOnlyNote + " " + ScopeNote;
+        return From(CountryReadiness.Present(Names, gate, snapshot.Activation, snapshot.Choice, snapshot.MasterKeyUnavailable));
     }
 
-    private static string UnverifiedDetail(BrReadinessSnapshot snapshot)
+    public static BrReadinessPresentation Unknown() => From(CountryReadiness.Unknown(Names));
+
+    private static BrReadinessPresentation From((CountryReadinessKind Kind, string MenuText, string Detail) line)
     {
-        // A save is refused when the key is unavailable or the record is of a newer version, so the shared-file note applies only to the other causes.
-        if (snapshot.MasterKeyUnavailable)
-            return "Saved settings are currently unavailable, so the Brazil enablement record cannot be verified. Brazil detection is off. This is not a choice you made. " + ScopeNote;
-        if (snapshot.Activation == CountryChoiceState.UnknownVersion)
-            return "The Brazil enablement record was written by a newer version and cannot be changed here. Brazil detection is off. This is not a choice you made. " + ScopeNote;
-        return "The Brazil enablement record could not be verified, so Brazil detection is off. This is not a choice you made. Open Settings to enable it again. "
-            + SharedFileNote + " " + ScopeNote;
+        var kind = line.Kind switch
+        {
+            CountryReadinessKind.NotEnabled => BrReadinessKind.NotEnabled,
+            CountryReadinessKind.DisabledByUser => BrReadinessKind.DisabledByUser,
+            CountryReadinessKind.EnabledConfigured => BrReadinessKind.EnabledConfigured,
+            CountryReadinessKind.EnabledDefaultChoiceUnverified => BrReadinessKind.EnabledDefaultChoiceUnverified,
+            CountryReadinessKind.ActivationUnverified => BrReadinessKind.ActivationUnverified,
+            _ => BrReadinessKind.Unknown,
+        };
+        return new(kind, line.MenuText, line.Detail);
     }
 }

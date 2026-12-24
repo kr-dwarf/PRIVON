@@ -120,7 +120,7 @@ public static class AliasReplacer
 
         // Re-derive the expected token text and require ordinal exact equality -- never
         // trust the stored Value alone. See class doc: ALIASTOKEN_STRUCTURAL_INVARIANT.
-        var expected = LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(AliasFamilyTable.FamilyOf(token.PiiType), token.Number), language);
+        var expected = LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(AliasFamilyTable.FamilyOf(token.PiiType), token.Number), language, token.Session);
         if (!string.Equals(token.Value, expected, StringComparison.Ordinal))
             throw new ArgumentException("An alias token's Value does not match its expected canonical form.", nameof(assignment));
 

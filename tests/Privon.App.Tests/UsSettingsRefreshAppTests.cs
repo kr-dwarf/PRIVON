@@ -174,7 +174,7 @@ public sealed class UsSettingsRefreshAppTests : IDisposable
     }
 
     [Fact]
-    public void ConcurrentAttemptsAndSettingChanges_EachAttemptIsEitherFullyOffOrFullyOn_NeverAFailureOrAMixture()
+    public async Task ConcurrentAttemptsAndSettingChanges_EachAttemptIsEitherFullyOffOrFullyOn_NeverAFailureOrAMixture()
     {
         var source = new TestOnlySource(CountrySettingObservation.AuthenticatedOff);
         var processor = Processor(new CountryScopedPipelineHost(source, Build));
@@ -209,7 +209,7 @@ public sealed class UsSettingsRefreshAppTests : IDisposable
         }
 
         stop.Cancel();
-        Task.WaitAll(workers);
+        await Task.WhenAll(workers);
         Assert.True(problems.IsEmpty, string.Join(", ", problems.Distinct().Take(5)));
     }
 

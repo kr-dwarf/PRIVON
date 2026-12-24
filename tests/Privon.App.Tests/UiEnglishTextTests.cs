@@ -8,8 +8,8 @@ using Privon.UsProductIntegration;
 
 namespace Privon.App.Tests;
 
-// SYNTHETIC DATA ONLY. The shipped app shows one display language -- English -- until a language choice exists. These tests pin (1) that no Korean text is left in
-// any string the app source shows to a user, (2) the exact English wording of the texts the Controller named (Settings notes, tray lines, decision prompt, failure
+// SYNTHETIC DATA ONLY. The shipped app shows English unless the user chooses Korean (0.5.0). These tests pin (1) that no Korean text can be shown in English: it
+// appears only as the Korean side of Ui.T, in the translation table, or as a language's own name, (2) the exact English wording of the texts the Controller named (Settings notes, tray lines, decision prompt, failure
 // messages), and (3) that the PROTECTED-VALUE tokens (what is written to the clipboard) and the detection are not part of this language change.
 public sealed class UiEnglishTextTests
 {
@@ -48,14 +48,48 @@ public sealed class UiEnglishTextTests
     public void NoStringTheShippedAppCanShow_ContainsKorean()
     {
         string app = Path.Combine(Root(), "src", "Privon.App");
-        var offenders = Directory.EnumerateFiles(app, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains("\\obj\\") && !f.Contains("\\bin\\"))
-            .SelectMany(CodeLines)
-            .Where(l => HasHangul(l.Code))
-            .Select(l => $"{l.File}:{l.Line}")
-            .ToList();
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(app, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains("\\obj\\") && !f.Contains("\\bin\\") && Path.GetFileName(f) != "KoreanText.cs"))
+        {
+            var code = string.Join("\n", CodeLines(file).Select(l => l.Code));
+            foreach (var (english, rest) in TranslatedCalls(ref code))
+            {
+                if (HasHangul(english)) offenders.Add($"{Path.GetFileName(file)}: Korean as the English side of Ui.T: {english}");
+            }
 
-        Assert.Empty(offenders);
+            // The language choice shows each language by its own name.
+            code = code.Replace("\"한국어\"", "").Replace("\"Screen language / 화면 언어\"", "");
+            offenders.AddRange(code.Split('\n').Where(HasHangul).Select(line => $"{Path.GetFileName(file)}: {line.Trim()}"));
+        }
+
+        Assert.True(offenders.Count == 0, string.Join("\n", offenders));
+    }
+
+    // Removes every Ui.T(english, korean) call from the code and returns each one's two arguments.
+    private static List<(string English, string Korean)> TranslatedCalls(ref string code)
+    {
+        var calls = new List<(string, string)>();
+        for (int at = code.IndexOf("Ui.T(", StringComparison.Ordinal); at >= 0; at = code.IndexOf("Ui.T(", at, StringComparison.Ordinal))
+        {
+            int depth = 1, comma = -1, i = at + 5;
+            bool inString = false;
+            for (; i < code.Length && depth > 0; i++)
+            {
+                char c = code[i];
+                if (inString) { if (c == '\\') i++; else if (c == '"') inString = false; continue; }
+                if (c == '"') inString = true;
+                else if (c == '(') depth++;
+                else if (c == ')') depth--;
+                else if (c == ',' && depth == 1 && comma < 0) comma = i;
+            }
+
+            Assert.True(depth == 0 && comma > at, "an Ui.T call could not be read");
+            calls.Add((code[(at + 5)..comma], code[(comma + 1)..(i - 1)]));
+            code = code.Remove(at, i - at);
+        }
+
+        return calls;
     }
 
     [Fact]

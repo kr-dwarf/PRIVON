@@ -91,6 +91,6 @@ public sealed class CountryChoiceBoundaryTests
         string bridge = File.ReadAllText(Path.Combine(Root(), "src", "Privon.App", "PrivonAppUiBridge.cs"));
         Assert.Contains("composition.CountryChoices", bridge);
         Assert.DoesNotContain("new CountryChoiceService", bridge);
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(composition, "new CountryChoiceService").Count);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(composition, "new CountryChoiceService"));
     }
 }
