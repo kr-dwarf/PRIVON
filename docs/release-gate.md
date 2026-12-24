@@ -947,7 +947,7 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 
 ## 0.5.1 — 앱 연결
 
-**구현·검증 진행 중이며 병합·공개는 승인되지 않았다.** Controller 착수 승인 2026-12-24. 기준 `main` `cfd5291`, 브랜치 `feat/0.5.1-app-connections`, Draft PR #41. 계약과 시험 기대값: [app-connections.md](app-connections.md).
+**병합·공개 여부는 이 절의 마지막 기록을 따른다.** Controller 착수 승인 2026-12-24. 기준 `main` `cfd5291`, 브랜치 `feat/0.5.1-app-connections`, Draft PR #41. 계약과 시험 기대값: [app-connections.md](app-connections.md).
 
 - 범위: 공통 연결 규격, 보호 파일 사본·내보내기, Claude Code 공식 훅, Chrome 붙여넣기 확인(선택). 지연 렌더링은 비출고 실험 도구만 만들었고 **채택하지 않았다**(실험 `NOT_RUN`).
 - 다른 CLI(Gemini·Copilot·Codex)는 연결하지 않는다(app-connections §4의 이유). 화면 잠금 뒤 다시 잇기는 내보내기가 원본을 다시 읽는 방식으로 해결했다(원래 값 비저장).
@@ -979,3 +979,11 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - 관찰(비차단, 수정 안 함): 한국어 화면의 "Korean (default)" 영어 표기, 사본 위치 거부 창의 정보 아이콘, E4에서 `copy` 폴더 수정 시각 변화(원인 미확인), PRIVON 종료 상태의 훅 안내가 영어이며 Claude Code가 차단된 원래 프롬프트를 **로컬 터미널에** 다시 표시(모델 전송 없음).
 - QA 절차 이탈(QA 보고): P4의 "로그아웃 상태"와 달리 대상 앱은 전용 시험 계정 로그인 상태(Controller 진술), P1 첫 시도에서 QA 지시문이 로컬 시험 페이지에 붙음(외부 전송 없음, 무효 처리).
 - 후보 `0.5.1-beta-qa.co4+bb530e5` 배치(P3–P7만, H5 조건부, 실행 전). 그 뒤 `2f7fcb4`는 시험용 서버만 바꿨다(분석기 지적: 요청 경로를 파일 경로에 쓰지 않음). 콘텐츠 스크립트까지 실제 브라우저 페이지에서 도는 회귀를 더해 확장 시험 74/74. Opus 좁은 검토: 차단 없음, P3 문구 1건 반영.
+
+### 격리 QA 051co4와 병합 전 차단 검토 (2026-12-24, 후보 `co4+bb530e5`)
+
+- **P3–P7 PASS 5, FAIL 0**(실제 Chrome 159, 새 시험 프로필, 게시 전 확장의 QA 사본, localhost 시험 페이지). 확인 안 한 글 막힘(P3, 이번에는 P4 허용이 확인돼 유효), 확인한 글 허용(textarea·contenteditable), 표시된 글만 붙음, 범주 변경 뒤 즉시 막힘, PRIVON 종료 중 막힘과 곧바로·104초 뒤 재시작의 자동 재연결(첫 시도 허용). `Illegal invocation` 없음. co3의 다른 PASS는 앱 `src`가 같아 승계하고 반복하지 않았다.
+- **H5 `NOT_RUN` 유지:** 시험 설정 폴더에 로그인이 없었다. 대상 앱의 시험 계정은 Free로 표시되며 공식 문서상 Free 플랜에는 Claude Code가 없다. 보조 근거: CI 적합성 시험(실제 Claude Code, 모의 모델)과 051co3의 출고 `PRIVON.exe` 보조 관측.
+- **계정:** 051co3·051co4의 QA AI와 대상 앱은 시험 계정이다(Controller·사용자 진술, QA의 독립 확인 아님). 0.5.0에 기록한 계정 이탈은 그대로 둔다. QA 종료 뒤 사용자 요청으로 co3 때 Claude Desktop 입력란에 남은 미전송 글을 삭제했다(전송 없음).
+- **잔여 이슈(비차단):** 끊김 처리에서 `chrome.runtime.lastError`를 읽지 않아 PRIVON 종료·미연결 때 확장 화면에 `Unchecked runtime.lastError` 항목이 남는다(동작 영향 관측 없음). 설정 창을 연 채 등록이 바뀌면 `Chrome: connected` 표시가 다시 열 때까지 남는다.
+- **차단 검토(G1):** 원문 노출, 잘못된 보호 성공 표시, 원본 파일 변경, 확인 안 한 글 통과를 이번 범위의 시험에서 관측하지 않았다. **0.5.1 병합의 차단 사항 없음**으로 판단한다. 아래는 확인하지 않은 채 남고 문서에 그대로 적는다: H5, Claude Code의 Edit·NotebookEdit·MultiEdit·PowerShell·첨부, 실제 AI 사이트의 붙여넣기 확인, 지연 렌더링(미채택). 게시 확장 0.3.2의 재연결 결함은 이 병합과 별개의 핫픽스 대상이다.
