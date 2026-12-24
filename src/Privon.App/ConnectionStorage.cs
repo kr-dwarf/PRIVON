@@ -169,6 +169,9 @@ internal sealed class ClaudeSettingsFile(string path)
 
     public string FilePath => path;
 
+    /// <summary>For tests: runs after the file was compared and before it is replaced, where another program could act.</summary>
+    internal Action? BeforeSwap { get; set; }
+
     public string? Read() => File.Exists(path) ? File.ReadAllText(path) : null;
 
     /// <summary>Replaces the file only while it still says what was read. The file keeps its access rights, and the text before keeps them
@@ -183,6 +186,7 @@ internal sealed class ClaudeSettingsFile(string path)
         {
             File.WriteAllText(temporary, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             if (!string.Equals(Read(), read, StringComparison.Ordinal)) throw new IOException("The settings file changed meanwhile.");
+            BeforeSwap?.Invoke();
             var backup = path + BackupSuffix;
             if (!File.Exists(target)) File.Move(temporary, target);
             else if (string.Equals(Path.GetPathRoot(backup), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase))

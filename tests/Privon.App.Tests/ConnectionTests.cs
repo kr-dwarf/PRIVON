@@ -389,4 +389,163 @@ public sealed class ConnectionTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public void On_disk_a_file_whose_ownership_cannot_be_told_is_not_removed()
+    {
+        var folder = Temp();
+        try
+        {
+            var path = Path.Combine(folder, "a.txt");
+            byte[] mine = [1, 2, 3];
+            new DiskWorkspaceFiles().WriteNewFile(path, mine);
+
+            // nothing here knows that this file is the one that was written: the same content is not proof
+            Assert.False(new DiskWorkspaceFiles().DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("renames a new file over it")]
+    [InlineData("deletes it and writes a new one")]
+    [InlineData("writes into it")]
+    public void What_another_program_writes_while_the_settings_are_replaced_is_never_lost(string how)
+    {
+        var folder = Temp();
+        try
+        {
+            var path = Path.Combine(folder, "settings.json");
+            const string Before = "{\"a\":1}", Ours = "{\"b\":2}", Theirs = "{\"theirs\":3}";
+            File.WriteAllText(path, Before);
+            bool deleted = false, written = false;
+            var settings = new ClaudeSettingsFile(path)
+            {
+                BeforeSwap = () =>
+                {
+                    try
+                    {
+                        if (how.StartsWith("renames", StringComparison.Ordinal))
+                        {
+                            File.WriteAllText(path + ".theirs", Theirs);
+                            File.Move(path + ".theirs", path, overwrite: true);
+                        }
+                        else
+                        {
+                            if (how.StartsWith("deletes", StringComparison.Ordinal))
+                            {
+                                File.Delete(path);
+                                deleted = true;
+                            }
+
+                            File.WriteAllText(path, Theirs);
+                        }
+
+                        written = true;
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                },
+            };
+
+            try { settings.Write(Ours, Before); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+
+            // Windows either turned the other program away, or what it wrote is what is there
+            if (written) Assert.Equal(Theirs, File.ReadAllText(path));
+            else if (!deleted) Assert.Equal(Ours, File.ReadAllText(path));
+            Assert.Empty(Directory.GetFiles(folder, "*.privon-tmp"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static readonly SecurityIdentifier Everyone = new(WellKnownSidType.WorldSid, null);
+
+    private static bool Grants(string path) => new FileInfo(path).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier))
+        .Cast<FileSystemAccessRule>().Any(rule => rule.IdentityReference.Equals(Everyone));
+
+    // a folder everyone may read, holding a settings file only this user may
+    private static string PrivateSettingsInAnOpenFolder(string folder)
+    {
+        var open = new DirectoryInfo(folder).GetAccessControl();
+        open.AddAccessRule(new FileSystemAccessRule(
+            Everyone, FileSystemRights.Read, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(folder).SetAccessControl(open);
+        var path = Path.Combine(folder, "settings.json");
+        File.WriteAllText(path, "{}");
+        var own = new FileSecurity();
+        own.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        own.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl, AccessControlType.Allow));
+        new FileInfo(path).SetAccessControl(own);
+        Assert.False(Grants(path));
+        return path;
+    }
+
+    [Fact]
+    public void Neither_the_passing_file_nor_the_earlier_text_is_readable_by_more_than_the_settings_file_was()
+    {
+        var folder = Temp();
+        try
+        {
+            var path = PrivateSettingsInAnOpenFolder(folder);
+            bool? passing = null;
+            var settings = new ClaudeSettingsFile(path) { BeforeSwap = () => passing = Grants(Assert.Single(Directory.GetFiles(folder, "*.privon-tmp"))) };
+
+            settings.Write("{\"b\":2}", "{}");
+
+            Assert.False(passing);
+            Assert.False(Grants(path));
+            Assert.False(Grants(path + ClaudeSettingsFile.BackupSuffix));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_earlier_text_kept_on_another_drive_is_no_more_readable_either()
+    {
+        var folder = Temp();
+        // a settings file kept on a second drive and linked from the settings folder; the hosted runner has such a drive and may make links
+        var other = Path.GetPathRoot(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE"));
+        if (string.IsNullOrEmpty(other) || string.Equals(other, Path.GetPathRoot(folder), StringComparison.OrdinalIgnoreCase))
+        {
+            Assert.Null(Environment.GetEnvironmentVariable("CI"));   // in CI this must really run
+            Directory.Delete(folder, recursive: true);
+            return;
+        }
+
+        var elsewhere = Directory.CreateDirectory(Path.Combine(other, "privon-test-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var kept = PrivateSettingsInAnOpenFolder(elsewhere);
+            var open = new DirectoryInfo(folder).GetAccessControl();
+            open.AddAccessRule(new FileSystemAccessRule(
+                Everyone, FileSystemRights.Read, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            new DirectoryInfo(folder).SetAccessControl(open);
+            var path = Path.Combine(folder, "settings.json");
+            File.CreateSymbolicLink(path, kept);
+
+            new ClaudeSettingsFile(path).Write("{\"b\":2}", "{}");
+
+            Assert.Equal("{\"b\":2}", File.ReadAllText(kept));
+            Assert.Equal("{}", File.ReadAllText(path + ClaudeSettingsFile.BackupSuffix));
+            Assert.False(Grants(path + ClaudeSettingsFile.BackupSuffix));
+            Assert.False(Grants(kept));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+            Directory.Delete(elsewhere, recursive: true);
+        }
+    }
 }
