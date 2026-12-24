@@ -12,6 +12,9 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
 {
     // which file each write created, so that another one put at the same path later is not taken for it
     private readonly ConcurrentDictionary<string, DiskHandles.FileIdentity> _created = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxRemembered = 20_000;   // four of the largest runs; past it the content alone is compared
+    private const int MaxHeldInARow = 20;
+    private int _heldInARow;                    // when file after file is held, waiting for each would take minutes
 
 
     public bool FileExists(string path) => File.Exists(path);
@@ -78,6 +81,7 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
             var stored = new byte[content.Length];
             stream.ReadExactly(stored);
             if (stream.Length != content.Length || !stored.AsSpan().SequenceEqual(content)) throw new IOException("The file did not read back.");
+            if (_created.Count >= MaxRemembered) _created.Clear();
             if (DiskHandles.Identity(handle) is { } identity) _created[path] = identity;
         }
         catch
@@ -96,15 +100,23 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
         // gone only if its folder can still be looked into: a drive taken out or a folder that was closed off says nothing about the file
         if (there == PathState.Missing) return Directory.Exists(Path.GetDirectoryName(path));
         if (there == PathState.Directory || new FileInfo(path).LinkTarget is not null) return false;
-        using var handle = DiskHandles.OpenForDelete(path);
-        if (handle is null) return false;
+        using var handle = DiskHandles.OpenForDelete(path, wait: _heldInARow < MaxHeldInARow);
+        if (handle is null)
+        {
+            _heldInARow++;
+            return false;
+        }
+
+        _heldInARow = 0;
         // compared and marked on one handle that nothing else can open meanwhile
         var folder = DiskHandles.PhysicalPath(Path.GetDirectoryName(path)!);
         if (!DiskHandles.FinalPath(handle).Equals(Path.Combine(folder, Path.GetFileName(path)), StringComparison.OrdinalIgnoreCase)) return false;
         if (_created.TryGetValue(path, out var created) && DiskHandles.Identity(handle) != created) return false;
         using var stream = new FileStream(handle, FileAccess.Read);
         if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(sha256, StringComparison.OrdinalIgnoreCase)) return false;
-        return DiskHandles.DeleteOnClose(handle);
+        if (!DiskHandles.DeleteOnClose(handle)) return false;
+        _created.TryRemove(path, out _);
+        return true;
     }
 }
 
@@ -176,7 +188,7 @@ internal sealed class ClaudeSettingsFile(string path)
             else if (string.Equals(Path.GetPathRoot(backup), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase))
             {
                 try { File.Replace(temporary, target, backup); }
-                catch (IOException) when (!File.Exists(target) && File.Exists(backup))
+                catch (IOException) when (!File.Exists(target) && File.Exists(backup) && string.Equals(File.ReadAllText(backup), read, StringComparison.Ordinal))
                 {
                     File.Move(backup, target);   // Windows had already set the original aside: it goes back where Claude Code looks
                     throw;

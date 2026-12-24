@@ -587,10 +587,12 @@ internal sealed class PrivonAppComposition : IDisposable
 
     // 0.5.1: everything that decides what must be protected -- the settings, exceptions, trusted values and country choices PRIVON keeps, and the
     // values the user added this session. A change in any of them, from anywhere, makes the earlier paste allowances void.
-    internal string PastePolicy()
+    internal string PastePolicy() => PolicyStamp(_storageRootPath, _sessionVault?.UserValueCount ?? 0);
+
+    internal static string PolicyStamp(string storageRoot, int userValues)
     {
-        var stamp = new System.Text.StringBuilder().Append(_sessionVault?.UserValueCount ?? 0);
-        foreach (var path in Directory.EnumerateFiles(_storageRootPath, "*.bin").Order(StringComparer.OrdinalIgnoreCase))
+        var stamp = new System.Text.StringBuilder().Append(userValues);
+        foreach (var path in Directory.EnumerateFiles(storageRoot, "*.bin").Order(StringComparer.OrdinalIgnoreCase))
         {
             // shared so that a save replacing the file while it is being read is never made to fail
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

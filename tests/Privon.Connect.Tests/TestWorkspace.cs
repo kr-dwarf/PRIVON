@@ -39,12 +39,29 @@ internal sealed class TestWorkspace : IWorkspaceFiles
 
     public List<string> Opened { get; } = [];
 
-    public PathState State(string path) =>
-        Unreadable.Contains(path) ? throw new UnauthorizedAccessException()
-        : FileExists(path) ? PathState.File
-        : DirectoryExists(path) ? PathState.Directory : PathState.Missing;
+    /// <summary>A link whose far side must not be reached, and every call that reached it. A call that follows a link (the yes/no questions)
+    /// counts on the link itself too; reading the link (<see cref="State"/>, <see cref="LinkTarget"/>) does not.</summary>
+    public string? Watched { get; set; }
 
-    public string? LinkTarget(string path) => LinkTargets.GetValueOrDefault(Path.TrimEndingDirectorySeparator(path));
+    public List<string> PastWatched { get; } = [];
+
+    private void Look(string path, bool follows)
+    {
+        if (Watched is { } link && PathRules.IsSameOrInside(path, link) && (follows || !PathRules.IsSameOrInside(link, path))) PastWatched.Add(path);
+    }
+
+    public PathState State(string path) =>
+        Reached(path) && Unreadable.Contains(path) ? throw new UnauthorizedAccessException()
+        : _files.ContainsKey(path) ? PathState.File
+        : _directories.Contains(Path.TrimEndingDirectorySeparator(path)) ? PathState.Directory : PathState.Missing;
+
+    private bool Reached(string path)
+    {
+        Look(path, follows: false);
+        return true;
+    }
+
+    public string? LinkTarget(string path) => Reached(path) ? LinkTargets.GetValueOrDefault(Path.TrimEndingDirectorySeparator(path)) : null;
 
     public string PhysicalPath(string path)
     {
@@ -74,11 +91,23 @@ internal sealed class TestWorkspace : IWorkspaceFiles
 
     public byte[] Bytes(string path) => _files[path];
 
-    public bool FileExists(string path) => _files.ContainsKey(path) && !Unreadable.Contains(path);
+    public bool FileExists(string path)
+    {
+        Look(path, follows: true);
+        return _files.ContainsKey(path) && !Unreadable.Contains(path);
+    }
 
-    public bool DirectoryExists(string path) => _directories.Contains(Path.TrimEndingDirectorySeparator(path));
+    public bool DirectoryExists(string path)
+    {
+        Look(path, follows: true);
+        return _directories.Contains(Path.TrimEndingDirectorySeparator(path));
+    }
 
-    public bool IsLink(string path) => Links.Contains(Path.TrimEndingDirectorySeparator(path));
+    public bool IsLink(string path)
+    {
+        Look(path, follows: true);
+        return Links.Contains(Path.TrimEndingDirectorySeparator(path));
+    }
 
     public long FileLength(string path) => _files[path].LongLength;
 
@@ -94,6 +123,7 @@ internal sealed class TestWorkspace : IWorkspaceFiles
 
     public byte[] ReadAllBytes(string path)
     {
+        Look(path, follows: true);
         Opened.Add(path);
         return _files.TryGetValue(path, out var bytes) ? [.. bytes] : throw new FileNotFoundException();
     }

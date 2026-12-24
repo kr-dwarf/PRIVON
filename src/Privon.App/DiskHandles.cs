@@ -57,7 +57,7 @@ internal static class DiskHandles
 
     /// <summary>A handle under which the content cannot change: others may still read the file, or remove it, as scanners and indexers do.
     /// Null when somebody writes to it or holds it against removal, or there is no right to remove it. A short hold is waited out.</summary>
-    public static SafeFileHandle? OpenForDelete(string path)
+    public static SafeFileHandle? OpenForDelete(string path, bool wait = true)
     {
         for (int attempt = 0; ; attempt++)
         {
@@ -65,7 +65,7 @@ internal static class DiskHandles
             if (!handle.IsInvalid) return handle;
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            if (error != InUse || attempt == 4) return null;
+            if (error != InUse || !wait || attempt == 4) return null;
             Thread.Sleep(50);
         }
     }

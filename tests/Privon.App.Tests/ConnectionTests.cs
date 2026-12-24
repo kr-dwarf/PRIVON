@@ -367,4 +367,26 @@ public sealed class ConnectionTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public void A_settings_file_put_back_to_what_it_was_still_gives_another_stamp()
+    {
+        var folder = Temp();
+        try
+        {
+            var path = Path.Combine(folder, "settings.bin");
+            File.WriteAllBytes(path, [1, 2, 3]);
+            var first = PrivonAppComposition.PolicyStamp(folder, 0);
+            Assert.Equal(first, PrivonAppComposition.PolicyStamp(folder, 0));
+            Assert.NotEqual(first, PrivonAppComposition.PolicyStamp(folder, 1));
+
+            File.WriteAllBytes(path, [1, 2, 3]);
+            File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddSeconds(1));
+            Assert.NotEqual(first, PrivonAppComposition.PolicyStamp(folder, 0));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

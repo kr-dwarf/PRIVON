@@ -54,8 +54,8 @@ internal static class ConnectionText
             $"보호 사본을 만들었습니다: 파일 {result.FilesCopied}개, 값 {result.ValuesReplaced}곳을 표시로 바꿈.");
         if (skipped > 0)
         {
-            text += "\n" + Ui.T($"Left out because they could not be checked: {skipped} (not text, too large, links, history or settings folders, or names that hold a value).",
-                $"확인할 수 없어 뺀 항목: {skipped}개(글이 아님, 너무 큼, 링크, 이력·설정 폴더, 이름에 값이 있음).");
+            text += "\n" + Ui.T($"Left out because they could not be checked: {skipped} (not text, too large, links, history or settings folders, names Windows reserves, or names that hold a value).",
+                $"확인할 수 없어 뺀 항목: {skipped}개(글이 아님, 너무 큼, 링크, 이력·설정 폴더, Windows 예약 이름, 이름에 값이 있음).");
         }
 
         return text + "\n\n" + Ui.T("Point the AI tool at the copy only. Values the detectors do not find are still in it.",

@@ -229,3 +229,65 @@ public sealed class ReviewFindingTests
         Assert.Empty(files.Opened);
     }
 }
+
+/// <summary>PRE06 re-review: nothing behind a link is asked about before the link is judged, and a file that has a device's name.</summary>
+public sealed class LinkOrderAndDeviceNameTests
+{
+    private const string Project = @"C:\work\original";
+
+    private static HookAnswer Run(TestWorkspace files, string tool, System.Text.Json.Nodes.JsonObject input) =>
+        new ClaudeCodeHook(files, TestWorkspace.Scan, () => [], new HookTexts("prompt", "file", "unverifiable", "token", "settings", "cannot"))
+            .Handle(new System.Text.Json.Nodes.JsonObject
+            {
+                ["hook_event_name"] = "PreToolUse", ["cwd"] = Project, ["tool_name"] = tool, ["tool_input"] = input,
+            }.ToJsonString());
+
+    [Theory]
+    [InlineData("Read", "shared/sub/notes.txt")]
+    [InlineData("Write", "shared/new.txt")]
+    [InlineData("Grep", "shared")]
+    public void Nothing_behind_a_link_to_a_share_is_asked_about(string tool, string path)
+    {
+        const string link = Project + @"\shared";
+        var files = new TestWorkspace { Watched = link };
+        files.Add(link + @"\sub\notes.txt", "behind the link");
+        files.Links.Add(link);
+        files.LinkTargets[link] = @"\\host\share";
+
+        var answer = Run(files, tool, new System.Text.Json.Nodes.JsonObject
+        {
+            ["file_path"] = path, ["path"] = path, ["output_mode"] = "content", ["content"] = "x",
+        });
+
+        Assert.NotEqual("", answer.Stdout + answer.Stderr);
+        Assert.Empty(files.PastWatched);
+    }
+
+    [Fact]
+    public void A_folder_holding_a_file_with_a_device_name_is_not_called_clean()
+    {
+        var files = new TestWorkspace();
+        files.Add(Project + @"\sub\nul", "nothing to find here");
+
+        var answer = Run(files, "Grep", new System.Text.Json.Nodes.JsonObject { ["path"] = "sub", ["output_mode"] = "content" });
+
+        Assert.Contains("unverifiable", answer.Stdout);
+    }
+
+    [Theory]
+    [InlineData("nul")]
+    [InlineData("CON")]
+    [InlineData("com1")]
+    public void A_file_with_a_device_name_is_left_out_of_a_copy_instead_of_failing_it(string name)
+    {
+        var files = new TestWorkspace();
+        files.Add(Project + @"\a.txt", "plain");
+        files.Add(Project + @"\" + name, "plain");
+
+        var result = ProtectedCopy.Create(files, Project, @"C:\work\copy", TestWorkspace.Scan, Privon.Detection.ReplacementLanguage.ContractDefault, "BCDFGH", "id-1");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, result.FilesCopied);
+        Assert.Equal(1, result.Skipped.Values.Sum());
+    }
+}

@@ -312,7 +312,8 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
         {
             foreach (var entry in files.List(pending.Pop()))
             {
-                if (entry.IsLink) { unverifiable = true; continue; }
+                // a real file with a device's name may hold anything, and a search tool can read it; PRIVON's ordinary path cannot
+                if (entry.IsLink || PathRules.IsDeviceName(entry.Name)) { unverifiable = true; continue; }
                 if (entry.IsDirectory)
                 {
                     if (!entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase)) pending.Push(entry.FullPath);

@@ -15,7 +15,7 @@ public sealed record CopyManifest(int Version, string Id, string SourceRoot, str
     public const int CurrentVersion = 1;
 }
 
-public enum SkipReason { NotText, TooLarge, Link, SensitiveName, HistoryOrSettingsFolder }
+public enum SkipReason { NotText, TooLarge, Link, SensitiveName, HistoryOrSettingsFolder, DeviceName }
 
 public enum CopyFailure { None, SourceMissing, FolderNotAllowed, DestinationNotEmpty, TooManyFiles, WriteFailed, ScanFailed }
 
@@ -105,6 +105,7 @@ public static class ProtectedCopy
                 foreach (var entry in files.List(pending.Pop()))
                 {
                     if (entry.IsLink) { Skip(SkipReason.Link); continue; }
+                    if (PathRules.IsDeviceName(entry.Name)) { Skip(SkipReason.DeviceName); continue; }
                     if (entry.IsDirectory && IsHistoryOrSettingsFolder(entry.Name)) { Skip(SkipReason.HistoryOrSettingsFolder); continue; }
                     if (NameIsSensitive(entry.Name)) { Skip(SkipReason.SensitiveName); continue; }
                     if (entry.IsDirectory) { pending.Push(entry.FullPath); continue; }

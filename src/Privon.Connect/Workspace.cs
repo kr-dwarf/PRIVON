@@ -134,6 +134,14 @@ public static class PathRules
         return true;
     }
 
+    private static readonly string[] Devices =
+        ["CON", "PRN", "AUX", "NUL", "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+         "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
+
+    /// <summary>A name Windows reads as a device. A file can still carry it (Git Bash and others can make one), but an ordinary path to it
+    /// reaches the device instead, so what it holds cannot be checked or copied.</summary>
+    public static bool IsDeviceName(string name) => Devices.Contains(name.TrimEnd('.', ' '), StringComparer.OrdinalIgnoreCase);
+
     private static bool IsShare(string path) => path.Length > 1 && path[0] is '\\' or '/' && path[1] is '\\' or '/';
 
     /// <summary>Null when the real place cannot be told.</summary>
