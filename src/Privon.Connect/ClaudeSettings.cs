@@ -3,7 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace Privon.Connect;
 
-public enum ClaudeConnection { NotConnected, Connected, ConnectedToAnotherCopy, Unreadable }
+/// <summary>NeedsRepair: PRIVON's hooks are there but point to another copy or were changed. HooksDisabled: the file switches every hook off.</summary>
+public enum ClaudeConnection { NotConnected, Connected, NeedsRepair, HooksDisabled, Unreadable }
 
 /// <summary>Adds and removes PRIVON's two hooks in a Claude Code user settings file, leaving everything else as it was. A file that is not plain
 /// JSON is never rewritten.</summary>
@@ -14,6 +15,9 @@ public static class ClaudeSettings
     public const string ToolMatcher = "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Bash|PowerShell";
     public const int TimeoutSeconds = 30;
 
+    /// <summary>With it, Claude Code 2.1.299 and later reads "@" files through its tools, where the hook sees them.</summary>
+    public const string FileMentionsSetting = "CLAUDE_CODE_DISABLE_FILE_MENTIONS";
+
     private static readonly string[] Events = ["PreToolUse", "UserPromptSubmit"];
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -22,10 +26,35 @@ public static class ClaudeSettings
         if (!TryParse(json, out var root)) return ClaudeConnection.Unreadable;
         var commands = Events.Select(name => Ours(root, name).Select(h => (string?)h["command"]).ToList()).ToList();
         if (commands.All(c => c.Count == 0)) return ClaudeConnection.NotConnected;
-        return commands.All(c => c.Count == 1 && string.Equals(c[0], executablePath, StringComparison.OrdinalIgnoreCase))
-            ? ClaudeConnection.Connected
-            : ClaudeConnection.ConnectedToAnotherCopy;
+        if (root["disableAllHooks"] is JsonValue disabled && disabled.GetValueKind() == JsonValueKind.True) return ClaudeConnection.HooksDisabled;
+
+        // "connected" only when both hooks are exactly as PRIVON writes them
+        foreach (var name in Events)
+        {
+            if (root["hooks"]![name] is not JsonArray groups) return ClaudeConnection.NeedsRepair;
+            var mine = groups.OfType<JsonObject>()
+                .SelectMany(g => g["hooks"] is JsonArray handlers ? handlers.Where(IsOurs).Select(h => (Group: g, Handler: (JsonObject)h!)) : [])
+                .ToList();
+            if (mine.Count != 1) return ClaudeConnection.NeedsRepair;
+            var expected = Handler(executablePath);
+            expected["command"] = (string?)mine[0].Handler["command"];
+            if (!string.Equals((string?)mine[0].Handler["command"], executablePath, StringComparison.OrdinalIgnoreCase)
+                || !JsonNode.DeepEquals(mine[0].Handler, expected)) return ClaudeConnection.NeedsRepair;
+            var matcher = mine[0].Group["matcher"] is JsonValue m && m.TryGetValue<string>(out var text) ? text : null;
+            if (matcher != (name == "PreToolUse" ? ToolMatcher : null)) return ClaudeConnection.NeedsRepair;
+        }
+
+        return ClaudeConnection.Connected;
     }
+
+    private static JsonObject Handler(string executablePath) => new()
+    {
+        ["type"] = "command",
+        ["command"] = executablePath,
+        ["args"] = new JsonArray(HookArgument, HookKind),
+        ["timeout"] = TimeoutSeconds,
+        ["onFailure"] = "block",
+    };
 
     /// <summary>The new file text, or null when the current text cannot be rewritten safely.</summary>
     public static string? Connect(string? json, string executablePath)
@@ -39,20 +68,14 @@ public static class ClaudeSettings
         {
             if (hooks[name] is null) hooks[name] = new JsonArray();
             if (hooks[name] is not JsonArray groups) return null;
-            var group = new JsonObject
-            {
-                ["hooks"] = new JsonArray(new JsonObject
-                {
-                    ["type"] = "command",
-                    ["command"] = executablePath,
-                    ["args"] = new JsonArray(HookArgument, HookKind),
-                    ["timeout"] = TimeoutSeconds,
-                    ["onFailure"] = "block",
-                }),
-            };
+            var group = new JsonObject { ["hooks"] = new JsonArray(Handler(executablePath)) };
             if (name == "PreToolUse") group["matcher"] = ToolMatcher;
             groups.Add(group);
         }
+
+        if (root["env"] is null) root["env"] = new JsonObject();
+        if (root["env"] is not JsonObject env) return null;
+        if (env[FileMentionsSetting] is null) env[FileMentionsSetting] = "1";
 
         return root.ToJsonString(Indented);
     }
@@ -61,6 +84,12 @@ public static class ClaudeSettings
     {
         if (!TryParse(json, out var root)) return null;
         Remove(root);
+        if (root["env"] is JsonObject env)
+        {
+            if (env[FileMentionsSetting] is JsonValue value && value.TryGetValue<string>(out var set) && set == "1") env.Remove(FileMentionsSetting);
+            if (env.Count == 0) root.Remove("env");
+        }
+
         return root.ToJsonString(Indented);
     }
 

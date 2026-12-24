@@ -719,6 +719,7 @@ internal sealed class PrivonAppComposition : IDisposable
         var pasteLedger = new PasteLedger(static () => DateTimeOffset.UtcNow);
         processor.PasteLedger = pasteLedger;
         _pasteLedger = pasteLedger;
+        _sessionVault!.Ended += (_, _) => pasteLedger.Clear();   // "forget now" and the idle limit end what was checked too
         var replacementLanguage = _replacementLanguageService;
         _connections = new ConnectionService(
             processor.FindSensitive, replacementLanguage.Load, new DiskWorkspaceFiles(),

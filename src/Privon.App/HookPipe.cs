@@ -41,8 +41,7 @@ internal sealed class HookPipeServer : IDisposable
 
     private async Task AcceptAsync()
     {
-        int failures = 0;
-        while (!_cts.IsCancellationRequested && failures < 20)
+        while (!_cts.IsCancellationRequested)
         {
             NamedPipeServerStream? pipe = null;
             try
@@ -52,7 +51,6 @@ internal sealed class HookPipeServer : IDisposable
                     _name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, inBufferSize: 4096, outBufferSize: 4096);
                 await pipe.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
-                failures = 0;
                 var connected = pipe;
                 _ = Task.Run(() => ServeAsync(connected));
             }
@@ -64,9 +62,9 @@ internal sealed class HookPipeServer : IDisposable
             catch (Exception)
             {
                 pipe?.Dispose();
-                failures++;
                 try { _slots.Release(); }
                 catch (SemaphoreFullException) { }
+                await Task.Delay(500).ConfigureAwait(false);   // a failing pipe is retried, not given up on
             }
         }
     }
@@ -97,7 +95,8 @@ internal sealed class HookPipeServer : IDisposable
 /// <summary>The hook program's whole job: hand the input to the running PRIVON and print its answer. Every failure blocks (exit code 2).</summary>
 internal static class HookClient
 {
-    public const string Unreachable = "PRIVON: could not check this, so it was blocked. Is PRIVON running? / 확인할 수 없어 막았습니다. PRIVON이 실행 중인지 확인하세요.";
+    // English only: the hook program does not open the settings store, so it does not know the screen language.
+    public const string Unreachable = "PRIVON: could not check this, so it was blocked. Is PRIVON running?";
 
     public static int Run(string[] args, Stream input, Stream output, Stream error, string? pipeName)
     {

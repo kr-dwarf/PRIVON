@@ -20,11 +20,16 @@
       if (!isTrusted(event)) return;
       const data = event.clipboardData;
       const text = data ? data.getData("text/plain") : "";
-      if (!text) return; // files and images are not checked
+      const otherText = !text && data && Array.from(data.types || []).some((type) => type.startsWith("text/"));
+      if (!text && !otherText) return; // files and images are not checked
 
       const target = event.target;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (otherText) {
+        notify("blocked"); // formatted text with no plain form cannot be checked
+        return;
+      }
       if (busy) return;
       busy = true;
       try {

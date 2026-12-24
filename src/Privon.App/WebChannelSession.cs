@@ -423,7 +423,7 @@ internal sealed class WebChannelSession
                         break;
 
                     case WebProtocolMessageType.PasteCheck:
-                        // answered beside the read loop: a short wait for the clipboard check must not hold up a challenge response
+                        // answered beside the read loop: a short wait for the check must not hold up a challenge response
                         _ = AnswerPasteCheckAsync(message.Id!, message.Hash!);
                         break;
 

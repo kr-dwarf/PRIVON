@@ -31,9 +31,19 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
 
     public void WriteNewFile(string path, byte[] content)
     {
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        stream.Write(content);
-        stream.Flush(flushToDisk: true);
+        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            stream.Write(content);
+            stream.Flush(flushToDisk: true);
+            stream.Dispose();
+        }
+        catch
+        {
+            stream.Dispose();
+            File.Delete(path);   // the file is this call's own; a part of it must not stay
+            throw;
+        }
     }
 
     public void DeleteFile(string path) => File.Delete(path);
@@ -92,9 +102,11 @@ internal sealed class ClaudeSettingsFile(string path)
 
     public void Write(string json)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        if (File.Exists(path)) File.Copy(path, path + BackupSuffix, overwrite: true);
-        File.WriteAllText(path + ".privon-tmp", json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        File.Move(path + ".privon-tmp", path, overwrite: true);
+        // a settings file that is a link (dotfiles kept elsewhere) is written where it points, so the link stays
+        var target = File.Exists(path) && new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true) is { } linked ? linked.FullName : path;
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (File.Exists(target)) File.Copy(target, path + BackupSuffix, overwrite: true);
+        File.WriteAllText(target + ".privon-tmp", json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        File.Move(target + ".privon-tmp", target, overwrite: true);
     }
 }

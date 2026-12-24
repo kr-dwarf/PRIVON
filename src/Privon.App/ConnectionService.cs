@@ -29,7 +29,27 @@ internal sealed class ConnectionService(
     public CopyResult CreateCopy(string source, string destination)
     {
         var result = ProtectedCopy.Create(files, source, destination, Scan, language(), SessionLetters.Next(), Guid.NewGuid().ToString("N"), KnownRoots());
-        if (result.Manifest is { } manifest) records.Save(manifest);
+        if (result.Manifest is { } manifest)
+        {
+            try
+            {
+                records.Save(manifest);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+            {
+                // without its record the copy could never be exported: it is not left behind looking usable
+                int left = 0;
+                foreach (var path in result.Written)
+                {
+                    try { files.DeleteFile(path); }
+                    catch (IOException) { left++; }
+                    catch (UnauthorizedAccessException) { left++; }
+                }
+
+                return new CopyResult(CopyFailure.WriteFailed, null, 0, 0, result.Skipped) { NotRemoved = left };
+            }
+        }
+
         return result;
     }
 
@@ -80,7 +100,7 @@ internal sealed class ConnectionService(
                     "PRIVON: 연결 중에는 Claude Code 설정을 바꾸지 않습니다."),
                 CannotCheck: Ui.T("PRIVON: this could not be checked, so it was blocked.", "PRIVON: 확인할 수 없어 막았습니다."));
             var copies = records.LoadAll().Select(m => m.CopyRoot).ToList();
-            return new ClaudeCodeHook(files, Scan, () => copies, texts).Handle(input);
+            return new ClaudeCodeHook(files, Scan, () => copies, texts, claude.FilePath).Handle(input);
         }
         catch (Exception)
         {

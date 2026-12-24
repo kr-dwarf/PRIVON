@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Privon.Core;
+using Privon.Detection.Restoration;
 
 namespace Privon.Connect;
 
@@ -12,6 +13,9 @@ public sealed record ExportResult(
 {
     public bool Succeeded => Failure == ExportFailure.None;
 
+    /// <summary>Files of a failed export that could not be removed again. They may hold original values, so the user is told.</summary>
+    public int NotRemoved { get; init; }
+
     public static ExportResult Failed(ExportFailure failure) => new(failure, 0, 0, 0, 0, 0, 0, 0);
 }
 
@@ -19,7 +23,8 @@ public sealed record ExportResult(
 /// read again from the unchanged originals; neither memory nor disk holds them in between.</summary>
 public static class ProtectedExport
 {
-    private static readonly Regex LinkPattern = new(@"(?:https?://|www\.|mailto:)[^\s<>""'`]*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // any other scheme, and protocol-relative addresses in quotes, on top of the restore pattern
+    private static readonly Regex OtherLinks = new(@"[a-z][a-z0-9+.\-]{1,15}://[^\s<>]*|[""'=(]//[\w\-]+\.[^\s<>""']*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly record struct Value(string Text, RiskLevel Level);
 
@@ -64,7 +69,7 @@ public static class ProtectedExport
                     var output = bytes;
                     if (bytes.LongLength <= TextFiles.MaxBytes && TextFiles.TryDecode(bytes, out var text, out var kind))
                     {
-                        var links = options.IncludeInLinks ? [] : LinkPattern.Matches(text).ToArray();
+                        Match[] links = options.IncludeInLinks ? [] : [.. SessionVault.LinkPattern.Matches(text).Cast<Match>(), .. OtherLinks.Matches(text).Cast<Match>()];
                         int before = restored;
                         var replaced = pattern.Replace(text, match =>
                         {
@@ -75,7 +80,7 @@ public static class ProtectedExport
                             }
 
                             if (value.Level == RiskLevel.Level3 && !options.IncludeLevel3) { level3++; return match.Value; }
-                            if (links.Any(link => match.Index >= link.Index && match.Index < link.Index + link.Length)) { inLinks++; return match.Value; }
+                            if (links.Any(link => match.Index < link.Index + link.Length && link.Index < match.Index + match.Length)) { inLinks++; return match.Value; }
                             restored++;
                             return value.Text;
                         });
@@ -84,28 +89,23 @@ public static class ProtectedExport
 
                     var path = Path.Combine(target, Path.GetRelativePath(copy, entry.FullPath));
                     files.CreateDirectory(Path.GetDirectoryName(path)!);
+                    if (files.FileExists(path)) return Abort(ExportFailure.WriteFailed);
+                    written.Add(path);   // before the write: a write that fails part-way is removed too
                     files.WriteNewFile(path, output);
-                    written.Add(path);
                     if (!files.ReadAllBytes(path).AsSpan().SequenceEqual(output)) return Abort(ExportFailure.WriteFailed);
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
-            return Abort(ExportFailure.WriteFailed);
+            return Abort(ExportFailure.WriteFailed);   // whatever went wrong, no half export with values is left behind
         }
 
         return new ExportResult(ExportFailure.None, written.Count, restored, level3, inLinks, changed, unknown, skipped);
 
         ExportResult Abort(ExportFailure failure)
         {
-            foreach (var path in written)
-            {
-                try { files.DeleteFile(path); }
-                catch (Exception) { /* reported as failed either way */ }
-            }
-
-            return ExportResult.Failed(failure);
+            return ExportResult.Failed(failure) with { NotRemoved = ProtectedCopy.Remove(files, written) };
         }
     }
 

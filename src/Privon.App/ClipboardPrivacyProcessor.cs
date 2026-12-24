@@ -237,6 +237,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     /// </summary>
     internal void ConfirmWritten(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments)
     {
+        PasteLedger?.Allow(writtenText);   // every verified write, the decision prompt's included
         if (_vault is null) return;
         try
         {
@@ -250,11 +251,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     }
 
     private ClipboardWritePlan Plan(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments) =>
-        new(writtenText, _vault is null && PasteLedger is null ? null : () =>
-        {
-            ConfirmWritten(rawText, writtenText, assignments);
-            PasteLedger?.Allow(writtenText);
-        });
+        new(writtenText, _vault is null && PasteLedger is null ? null : () => ConfirmWritten(rawText, writtenText, assignments));
 
     public ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {

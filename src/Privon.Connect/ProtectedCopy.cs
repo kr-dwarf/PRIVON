@@ -21,6 +21,11 @@ public enum CopyFailure { None, SourceMissing, FolderNotAllowed, DestinationNotE
 
 public sealed record CopyResult(CopyFailure Failure, CopyManifest? Manifest, int FilesCopied, int ValuesReplaced, IReadOnlyDictionary<SkipReason, int> Skipped)
 {
+    /// <summary>Files of a failed copy that could not be removed again.</summary>
+    public int NotRemoved { get; init; }
+
+    public IReadOnlyList<string> Written { get; init; } = [];
+
     public bool Succeeded => Failure == CopyFailure.None;
 }
 
@@ -30,6 +35,26 @@ public static class ProtectedCopy
     public const long MaxTotalBytes = 200L * 1024 * 1024;
 
     private static readonly string[] HistoryAndSettings = [".git", ".claude"];
+
+    /// <summary>Removes what a failed run wrote. The count of files that stayed is reported, never assumed to be zero.</summary>
+    internal static int Remove(IWorkspaceFiles files, IReadOnlyList<string> written)
+    {
+        int left = 0;
+        foreach (var path in written)
+        {
+            try
+            {
+                if (files.FileExists(path)) files.DeleteFile(path);
+                if (files.FileExists(path)) left++;
+            }
+            catch (Exception)
+            {
+                left++;
+            }
+        }
+
+        return left;
+    }
 
     public static bool IsHistoryOrSettingsFolder(string name) => HistoryAndSettings.Contains(name, StringComparer.OrdinalIgnoreCase);
 
@@ -96,7 +121,13 @@ public static class ProtectedCopy
                 var found = scan(text);
                 // A value that must be protected but cannot be named would otherwise stay in the copy (the clipboard path ends such an attempt too).
                 if (found.Any(d => d.Candidate.Candidate.Canonical is null)) return Abort(CopyFailure.ScanFailed);
-                var decisions = found.Select(d => d with { Disposition = CandidateDisposition.Protect }).ToList();
+                // One token per way a value is written, not per value: the export then puts back exactly what stood there (docs/app-connections.md §2).
+                var decisions = found.Select(d =>
+                {
+                    var candidate = d.Candidate.Candidate;
+                    var written = new CanonicalValue(candidate.PiiType, text.Substring(candidate.Span.Start, candidate.Span.Length));
+                    return d with { Disposition = CandidateDisposition.Protect, Candidate = d.Candidate with { Candidate = candidate with { Canonical = written } } };
+                }).ToList();
 
                 var assignments = AliasAssigner.Assign(decisions, aliases);
                 var replaced = AliasReplacer.Apply(text, assignments, language);
@@ -112,8 +143,9 @@ public static class ProtectedCopy
                 var target = Path.Combine(copyRoot, relative);
                 var output = tokens.Count == 0 ? bytes : TextFiles.Encode(replaced, kind);
                 files.CreateDirectory(Path.GetDirectoryName(target)!);
+                if (files.FileExists(target)) return Abort(CopyFailure.WriteFailed);
+                written.Add(target);   // before the write: a write that fails part-way is removed too
                 files.WriteNewFile(target, output);
-                written.Add(target);
                 if (!files.ReadAllBytes(target).AsSpan().SequenceEqual(output)) return Abort(CopyFailure.WriteFailed);
 
                 values += tokens.Count;
@@ -130,18 +162,12 @@ public static class ProtectedCopy
         }
 
         var manifest = new CopyManifest(CopyManifest.CurrentVersion, id, sourceRoot, copyRoot, letters, manifestFiles);
-        return new CopyResult(CopyFailure.None, manifest, written.Count, values, skipped);
+        return new CopyResult(CopyFailure.None, manifest, written.Count, values, skipped) { Written = written };
 
         // A copy that did not finish is not left looking like one: its files are removed.
         CopyResult Abort(CopyFailure failure)
         {
-            foreach (var path in written)
-            {
-                try { files.DeleteFile(path); }
-                catch (Exception) { /* reported as failed either way */ }
-            }
-
-            return Fail(failure);
+            return Fail(failure) with { NotRemoved = Remove(files, written) };
         }
     }
 }

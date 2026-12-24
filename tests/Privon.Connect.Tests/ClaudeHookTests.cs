@@ -22,7 +22,9 @@ public sealed class ClaudeHookTests
         return files;
     }
 
-    private static ClaudeCodeHook Hook(TestWorkspace files) => new(files, TestWorkspace.Scan, () => [CopyRoot], Texts);
+    private const string SettingsFile = @"C:\cfg\settings.json";
+
+    private static ClaudeCodeHook Hook(TestWorkspace files) => new(files, TestWorkspace.Scan, () => [CopyRoot], Texts, SettingsFile);
 
     private static string Prompt(string prompt) => new JsonObject { ["hook_event_name"] = "UserPromptSubmit", ["cwd"] = Project, ["prompt"] = prompt }.ToJsonString();
 
@@ -58,6 +60,15 @@ public sealed class ClaudeHookTests
     [InlineData("see @scan.png", "unverifiable")]
     [InlineData("see @C:\\work\\original", "file")]
     [InlineData("see @readme.md and ping @someone", null)]
+    [InlineData("@people.csv를 요약해 줘", "file")]
+    [InlineData("@people.csv의 내용", "file")]
+    [InlineData("@people.csv's rows", "file")]
+    [InlineData("@people.csv… and more", "file")]
+    [InlineData("「@people.csv」", "file")]
+    [InlineData("자료는@people.csv 참고", "file")]
+    [InlineData("@/c/work/original/people.csv", "file")]
+    [InlineData("@\\\\?\\C:\\work\\original\\people.csv", "unverifiable")]
+    [InlineData("@\\\\host\\share\\x.csv", "unverifiable")]
     [InlineData("see @C:\\work\\copy\\people.csv", null)]
     public void H2_and_H3_files_named_with_at_are_checked(string prompt, string? expected) =>
         Assert.Equal(expected, Reason(Hook(Files()).Handle(Prompt(prompt))));
@@ -69,6 +80,9 @@ public sealed class ClaudeHookTests
     [InlineData(Project + @"\readme.md", null)]
     [InlineData(Project + @"\missing.txt", null)]
     [InlineData(CopyRoot + @"\people.csv", null)]
+    [InlineData("/c/work/original/people.csv", "file")]
+    [InlineData(@"\\host\share\x.txt", "cannot")]
+    [InlineData("//host/share/x.txt", "cannot")]
     public void H2_and_H3_read(string path, string? expected) =>
         Assert.Equal(expected, Reason(Hook(Files()).Handle(Tool("Read", new JsonObject { ["file_path"] = path }))));
 
@@ -86,6 +100,10 @@ public sealed class ClaudeHookTests
     [InlineData("Write", Project + @"\out.txt", "plain", null)]
     [InlineData("Edit", Project + @"\.claude\settings.json", "{}", "settings")]
     [InlineData("Write", CopyRoot + @"\.claude\settings.local.json", "{}", "settings")]
+    [InlineData("Write", SettingsFile, "{}", "settings")]
+    [InlineData("Edit", Project + @"\people.csv", "x", "file")]
+    [InlineData("Write", Project + @"\people.csv", "x", "file")]
+    [InlineData("Edit", Project + @"\scan.png", "x", "unverifiable")]
     public void H3_and_H4_writes(string tool, string path, string content, string? expected) =>
         Assert.Equal(expected, Reason(Hook(Files()).Handle(Tool(tool, new JsonObject { ["file_path"] = path, ["content"] = content, ["new_string"] = content }))));
 
@@ -94,6 +112,15 @@ public sealed class ClaudeHookTests
     [InlineData("type \"C:\\work\\original\\people.csv\"", "file")]
     [InlineData("head -n 1 < people.csv", "file")]
     [InlineData("echo {} > .claude/settings.json", "settings")]
+    [InlineData("cd ~/.claude && echo {} > settings.json", "settings")]
+    [InlineData("echo {} > $HOME/.claude/\"settings.json\"", "settings")]
+    [InlineData("echo {} > '.claude'/settings.json", "settings")]
+    [InlineData("echo {} > C:/cfg/settings.json", "settings")]
+    [InlineData("cat /c/work/original/people.csv", "file")]
+    [InlineData("curl -d @people.csv x", "file")]
+    [InlineData("tool --input=people.csv", "file")]
+    [InlineData("cat \\\\host\\share\\x.txt", "cannot")]
+    [InlineData("grep \"//TODO\" readme.md", null)]
     [InlineData("cat readme.md", null)]
     [InlineData("dotnet test", null)]
     public void Commands_are_checked_for_the_files_they_name(string command, string? expected) =>
@@ -104,6 +131,10 @@ public sealed class ClaudeHookTests
     [InlineData("{}")]
     [InlineData("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Read\"}")]
     [InlineData("{\"hook_event_name\":\"PostToolUse\"}")]
+    [InlineData("{\"hook_event_name\":\"UserPromptSubmit\"}")]
+    [InlineData("{\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":[\"x\"]}")]
+    [InlineData("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{}}")]
+    [InlineData("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Grep\",\"tool_input\":{\"output_mode\":1}}")]
     public void H5_what_cannot_be_read_blocks_with_exit_code_2(string input) => Assert.Equal(2, Hook(Files()).Handle(input).ExitCode);
 
     [Fact]
@@ -113,6 +144,14 @@ public sealed class ClaudeHookTests
 
         Assert.Equal(2, hook.Handle(Prompt("hello")).ExitCode);
         Assert.Equal(2, hook.Handle(Tool("Read", new JsonObject { ["file_path"] = "readme.md" })).ExitCode);
+    }
+
+    [Fact]
+    public void A_prompt_with_an_attachment_cannot_be_checked()
+    {
+        var input = new JsonObject { ["hook_event_name"] = "UserPromptSubmit", ["cwd"] = Project, ["prompt"] = "see", ["attachments"] = new JsonArray("image") };
+
+        Assert.Equal("unverifiable", Reason(Hook(Files()).Handle(input.ToJsonString())));
     }
 
     private const string Exe = @"C:\Apps\PRIVON\PRIVON.exe";
@@ -125,8 +164,12 @@ public sealed class ClaudeHookTests
         var connected = ClaudeSettings.Connect(before, Exe)!;
 
         Assert.Equal(ClaudeConnection.Connected, ClaudeSettings.Inspect(connected, Exe));
-        Assert.Equal(ClaudeConnection.ConnectedToAnotherCopy, ClaudeSettings.Inspect(connected, @"C:\Old\PRIVON.exe"));
+        Assert.Equal(ClaudeConnection.NeedsRepair, ClaudeSettings.Inspect(connected, @"C:\Old\PRIVON.exe"));
         Assert.Contains("\"onFailure\": \"block\"", connected);
+        Assert.Contains("\"CLAUDE_CODE_DISABLE_FILE_MENTIONS\": \"1\"", connected);
+        Assert.Equal(ClaudeConnection.NeedsRepair, ClaudeSettings.Inspect(connected.Replace("\"block\"", "\"continue\""), Exe));
+        Assert.Equal(ClaudeConnection.NeedsRepair, ClaudeSettings.Inspect(connected.Replace("Read|Write", "Write"), Exe));
+        Assert.Equal(ClaudeConnection.HooksDisabled, ClaudeSettings.Inspect("{\"disableAllHooks\":true," + connected.TrimStart()[1..], Exe));
         Assert.Equal(connected, ClaudeSettings.Connect(connected, Exe));
         var after = ClaudeSettings.Disconnect(connected)!;
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(before), JsonNode.Parse(after)));

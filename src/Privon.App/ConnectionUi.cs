@@ -28,8 +28,12 @@ internal interface IConnectionDialogs
 /// <summary>The wording of the connection results. Counts and kinds only -- never a value.</summary>
 internal static class ConnectionText
 {
+    private static string Left(int files) => files == 0 ? "" : "\n" + Ui.T(
+        $"{files} file(s) it wrote could not be removed. Delete that folder yourself.", $"만든 파일 {files}개를 지우지 못했습니다. 그 폴더를 직접 지우세요.");
+
     public static string Copy(CopyResult result)
     {
+        if (result.NotRemoved > 0) return Copy(result with { NotRemoved = 0 }) + Left(result.NotRemoved);
         if (!result.Succeeded)
         {
             return result.Failure switch
@@ -57,6 +61,12 @@ internal static class ConnectionText
 
     public static string Export(ExportResult result)
     {
+        if (result.NotRemoved > 0)
+        {
+            return Ui.T("The export failed, and files with your values could not all be removed: delete the export folder yourself.",
+                "내보내기에 실패했고 원래 값이 든 파일을 모두 지우지 못했습니다. 내보낸 폴더를 직접 지우세요.") + Left(result.NotRemoved);
+        }
+
         if (!result.Succeeded)
         {
             return result.Failure switch
@@ -77,8 +87,8 @@ internal static class ConnectionText
     }
 
     public static string ConnectQuestion(string settingsPath) => Ui.T(
-        $"Connect Claude Code to PRIVON?\n\nPRIVON adds two hooks to {settingsPath} (the file as it was is kept beside it).\n\nBlocked: prompts and @files that hold a value to protect; the Read, Grep, Write, Edit tools on such files.\nNot guaranteed: output of shell commands, MCP and web tools, files Claude Code loads by itself (CLAUDE.md, memory, git).\nNeeds Claude Code 2.1.295 or later: an older one lets the call go on when the hook fails.\nWhile connected, PRIVON must be running or every checked action is blocked. Disconnect before going back to an older PRIVON.",
-        $"Claude Code를 PRIVON에 연결할까요?\n\n{settingsPath}에 훅 두 개를 더합니다(고치기 전 파일은 옆에 남깁니다).\n\n막는 것: 보호할 값이 있는 입력과 @파일, 그런 파일에 대한 Read·Grep·Write·Edit.\n보장하지 않는 것: 셸 명령 출력, MCP·웹 도구, Claude Code가 스스로 읽는 파일(CLAUDE.md, 메모리, git).\nClaude Code 2.1.295 이상이 필요합니다. 이전 버전은 훅이 고장나면 통과시킵니다.\n연결 중에는 PRIVON이 실행 중이어야 하며, 아니면 검사 대상 작업이 모두 막힙니다. 이전 PRIVON으로 돌아가기 전에 연결을 해제하세요.");
+        $"Connect Claude Code to PRIVON?\n\nPRIVON adds two hooks to {settingsPath} (the file as it was is kept beside it).\n\nBlocked: prompts, pasted attachments and @files that hold a value or cannot be checked; the Read, Grep, Write and Edit tools on files with values.\nNot guaranteed: output of shell commands, MCP and web tools, files Claude Code loads by itself (CLAUDE.md, memory, git).\nNeeds Claude Code 2.1.295 or later: an older one lets the call go on when the hook fails.\nWhile connected, PRIVON must be running or every checked action is blocked. Disconnect before going back to an older PRIVON.\nA blocked prompt can still be kept in Claude Code's own history.",
+        $"Claude Code를 PRIVON에 연결할까요?\n\n{settingsPath}에 훅 두 개를 더합니다(고치기 전 파일은 옆에 남깁니다).\n\n막는 것: 보호할 값이 있거나 확인할 수 없는 입력·첨부·@파일, 값이 있는 파일에 대한 Read·Grep·Write·Edit.\n보장하지 않는 것: 셸 명령 출력, MCP·웹 도구, Claude Code가 스스로 읽는 파일(CLAUDE.md, 메모리, git).\nClaude Code 2.1.295 이상이 필요합니다. 이전 버전은 훅이 고장나면 통과시킵니다.\n연결 중에는 PRIVON이 실행 중이어야 하며, 아니면 검사 대상 작업이 모두 막힙니다. 이전 PRIVON으로 돌아가기 전에 연결을 해제하세요.\n막은 입력도 Claude Code 자체 기록에는 남을 수 있습니다.");
 
     public static string DisconnectQuestion => Ui.T("Claude Code is connected. Remove PRIVON's hooks?", "Claude Code가 연결되어 있습니다. PRIVON 훅을 지울까요?");
 }
@@ -165,8 +175,12 @@ internal sealed class ConnectionUiCoordinator : IDisposable
             return;
         }
 
-        bool disconnect = state == ClaudeConnection.Connected;
-        var question = disconnect ? ConnectionText.DisconnectQuestion : ConnectionText.ConnectQuestion(_service.ClaudeSettingsPath);
+        // hooks that are switched off check nothing, whatever PRIVON writes: only removing them is offered
+        bool disconnect = state is ClaudeConnection.Connected or ClaudeConnection.HooksDisabled;
+        var question = state == ClaudeConnection.HooksDisabled
+            ? Ui.T("The settings file has \"disableAllHooks\", so PRIVON checks nothing in Claude Code. Remove PRIVON's hooks?",
+                "설정 파일에 \"disableAllHooks\"가 있어 Claude Code에서는 아무것도 검사하지 않습니다. PRIVON 훅을 지울까요?")
+            : disconnect ? ConnectionText.DisconnectQuestion : ConnectionText.ConnectQuestion(_service.ClaudeSettingsPath);
         if (!_dialogs.Confirm(question)) return;
         bool done = disconnect ? _service.DisconnectClaude() : _service.ConnectClaude();
         _dialogs.Show(done

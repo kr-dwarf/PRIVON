@@ -40,5 +40,6 @@
   }
 
   const { sha256Hex, createPasteHandler } = globalThis.PrivonPasteGate;
-  document.addEventListener("paste", createPasteHandler({ hash: sha256Hex, ask, insert, notify }), true);
+  // on window, in the capture phase, registered at document_start: before the page's own listeners
+  window.addEventListener("paste", createPasteHandler({ hash: sha256Hex, ask, insert, notify }), true);
 })();

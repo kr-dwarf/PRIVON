@@ -183,6 +183,59 @@ public sealed class ProtectedCopyTests
         Assert.Equal(ExportFailure.FolderNotAllowed, result.Failure);
     }
 
+    [Fact]
+    public void A_write_that_fails_part_way_leaves_nothing_behind_in_the_copy_or_the_export()
+    {
+        var files = Sample();
+        files.FailOnWrite = $@"{Copy}\sub\b.md";
+        var copy = Create(files);
+        Assert.Equal((CopyFailure.WriteFailed, 0), (copy.Failure, copy.NotRemoved));
+        Assert.DoesNotContain(files.Files, f => f.StartsWith(Copy + @"\", StringComparison.OrdinalIgnoreCase));
+
+        files = Sample();
+        var manifest = Create(files).Manifest!;
+        files.FailOnWrite = $@"{Export}\a.txt";
+        var export = ProtectedExport.Run(files, manifest, Export, new ExportOptions(), []);
+        Assert.Equal((ExportFailure.WriteFailed, 0), (export.Failure, export.NotRemoved));
+        Assert.DoesNotContain(files.Files, f => f.StartsWith(Export + @"\", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("see https://e.test/?q='{0}'")]
+    [InlineData("see https://e.test/?q=\"{0}\"")]
+    [InlineData("[a](/p?q={0} \"title\")")]
+    [InlineData("<img src=\"//e.test/{0}\">")]
+    [InlineData("fetch('//e.test/x?q={0}')")]
+    [InlineData("ftp://e.test/{0}")]
+    public void A_token_inside_any_link_form_is_left_by_default(string form)
+    {
+        var files = Sample();
+        var manifest = Create(files).Manifest!;
+        var token = manifest.Files.SelectMany(f => f.Tokens).First(t => t.Type == PiiType.Phone).Token;
+        var line = string.Format(form, token);
+        files.Add($@"{Copy}\new.txt", line);
+
+        var result = ProtectedExport.Run(files, manifest, Export, new ExportOptions(), []);
+
+        Assert.Equal(line, files.Text($@"{Export}\new.txt"));
+        Assert.Equal(1, result.LeftInLinks);
+    }
+
+    [Fact]
+    public void Two_ways_of_writing_a_value_each_come_back_as_written()
+    {
+        var files = new TestWorkspace();
+        files.Add($@"{Source}\a.txt", "tel 010-0000-4321 mail User@Example.com\n");
+        files.Add($@"{Source}\b.txt", "tel 01000004321 mail user@example.com\n");
+
+        var manifest = Create(files).Manifest!;
+        ProtectedExport.Run(files, manifest, Export, new ExportOptions(), []);
+
+        Assert.Equal(files.Bytes($@"{Source}\a.txt"), files.Bytes($@"{Export}\a.txt"));
+        Assert.Equal(files.Bytes($@"{Source}\b.txt"), files.Bytes($@"{Export}\b.txt"));
+        Assert.DoesNotContain("010", files.Text($@"{Copy}\b.txt"));
+    }
+
     [Theory]
     [InlineData(TextKind.Utf8Bom)]
     [InlineData(TextKind.Utf16Little)]

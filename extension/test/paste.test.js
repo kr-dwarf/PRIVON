@@ -51,6 +51,14 @@ test("an allowed text is inserted; a refused one, an error or a missing answer i
 });
 
 test("a paste without text is left to the page; a second paste while one is being asked is dropped", async () => {
+  const formatted = handlerWith(() => true);
+  const html = pasteEvent("");
+  html.clipboardData.types = ["text/html"];
+  await formatted.handler(html);
+  assert.equal(html.prevented, true);
+  assert.deepEqual(formatted.log.notices, ["blocked"]);
+  assert.deepEqual(formatted.log.asked, []);
+
   const empty = handlerWith(() => true);
   const files = pasteEvent("");
   await empty.handler(files);

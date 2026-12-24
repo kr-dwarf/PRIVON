@@ -13,6 +13,9 @@ internal sealed class TestWorkspace : IWorkspaceFiles
 
     public string? CorruptOnWrite { get; set; }
 
+    /// <summary>A write of this path stores half the content and then fails, as a full disk does.</summary>
+    public string? FailOnWrite { get; set; }
+
     public IReadOnlyCollection<string> Files => _files.Keys;
 
     public static readonly SensitiveScanner Scan = Scanner(DetectionPipeline.CreateDefault());
@@ -62,6 +65,12 @@ internal sealed class TestWorkspace : IWorkspaceFiles
     public void WriteNewFile(string path, byte[] content)
     {
         if (_files.ContainsKey(path)) throw new IOException("exists");
+        if (path.Equals(FailOnWrite, StringComparison.OrdinalIgnoreCase))
+        {
+            _files[path] = content[..(content.Length / 2)];
+            throw new IOException("disk full");
+        }
+
         _files[path] = path.Equals(CorruptOnWrite, StringComparison.OrdinalIgnoreCase) ? [.. content, 0x20] : [.. content];
     }
 
