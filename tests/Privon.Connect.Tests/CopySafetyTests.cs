@@ -208,6 +208,8 @@ public sealed class ReviewFindingTests
     [Theory]
     [InlineData(@"\\?\GLOBALROOT\Device\Mup\host\share")]
     [InlineData(@"\??\GLOBALROOT\Device\LanmanRedirector\host\share")]
+    [InlineData(@"GLOBALROOT\Device\Mup\host\share")]
+    [InlineData(@"UNC\host\share")]
     public void A_link_to_a_device_path_is_refused_without_being_opened(string target)
     {
         const string link = @"C:\work\original\shared";

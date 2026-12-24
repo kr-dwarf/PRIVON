@@ -40,7 +40,14 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
         }
     }
 
-    public string? LinkTarget(string path) => Directory.Exists(path) ? new DirectoryInfo(path).LinkTarget : new FileInfo(path).LinkTarget;
+    // the attributes and the target are read from the link itself: nothing here follows it
+    public string? LinkTarget(string path)
+    {
+        if (State(path) == PathState.Missing) return null;
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) == 0) return null;
+        return (attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(path).LinkTarget : new FileInfo(path).LinkTarget;
+    }
 
     public long FileLength(string path) => new FileInfo(path).Length;
 

@@ -236,16 +236,23 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
 
     private bool LeadsToShare(string path, int followed)
     {
-        for (var current = path; Path.GetDirectoryName(current) is { } parent; current = parent)
+        var parts = new Stack<string>();
+        for (var current = path; Path.GetDirectoryName(current) is { } above; current = above) parts.Push(current);
+
+        // from the drive outward: asking anything behind a link would already follow it, so each link is judged before what is past it
+        foreach (var part in parts)
         {
-            if (!files.IsLink(current) || files.LinkTarget(current) is not { } target) continue;
+            if (files.LinkTarget(part) is not { } target) continue;
             if (followed >= MaxLinks) return true;
             bool device = target.StartsWith(@"\\?\", StringComparison.Ordinal) || target.StartsWith(@"\??\", StringComparison.Ordinal);
             var local = device ? target[4..] : target;
             if (local.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase)) continue;   // a volume of this computer
-            // written the long way, only a drive is followed: "UNC\", "GLOBALROOT\Device\..." and the like can all reach a network
+            // written the long way, only a drive is followed; Windows may also report such a target without its prefix
             if (device ? !(local.Length > 1 && local[1] == ':') : TwoSeparators.IsMatch(local)) return true;
-            if (LeadsToShare(PathRules.Full(Path.Combine(parent, local)), followed + 1)) return true;
+            if (new[] { @"UNC\", @"GLOBALROOT\", @"Device\" }.Any(name => local.StartsWith(name, StringComparison.OrdinalIgnoreCase))) return true;
+            var rest = Path.GetRelativePath(part, path);
+            var next = Path.Combine(Path.GetDirectoryName(part)!, local, rest == "." ? "" : rest);
+            return LeadsToShare(PathRules.Full(next), followed + 1);
         }
 
         return false;
