@@ -612,4 +612,55 @@ public sealed class ConnectionTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Theory]
+    [InlineData(250)]     // let go of in a moment: it is put back
+    [InlineData(60_000)]  // held on to: the change stands and is said to have happened
+    public async Task What_was_swapped_out_by_mistake_is_put_back_or_its_place_is_told(int heldForMilliseconds)
+    {
+        var folder = Temp();
+        FileStream? reader = null;
+        Task? release = null;
+        try
+        {
+            var path = Path.Combine(folder, "settings.json");
+            const string Before = "{\"a\":1}", Ours = "{\"b\":2}", Theirs = "{\"theirs\":3}";
+            File.WriteAllText(path, Before);
+            var settings = new ClaudeSettingsFile(path)
+            {
+                // after the last look: another program puts its own file there and goes on reading it
+                AtSwap = () =>
+                {
+                    File.Delete(path);
+                    File.WriteAllText(path, Theirs);
+                    reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                },
+                AfterSwap = () => release = Task.Delay(heldForMilliseconds).ContinueWith(_ => reader!.Dispose()),
+            };
+
+            var thrown = Record.Exception(() => settings.Write(Ours, Before));
+
+            if (heldForMilliseconds < 1000)
+            {
+                Assert.IsType<IOException>(thrown);
+                await release!;
+                Assert.Equal(Theirs, File.ReadAllText(path));
+            }
+            else
+            {
+                var setAside = Assert.IsType<SettingsSetAsideException>(thrown);
+                Assert.Equal(Ours, File.ReadAllText(path));
+                reader!.Dispose();
+                Assert.Equal(Theirs, File.ReadAllText(setAside.KeptAt));
+            }
+
+            Assert.Equal(Before, File.ReadAllText(path + ClaudeSettingsFile.BackupSuffix));
+            Assert.Empty(Directory.GetFiles(folder, "*.privon-tmp"));
+        }
+        finally
+        {
+            reader?.Dispose();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

@@ -30,8 +30,8 @@ internal static class ConnectionText
 {
     // a file that stayed may be another program's by now, so the user is asked to look, not to delete
     private static string Left(int files) => files == 0 ? "" : "\n" + Ui.T(
-        $"{files} file(s) were left in that folder: they could not be removed, or are no longer what PRIVON wrote. Check the folder yourself.",
-        $"파일 {files}개가 그 폴더에 남았습니다. 지우지 못했거나 PRIVON이 쓴 내용이 아니게 된 파일입니다. 폴더를 직접 확인하세요.");
+        $"{files} file(s) were left in that folder: they could not be removed, or PRIVON cannot confirm they are the ones it wrote. Check the folder yourself.",
+        $"파일 {files}개가 그 폴더에 남았습니다. 지우지 못했거나 PRIVON이 만든 파일인지 확인할 수 없습니다. 폴더를 직접 확인하세요.");
 
     public static string Copy(CopyResult result)
     {
@@ -191,7 +191,18 @@ internal sealed class ConnectionUiCoordinator : IDisposable
                 "PRIVON 훅이 등록되어 있습니다. 직접 두신 CLAUDE_CODE_DISABLE_FILE_MENTIONS 값이 \"1\"이 아니어서 \"@\" 파일은 입력 검사로만 막습니다. PRIVON은 그 값을 바꾸지 않습니다.\n\nPRIVON 훅을 지울까요?")
             : disconnect ? ConnectionText.DisconnectQuestion : ConnectionText.ConnectQuestion(_service.ClaudeSettingsPath);
         if (!_dialogs.Confirm(question)) return;
-        bool done = disconnect ? _service.DisconnectClaude() : _service.ConnectClaude();
+        bool done;
+        try
+        {
+            done = disconnect ? _service.DisconnectClaude() : _service.ConnectClaude();
+        }
+        catch (SettingsSetAsideException ex)
+        {
+            _dialogs.Show(Ui.T($"The settings file WAS changed, and something another program wrote at the same moment could not be put back. It is kept here:\n{ex.KeptAt}\n\nCheck the settings file.",
+                $"설정 파일이 바뀌었고, 같은 순간에 다른 프로그램이 쓴 내용을 되돌리지 못했습니다. 그 내용은 여기에 있습니다:\n{ex.KeptAt}\n\n설정 파일을 확인하세요."), warning: true);
+            return;
+        }
+
         _dialogs.Show(done
             ? disconnect ? Ui.T("PRIVON's hooks were removed from the settings file.", "설정 파일에서 PRIVON 훅을 지웠습니다.")
                 : Ui.T("PRIVON's hooks are in the settings file. Start a new Claude Code session.\n\nPRIVON cannot see whether Claude Code runs them: it needs version 2.1.299 or later, and project or managed settings can switch hooks off.",

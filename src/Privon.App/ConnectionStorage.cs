@@ -152,10 +152,18 @@ internal sealed class CopyRecordStore(string directory)
     }
 }
 
+/// <summary>A settings change did happen, and what another program wrote at the same moment could not be put back: it is in
+/// <see cref="KeptAt"/>. Not an <see cref="IOException"/>, so that it is never reported as "nothing was changed".</summary>
+internal sealed class SettingsSetAsideException(string keptAt) : Exception("Another program's settings could not be put back.")
+{
+    public string KeptAt { get; } = keptAt;
+}
+
 /// <summary>The Claude Code user settings file (docs/app-connections.md §4). The text before a change is kept beside it.</summary>
 internal sealed class ClaudeSettingsFile(string path)
 {
     public const string BackupSuffix = ".privon-backup";
+    private const int Attempts = 10;
 
     public static ClaudeSettingsFile ForCurrentUser()
     {
@@ -166,18 +174,32 @@ internal sealed class ClaudeSettingsFile(string path)
 
     public string FilePath => path;
 
-    /// <summary>For tests: runs after the file was compared and before it is replaced, where another program could act.</summary>
+    /// <summary>For tests, where another program could act: before the last look at the file, between that look and the swap, and right after
+    /// the new file took the settings file's name.</summary>
     internal Action? BeforeSwap { get; set; }
 
-    /// <summary>For tests: runs right after the new file took the settings file's name.</summary>
+    internal Action? AtSwap { get; set; }
+
     internal Action? AfterSwap { get; set; }
 
     public string? Read() => File.Exists(path) ? File.ReadAllText(path) : null;
 
     /// <summary>Replaces the file only while it still says what was read, and only where its access rights can be kept: the settings can hold
-    /// the user's tokens. Refuses (an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>) when that cannot be assured.
-    /// The file keeps its rights, and neither the passing file nor the earlier text is open to anyone the file was not.</summary>
+    /// the user's tokens. Refuses (an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>, nothing changed) when that cannot
+    /// be assured. The file keeps its rights, and neither the passing file nor the earlier text is open to anyone the file was not.</summary>
     public void Write(string json, string? read)
+    {
+        try
+        {
+            Replace(json, read);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            throw new IOException("The access rights of the settings file could not be kept.", ex);
+        }
+    }
+
+    private void Replace(string json, string? read)
     {
         // a settings file that is a link (dotfiles kept elsewhere) is written where it points, so the link stays
         var target = File.Exists(path) && new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true) is { } linked ? linked.FullName : path;
@@ -199,7 +221,13 @@ internal sealed class ClaudeSettingsFile(string path)
                 return;
             }
 
-            // What stood there at the moment of the swap is set aside, so it can be looked at and, if need be, put back.
+            // The earlier text is kept before anything changes: if it cannot be, nothing changes.
+            KeepBeside(held, rights!);
+            // and what is there now must still be what was compared (a file deleted and written again is another file)
+            if (!string.Equals(File.ReadAllText(target), read, StringComparison.Ordinal)) throw Changed();
+            AtSwap?.Invoke();
+
+            // what stands there at the moment of the swap is set aside, so it can be looked at and, if need be, put back
             var aside = target + "." + Guid.NewGuid().ToString("N") + ".privon-old";
             try
             {
@@ -212,23 +240,58 @@ internal sealed class ClaudeSettingsFile(string path)
             }
 
             AfterSwap?.Invoke();
-            try
+            bool compared;
+            try { compared = string.Equals(File.ReadAllText(aside), read, StringComparison.Ordinal); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { compared = false; }
+            if (compared)
             {
-                // a file deleted and written again in between is not the one that was compared
-                if (!string.Equals(File.ReadAllText(aside), read, StringComparison.Ordinal)) throw Changed();
-                KeepBeside(aside, rights!);
+                Discard(aside);   // its text is kept in the backup, under the same rights
+                return;
             }
-            catch when (File.Exists(aside))
-            {
-                held.Dispose();   // Windows takes a replacing file only when nothing holds it
-                File.Replace(aside, target, temporary);
-                throw;
-            }
+
+            held.Dispose();   // Windows takes a replacing file only when nothing holds it
+            PutBack(aside, target, temporary);
+            throw Changed();
         }
         finally
         {
             // only what this call wrote is removed: after putting back, anything else found there is somebody's and stays
             if (File.Exists(temporary) && File.ReadAllBytes(temporary).AsSpan().SequenceEqual(bytes)) File.Delete(temporary);
+        }
+    }
+
+    private static void PutBack(string aside, string target, string ours)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (File.Exists(target)) File.Replace(aside, target, ours);
+                else File.Move(aside, target);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == Attempts) throw new SettingsSetAsideException(aside);
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    // a reader may hold it for a moment; what stays carries the same rights as the settings file
+    private static void Discard(string file)
+    {
+        for (int attempt = 1; attempt <= Attempts; attempt++)
+        {
+            try
+            {
+                File.Delete(file);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 
@@ -254,38 +317,46 @@ internal sealed class ClaudeSettingsFile(string path)
         [.. rights.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
             .Select(rule => $"{rule.IdentityReference.Value}:{(int)rule.FileSystemRights}:{rule.AccessControlType}").Order(StringComparer.Ordinal)];
 
-    // Created with the rights already on it, and checked before a byte goes in: there is no moment at which more people can read it.
+    // Created with the rights already on it, and checked before a byte goes in: there is no moment at which more people can read it. A file
+    // that cannot be finished does not stay.
     private static void CreateWith(string file, byte[] content, FileSecurity? rights)
     {
-        using var stream = rights is null
+        var stream = rights is null
             ? new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None)
             : new FileInfo(file).Create(FileMode.CreateNew, FileSystemRights.Write | FileSystemRights.ReadPermissions, FileShare.None, 4096, FileOptions.None, rights);
-        if (rights is not null && !Rules(stream.GetAccessControl()).SequenceEqual(Rules(rights)))
-            throw new IOException("The access rights of the settings file could not be kept.");
-        stream.Write(content);
-        stream.Flush(flushToDisk: true);
-    }
-
-    private void KeepBeside(string original, FileSecurity rights)
-    {
-        var backup = path + BackupSuffix;
-        if (string.Equals(Path.GetPathRoot(backup), Path.GetPathRoot(original), StringComparison.OrdinalIgnoreCase))
-        {
-            File.Move(original, backup, overwrite: true);   // the original file itself, rights and all
-            return;
-        }
-
-        var passing = backup + "." + Guid.NewGuid().ToString("N") + ".privon-tmp";
         try
         {
-            CreateWith(passing, File.ReadAllBytes(original), rights);
+            using (stream)
+            {
+                if (rights is not null && !Rules(stream.GetAccessControl()).SequenceEqual(Rules(rights)))
+                    throw new IOException("The access rights of the settings file could not be kept.");
+                stream.Write(content);
+                stream.Flush(flushToDisk: true);
+            }
+        }
+        catch
+        {
+            File.Delete(file);   // the name is this call's own
+            throw;
+        }
+    }
+
+    // a copy of the file as it was, under its rights, moved onto the backup's name within that folder
+    private void KeepBeside(FileStream original, FileSecurity rights)
+    {
+        original.Position = 0;
+        var content = new byte[original.Length];
+        original.ReadExactly(content);
+        var backup = path + BackupSuffix;
+        var passing = backup + "." + Guid.NewGuid().ToString("N") + ".privon-tmp";
+        CreateWith(passing, content, rights);
+        try
+        {
             File.Move(passing, backup, overwrite: true);
         }
         finally
         {
             if (File.Exists(passing)) File.Delete(passing);
         }
-
-        File.Delete(original);
     }
 }
