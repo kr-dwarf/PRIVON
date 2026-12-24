@@ -36,7 +36,9 @@ export class PrivonSession {
    * @param {(fn:()=>void, ms:number) => any} [deps.setTimeoutFn]
    * @param {(handle:any) => void} [deps.clearTimeoutFn]
    */
-  constructor({ chromeApi, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout }) {
+  // The timers are wrapped, never stored as they are: a browser refuses them with any "this" but its global object ("Illegal invocation"), and
+  // this class calls them as its own members.
+  constructor({ chromeApi, setTimeoutFn = (fn, ms) => setTimeout(fn, ms), clearTimeoutFn = (handle) => clearTimeout(handle) }) {
     this._chrome = chromeApi;
     this._setTimeout = setTimeoutFn;
     this._clearTimeout = clearTimeoutFn;
