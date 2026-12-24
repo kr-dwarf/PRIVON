@@ -866,7 +866,7 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 
 ## 0.5.0 — Restoration / Undo
 
-**구현·검증 진행 중이며 병합·공개는 승인되지 않았다.** Controller 착수 승인 2026-12-24. 기준 `main` `d613c9f`, 브랜치 `feat/0.5.0-restoration`, Draft PR #39. 계약과 시험 기대값: [restoration.md](restoration.md).
+**v0.5.0-beta pre-release 공개(2026-12-24, 아래 "병합과 공개"). release gate 전체 통과는 아니다.** Controller 착수 승인 2026-12-24. 기준 `main` `d613c9f`, 브랜치 `feat/0.5.0-restoration`, Draft PR #39. 계약과 시험 기대값: [restoration.md](restoration.md).
 
 ### 선행 조건 처분
 
@@ -938,3 +938,9 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - **노출 경로:** QA AI가 읽은 화면 요소와 명령 출력은 그 계정으로 모델 서비스에서 처리됐다. QA는 Claude Desktop에 기존 세션 목록이 있는 것을 보았다. 교환 폴더의 보고서·증거에서 세션 제목·대화 내용이나 개인 메일 주소는 확인되지 않았다. **확인하지 못한 것:** QA 계정의 작업 폴더와 CLI 대화 기록(개발 계정에서 접근 불가), 050co1의 Win+V 잘라낸 이미지 1개(이번에 다시 열지 않음).
 - **효력:** 대상 판별과 보호 동작은 대상 앱의 로그인 계정에 의존하지 않으므로 기술 결과는 유지한다. 전용 계정 조건을 충족한 증거로는 쓰지 않는다. 기존 증거는 삭제·수정하지 않는다.
 - **후속:** 다음 QA부터 대상 앱은 전용 시험 계정이거나 로그아웃 상태(로그인 창)여야 하고, 지시서에 그 조건을 적는다. QA AI가 쓰는 계정을 어떻게 할지는 Controller 결정 사항이다.
+
+### 병합과 공개 (2026-12-24)
+
+- 병합: PR #39 squash → `main` `aa4a21b75a7aecef1e58e60dfe68ab3baab904ca`(트리 = 검토한 head, main CI·CodeQL 성공).
+- 공개: [v0.5.0-beta](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.5.0-beta) pre-release, 2026-12-24T03:33:39Z, tag → `aa4a21b`. ZIP 69,876,697 bytes, SHA-256 `621387fecea38249915763c8cc70c893dfd3a5004fc522552d108b12f0d6d3c0`, ProductVersion `0.5.0-beta+aa4a21b…`, 12개 파일(QA 후보 `co1`과 `PRIVON.exe`만 다름). 공개 뒤 로그인 없이 다시 내려받아 대조.
+- 공개 ZIP의 실기기 실행은 `NOT_RUN`. 위의 미검증 항목과 계정 절차 이탈, 기존 OPEN/HOLD는 유지한다.
