@@ -258,4 +258,110 @@ public sealed class ConnectionTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public void On_disk_a_file_that_cannot_be_looked_at_is_reported_as_left()
+    {
+        var folder = Temp();
+        var files = new DiskWorkspaceFiles();
+        byte[] mine = [1, 2, 3];
+        var inside = Directory.CreateDirectory(Path.Combine(folder, "locked")).FullName;
+        var path = Path.Combine(inside, "a.txt");
+        files.WriteNewFile(path, mine);
+        var me = WindowsIdentity.GetCurrent().User!;
+        var deny = new FileSystemAccessRule(me, FileSystemRights.ReadData | FileSystemRights.ReadAttributes, AccessControlType.Deny);
+        void Change(Action<FileSystemSecurity> change)
+        {
+            var file = new FileInfo(path).GetAccessControl();
+            change(file);
+            new FileInfo(path).SetAccessControl((FileSecurity)file);
+            var directory = new DirectoryInfo(inside).GetAccessControl();
+            change(directory);
+            new DirectoryInfo(inside).SetAccessControl((DirectorySecurity)directory);
+        }
+
+        try
+        {
+            Change(rights => rights.AddAccessRule(deny));
+            Assert.False(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));   // it is there: saying "removed" would be untrue
+
+            var drive = Enumerable.Range('D', 23).Select(c => (char)c + @":\").First(root => !Directory.Exists(root));
+            Assert.False(files.DeleteWrittenFile(drive + @"gone\a.txt", TextFiles.Sha256(mine)));   // a drive taken out mid-run
+        }
+        finally
+        {
+            Change(rights => rights.RemoveAccessRule(deny));
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void On_disk_a_reader_that_allows_removal_does_not_keep_the_file()
+    {
+        var folder = Temp();
+        try
+        {
+            var files = new DiskWorkspaceFiles();
+            var path = Path.Combine(folder, "a.txt");
+            byte[] mine = [1, 2, 3];
+            files.WriteNewFile(path, mine);
+
+            // what a scanner or an indexer does: it reads, and lets the file be removed under it
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                Assert.True(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void On_disk_a_path_past_260_characters_is_written_and_removed()
+    {
+        var folder = Temp();
+        try
+        {
+            var files = new DiskWorkspaceFiles();
+            var deep = folder;
+            while (deep.Length < 300) deep = Path.Combine(deep, new string('d', 40));
+            Directory.CreateDirectory(deep);
+            var path = Path.Combine(deep, "a.txt");
+            byte[] mine = [1, 2, 3];
+
+            Assert.True(PathRules.IsPlainLocal(files, deep));
+            files.WriteNewFile(path, mine);
+            Assert.Equal(mine, File.ReadAllBytes(path));
+            Assert.True(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void On_disk_another_file_with_the_same_content_is_not_the_one_that_was_written()
+    {
+        var folder = Temp();
+        try
+        {
+            var files = new DiskWorkspaceFiles();
+            var path = Path.Combine(folder, "a.txt");
+            byte[] mine = [1, 2, 3];
+            files.WriteNewFile(path, mine);
+            var theirs = Path.Combine(folder, "theirs.txt");
+            File.WriteAllBytes(theirs, mine);   // exists beside ours, so it cannot get our file's identity
+            File.Move(theirs, path, overwrite: true);
+
+            Assert.False(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }
