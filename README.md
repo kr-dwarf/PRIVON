@@ -279,8 +279,9 @@ v0.5.1-beta is **in preparation and not published**. It adds three ways to use P
   Highest-sensitivity values and values inside links stay placeholders unless you tick them.
 - **Claude Code connection** (2.1.299 or later) — official hooks meant to block prompts, `@` files and the Read, Grep, Write and Edit
   tools when a value would be exposed. **Not protected:** output of shell commands, MCP and web tools, skills that run commands, and files
-  Claude Code loads by itself. **Tested** with real Claude Code against a stand-in model on a build server, not with a real account or
-  on a user's PC.
+  Claude Code loads by itself. **Tried** only with a test version of the hook (not the shipped `PRIVON.exe`), real Claude Code and a
+  stand-in model on a build server: prompts, `@` files, Read, Grep, writing a placeholder, one shell command and a failing hook. Edit,
+  NotebookEdit, MultiEdit, PowerShell and attachments have not been tried with Claude Code.
 - **Chrome paste check** (extension option, off by default, **experimental**) — meant to allow a paste on a supported site only when PRIVON
   has checked that text. **Not verified in a real browser; do not rely on it.**
 
