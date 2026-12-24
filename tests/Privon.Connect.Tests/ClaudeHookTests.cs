@@ -60,6 +60,9 @@ public sealed class ClaudeHookTests
     [InlineData("see @scan.png", "unverifiable")]
     [InlineData("see @C:\\work\\original", "file")]
     [InlineData("see @readme.md and ping @someone", null)]
+    [InlineData("@people.csv- 요약", "file")]
+    [InlineData("@people.csv-요약", "file")]
+    [InlineData("@\\/srv\\share\\x.csv", "unverifiable")]
     [InlineData("@people.csv를 요약해 줘", "file")]
     [InlineData("@people.csv의 내용", "file")]
     [InlineData("@people.csv's rows", "file")]
@@ -83,6 +86,9 @@ public sealed class ClaudeHookTests
     [InlineData("/c/work/original/people.csv", "file")]
     [InlineData(@"\\host\share\x.txt", "cannot")]
     [InlineData("//host/share/x.txt", "cannot")]
+    [InlineData(@"\/srv/share/x", "cannot")]
+    [InlineData(@"/\srv\share\x", "cannot")]
+    [InlineData(@"\\srv", "cannot")]
     public void H2_and_H3_read(string path, string? expected) =>
         Assert.Equal(expected, Reason(Hook(Files()).Handle(Tool("Read", new JsonObject { ["file_path"] = path }))));
 
@@ -152,6 +158,34 @@ public sealed class ClaudeHookTests
         var input = new JsonObject { ["hook_event_name"] = "UserPromptSubmit", ["cwd"] = Project, ["prompt"] = "see", ["attachments"] = new JsonArray("image") };
 
         Assert.Equal("unverifiable", Reason(Hook(Files()).Handle(input.ToJsonString())));
+    }
+
+    [Theory]
+    [InlineData(@"\\srv\share")]
+    [InlineData("")]
+    public void A_relative_path_in_a_folder_that_cannot_be_checked_is_refused(string cwd)
+    {
+        var prompt = new JsonObject { ["hook_event_name"] = "UserPromptSubmit", ["cwd"] = cwd, ["prompt"] = "@people.csv 요약" };
+
+        Assert.Equal("unverifiable", Reason(Hook(Files()).Handle(prompt.ToJsonString())));
+    }
+
+    [Theory]
+    [InlineData("echo {} > /c/cfg/settings.json")]
+    [InlineData("cd /c/cfg && echo {} > settings.json")]
+    public void A_settings_folder_chosen_elsewhere_is_protected_in_commands(string command) =>
+        Assert.Equal("settings", Reason(Hook(Files()).Handle(Tool("Bash", new JsonObject { ["command"] = command }))));
+
+    [Fact]
+    public void Disconnecting_keeps_a_file_mention_setting_the_user_made_and_a_disabled_file_is_not_connected()
+    {
+        const string mine = """{"env":{"CLAUDE_CODE_DISABLE_FILE_MENTIONS":"1"}}""";
+
+        var after = ClaudeSettings.Disconnect(ClaudeSettings.Connect(mine, Exe))!;
+
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(mine), JsonNode.Parse(after)));
+        Assert.Equal(ClaudeConnection.HooksDisabled, ClaudeSettings.Inspect("""{"disableAllHooks":true}""", Exe));
+        Assert.Null(ClaudeSettings.Connect("""{"disableAllHooks":true}""", Exe));
     }
 
     private const string Exe = @"C:\Apps\PRIVON\PRIVON.exe";

@@ -20,7 +20,9 @@
       if (!isTrusted(event)) return;
       const data = event.clipboardData;
       const text = data ? data.getData("text/plain") : "";
-      const otherText = !text && data && Array.from(data.types || []).some((type) => type.startsWith("text/"));
+      // a copied picture can carry markup too: with a file on the clipboard and no plain text, it is left to the page
+      const types = !text && data ? Array.from(data.types || []) : [];
+      const otherText = !types.includes("Files") && types.some((type) => type.startsWith("text/"));
       if (!text && !otherText) return; // files and images are not checked
 
       const target = event.target;

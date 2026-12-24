@@ -59,6 +59,12 @@ test("a paste without text is left to the page; a second paste while one is bein
   assert.deepEqual(formatted.log.notices, ["blocked"]);
   assert.deepEqual(formatted.log.asked, []);
 
+  const picture = handlerWith(() => true);
+  const image = pasteEvent("");
+  image.clipboardData.types = ["text/html", "Files"];
+  await picture.handler(image);
+  assert.equal(image.prevented, false);
+
   const empty = handlerWith(() => true);
   const files = pasteEvent("");
   await empty.handler(files);

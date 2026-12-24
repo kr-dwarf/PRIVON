@@ -18,6 +18,9 @@ public static class ClaudeSettings
     /// <summary>With it, Claude Code 2.1.299 and later reads "@" files through its tools, where the hook sees them.</summary>
     public const string FileMentionsSetting = "CLAUDE_CODE_DISABLE_FILE_MENTIONS";
 
+    /// <summary>Says that PRIVON added <see cref="FileMentionsSetting"/>, so disconnecting removes only what connecting added.</summary>
+    public const string AddedMarker = "PRIVON_ADDED_FILE_MENTIONS_SETTING";
+
     private static readonly string[] Events = ["PreToolUse", "UserPromptSubmit"];
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -25,8 +28,9 @@ public static class ClaudeSettings
     {
         if (!TryParse(json, out var root)) return ClaudeConnection.Unreadable;
         var commands = Events.Select(name => Ours(root, name).Select(h => (string?)h["command"]).ToList()).ToList();
-        if (commands.All(c => c.Count == 0)) return ClaudeConnection.NotConnected;
+        // said whether or not PRIVON's hooks are there: connecting such a file would check nothing
         if (root["disableAllHooks"] is JsonValue disabled && disabled.GetValueKind() == JsonValueKind.True) return ClaudeConnection.HooksDisabled;
+        if (commands.All(c => c.Count == 0)) return ClaudeConnection.NotConnected;
 
         // "connected" only when both hooks are exactly as PRIVON writes them
         foreach (var name in Events)
@@ -61,6 +65,7 @@ public static class ClaudeSettings
     {
         ArgumentException.ThrowIfNullOrEmpty(executablePath);
         if (!TryParse(json, out var root)) return null;
+        if (root["disableAllHooks"] is JsonValue disabled && disabled.GetValueKind() == JsonValueKind.True) return null;
         Remove(root);
         if (root["hooks"] is null) root["hooks"] = new JsonObject();
         if (root["hooks"] is not JsonObject hooks) return null;
@@ -75,7 +80,11 @@ public static class ClaudeSettings
 
         if (root["env"] is null) root["env"] = new JsonObject();
         if (root["env"] is not JsonObject env) return null;
-        if (env[FileMentionsSetting] is null) env[FileMentionsSetting] = "1";
+        if (env[FileMentionsSetting] is null)
+        {
+            env[FileMentionsSetting] = "1";
+            env[AddedMarker] = "1";
+        }
 
         return root.ToJsonString(Indented);
     }
@@ -84,7 +93,7 @@ public static class ClaudeSettings
     {
         if (!TryParse(json, out var root)) return null;
         Remove(root);
-        if (root["env"] is JsonObject env)
+        if (root["env"] is JsonObject env && env.Remove(AddedMarker))
         {
             if (env[FileMentionsSetting] is JsonValue value && value.TryGetValue<string>(out var set) && set == "1") env.Remove(FileMentionsSetting);
             if (env.Count == 0) root.Remove("env");

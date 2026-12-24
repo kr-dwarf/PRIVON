@@ -27,7 +27,9 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
     private static readonly Regex Mention = new(@"(?<![A-Za-z0-9._])@(?:""(?<q>[^""\r\n]+)""|(?<p>[^\s""<>|]+))", RegexOptions.Compiled);
     private static readonly Regex CommandWord = new(@"""(?<q>[^""\r\n]*)""|'(?<s>[^'\r\n]*)'|(?<p>[^\s""';|&<>()]+)", RegexOptions.Compiled);
     private static readonly Regex AnyToken = new(@"\[[^\[\]\r\n]{1,24}?\d{1,5}-[BCDFGHJKLMNPQRSTVWXZ]{6}\]", RegexOptions.Compiled);
-    private static readonly Regex NetworkPath = new(@"^(?:\\\\|//)[^\\/]+[\\/]|^(?:\\\\|//)[.?]", RegexOptions.Compiled);
+    private static readonly Regex TwoSeparators = new(@"^[\\/]{2}", RegexOptions.Compiled);
+    private static readonly Regex ShareOrDevice = new(@"^[\\/]{2}(?:[.?]|[^\\/]*[\\/])", RegexOptions.Compiled);
+    private const int MaxMentionLength = 512;
     private static readonly Regex GitBashDrive = new(@"^/(?:cygdrive/|mnt/)?(?<drive>[A-Za-z])(?=/|$)", RegexOptions.Compiled);
     private const char EscapedSpace = '\u0001';
 
@@ -87,12 +89,14 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
     // name continues with is looked for, and so is the whole of it.
     private static IEnumerable<string> Beginnings(string written)
     {
+        // a path is far shorter than this, and the path is at the start: a long run of text after "@" stays cheap
+        if (written.Length > MaxMentionLength) written = written[..MaxMentionLength];
         yield return written;
         for (int length = written.Length - 1; length > 0; length--)
         {
             char next = written[length];
             // a cut before a separator would name a parent folder, which the mention does not attach
-            if (char.IsAsciiLetterOrDigit(next) || next is '_' or '-' or '/' or '\\') continue;
+            if (char.IsAsciiLetterOrDigit(next) || next is '/' or '\\') continue;
             var beginning = written[..length];
             if (beginning is "." or ".." or "~" || beginning[^1] is '/' or '\\' or ':') continue;
             yield return beginning;
@@ -178,6 +182,11 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
         path.Split(['\\', '/']).Any(part => part.TrimEnd('.', ' ').Equals(".claude", StringComparison.OrdinalIgnoreCase))
         || (settingsFile is { Length: > 0 } && Path.GetDirectoryName(PathRules.Full(settingsFile)) is { } folder && PathRules.IsSameOrInside(path, folder));
 
+    // a Claude settings folder chosen elsewhere (CLAUDE_CONFIG_DIR) is named by its path, not by ".claude"
+    private bool IsInSettingsFolder(string path) =>
+        settingsFile is { Length: > 0 } && Path.GetDirectoryName(PathRules.Full(settingsFile)) is { } folder && Path.GetDirectoryName(folder) is not null
+        && PathRules.IsSameOrInside(path, folder);
+
     private bool MentionsSettings(string command, string cwd)
     {
         var slashed = command.Replace('\\', '/');
@@ -202,6 +211,7 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
                 if (candidate.Length == 0 || candidate[0] == '-') continue;
                 var (kind, path) = Resolve(candidate, cwd);
                 if (kind == PathKind.Refused) return Deny(texts.CannotCheck);
+                if (kind == PathKind.Local && IsInSettingsFolder(path)) return Deny(texts.SettingsChange);
                 if (kind == PathKind.Local && files.FileExists(path) && Check(path) == FileState.Sensitive) return Deny(texts.SensitiveFile);
             }
         }
@@ -224,16 +234,18 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
         }
 
         if (written.StartsWith("file://", StringComparison.OrdinalIgnoreCase)) written = written["file://".Length..].TrimStart('/');
-        if (NetworkPath.IsMatch(written)) return (PathKind.Refused, "");
+        // two separators start a network or device path, in any mix of slashes; a server name alone cannot name a file
+        if (TwoSeparators.IsMatch(written)) return (ShareOrDevice.IsMatch(written) ? PathKind.Refused : PathKind.NotAPath, "");
         if (GitBashDrive.Match(written) is { Success: true } drive)
             written = drive.Groups["drive"].Value.ToUpperInvariant() + ":\\" + written[drive.Length..].TrimStart('/');
         if (written.IndexOfAny(['*', '?']) >= 0) return (PathKind.NotAPath, "");
         try
         {
-            if (Path.IsPathFullyQualified(written)) return (PathKind.Local, PathRules.Full(written));
-            if (cwd.Length == 0 || NetworkPath.IsMatch(cwd) || !Path.IsPathFullyQualified(cwd)) return (PathKind.NotAPath, "");
-            var full = PathRules.Full(Path.Combine(cwd, written));
-            return NetworkPath.IsMatch(full) ? (PathKind.Refused, "") : (PathKind.Local, full);
+            // a relative path against a network folder, or against none, cannot be checked: that is a refusal, not "no such file"
+            if (!Path.IsPathFullyQualified(written) && (cwd.Length == 0 || TwoSeparators.IsMatch(cwd) || !Path.IsPathFullyQualified(cwd)))
+                return (PathKind.Refused, "");
+            var full = PathRules.Full(Path.IsPathFullyQualified(written) ? written : Path.Combine(cwd, written));
+            return TwoSeparators.IsMatch(full) ? (PathKind.Refused, "") : (PathKind.Local, full);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {

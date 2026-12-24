@@ -178,8 +178,8 @@ internal sealed class ConnectionUiCoordinator : IDisposable
         // hooks that are switched off check nothing, whatever PRIVON writes: only removing them is offered
         bool disconnect = state is ClaudeConnection.Connected or ClaudeConnection.HooksDisabled;
         var question = state == ClaudeConnection.HooksDisabled
-            ? Ui.T("The settings file has \"disableAllHooks\", so PRIVON checks nothing in Claude Code. Remove PRIVON's hooks?",
-                "설정 파일에 \"disableAllHooks\"가 있어 Claude Code에서는 아무것도 검사하지 않습니다. PRIVON 훅을 지울까요?")
+            ? Ui.T("The settings file has \"disableAllHooks\", so PRIVON checks nothing in Claude Code and does not connect. Remove that setting first.\n\nRemove PRIVON's hooks, if any are there?",
+                "설정 파일에 \"disableAllHooks\"가 있어 Claude Code에서는 아무것도 검사하지 않으며 연결하지 않습니다. 먼저 그 설정을 지우세요.\n\nPRIVON 훅이 있다면 지울까요?")
             : disconnect ? ConnectionText.DisconnectQuestion : ConnectionText.ConnectQuestion(_service.ClaudeSettingsPath);
         if (!_dialogs.Confirm(question)) return;
         bool done = disconnect ? _service.DisconnectClaude() : _service.ConnectClaude();
