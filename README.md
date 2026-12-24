@@ -17,13 +17,13 @@
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the Anthropic-signed desktop application (in v0.4.7-beta and earlier only the non-packaged build, so an MSIX installation is not protected there); an original may remain on the clipboard if the protecting write fails.
 - **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule. v0.4.9-beta adds no pack; values written with [no-break spaces or zero-width characters](#no-break-spaces-and-zero-width-characters-v049-beta) are no longer left unread. v0.5.0-beta adds [restore and undo](#restore-undo-and-pause-v050-beta).
-- **Status:** beta. This document describes the v0.5.1-beta line, a **pre-release**. Until v0.5.1-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.5.0-beta (December 24, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Status:** beta. This document describes the v0.5.1-beta line, published as a **pre-release** on December 24, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.5.1-beta release line, a
+> 1.0-level stability. This document describes the v0.5.1-beta release line, published as a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
-> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta and v0.4.9-beta have already been published on GitHub (see
+> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta and v0.5.0-beta have already been published on GitHub (see
 > [Release provenance](#release-provenance)). The
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page lists the releases that are
 > actually published, and [Release provenance](#release-provenance) records the verified
@@ -819,7 +819,7 @@ signing, and this release line has no automatic updater.)
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
 
-> **v0.5.1-beta verification status: partial — a pre-release, the release gate is not complete.** The product sources are those of the QA candidate `co4` (`bb530e5`, the same `src` as `co3`); tests, CI and documents changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions.
+> **v0.5.1-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `0598bf19b9a1559e853ad6259d6b2ed035ddab78` (pull request #41); its `src` and `third-party` trees and `LICENSE` are identical to the QA candidate `co4` (`bb530e5`, the same `src` as `co3`); tests, CI and documents changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions.
 > Isolated QA on one computer, with synthetic values: the protected copy and export, the Claude Code hook program with connect and disconnect, and, on a local test page with a QA copy of the unpublished extension, the Chrome paste check (after a defect found there was fixed). Real Claude Code was tried only against a stand-in model. The restore and undo items of v0.5.0-beta were not repeated on the device.
 > **Not verified:** the published ZIP itself on a real device, a Claude Code session with a real account, Edit, NotebookEdit, MultiEdit, PowerShell and attachments with Claude Code, the paste check on the AI sites and with a published extension, the ChatGPT desktop app, non-packaged Claude Desktop, the Chrome web path and Windows 10 (see [release-gate.md](docs/release-gate.md)).
 
@@ -1067,6 +1067,18 @@ mean "works perfectly in every environment."
   ZIP itself on a real device, the ChatGPT desktop app and non-packaged Claude Desktop for this version, the Chrome web
   path and Windows 10) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
 <!-- PROVENANCE_CHECKED 2026-12-24: the v0.5.0-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit aa4a21b) and a fresh download of the release ZIP (69,876,697 bytes, SHA-256 621387fe...d3c0) against the .sha256 asset content. -->
+
+**v0.5.1-beta**
+
+- Published on GitHub Releases as a pre-release on December 24, 2026 (KST) (2026-12-24T07:27:09Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.5.1-beta>
+- Tagged commit: `0598bf19b9a1559e853ad6259d6b2ed035ddab78` (a `main` commit)
+- Release ZIP `PRIVON-0.5.1-beta-win-x64.zip` (69,930,074 bytes) SHA-256:
+  `cad857730c45190ea63d0d878b102b7b5632e116c5b141e439485bb8aa93726c`
+- The release was not marked as passing the full release gate. The open and unverified items (including the published
+  ZIP itself on a real device, a Claude Code session with a real account, the paste check on the AI sites, the Chrome web
+  path and Windows 10) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
+<!-- PROVENANCE_CHECKED 2026-12-24: the v0.5.1-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 0598bf1) and a fresh download of the release ZIP (69,930,074 bytes, SHA-256 cad85773...726c) against the .sha256 asset content. -->
 
 **v0.4.8-beta**
 
