@@ -277,9 +277,12 @@ v0.5.1-beta is **in preparation and not published**. It adds three ways to use P
   read. Files that cannot be checked (not text, too large, links, `.git`, `.claude`, names holding a value) are left out.
 - **Export** — writes the AI tool's work to an empty folder you choose, with your values read back from the unchanged originals.
   Highest-sensitivity values and values inside links stay placeholders unless you tick them.
-- **Claude Code connection** (2.1.295 or later) — official hooks that block prompts, `@` files and the Read, Grep, Write and Edit tools
-  when a value would be exposed. **Not covered:** output of shell commands, MCP and web tools, and files Claude Code loads by itself.
-- **Chrome paste check** (extension option, off by default) — allows a paste on a supported site only when PRIVON has checked that text.
+- **Claude Code connection** (2.1.299 or later) — official hooks meant to block prompts, `@` files and the Read, Grep, Write and Edit
+  tools when a value would be exposed. **Not protected:** output of shell commands, MCP and web tools, skills that run commands, and files
+  Claude Code loads by itself. **Tested** with real Claude Code against a stand-in model on a build server, not with a real account or
+  on a user's PC.
+- **Chrome paste check** (extension option, off by default, **experimental**) — meant to allow a paste on a supported site only when PRIVON
+  has checked that text. **Not verified in a real browser; do not rely on it.**
 
 ### Replacement language (v0.4.9-beta)
 
