@@ -75,6 +75,9 @@ worker.onmessage = (e) => send(e.data);
 worker.onerror = (e) => send({ ran: false, errors: ["worker: " + e.message] });
 </script>`;
 
+// the extension files the local server hands out, listed from disk: a request only ever names one of these, it never builds a path
+const scripts = new Map(fs.readdirSync(path.join(extensionRoot, "src")).map((name) => [`/src/${name}`, fs.readFileSync(path.join(extensionRoot, "src", name))]));
+
 async function runInBrowser(browser) {
   let report;
   const reported = new Promise((resolve) => { report = resolve; });
@@ -86,7 +89,7 @@ async function runInBrowser(browser) {
       req.on("end", () => { reply("text/plain", "ok"); report(JSON.parse(body)); });
     } else if (req.url === "/") reply("text/html", pageSource);
     else if (req.url === "/worker.js") reply("text/javascript", workerSource);
-    else if (/^\/src\/[A-Za-z]+\.js$/.test(req.url)) reply("text/javascript", fs.readFileSync(path.join(extensionRoot, req.url)));
+    else if (scripts.has(req.url)) reply("text/javascript", scripts.get(req.url));
     else { res.writeHead(404); res.end(); }
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
