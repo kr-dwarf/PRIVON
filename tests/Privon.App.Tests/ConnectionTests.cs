@@ -330,6 +330,9 @@ public sealed class ConnectionTests
             var path = Path.Combine(deep, "a.txt");
             byte[] mine = [1, 2, 3];
 
+            // a machine that allows long paths passes without it, so the literal form is checked too
+            Assert.Equal(@"\\?\" + path, DiskHandles.Extended(path));
+            Assert.Equal(@"\\?\UNC\host\share\a", DiskHandles.Extended(@"\\host\share\a"));
             Assert.True(PathRules.IsPlainLocal(files, deep));
             files.WriteNewFile(path, mine);
             Assert.Equal(mine, File.ReadAllBytes(path));

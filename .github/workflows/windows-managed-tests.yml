@@ -75,7 +75,7 @@ jobs:
           dotnet-version: 10.0.x
       - name: README statement tests (documentation-only change to a README)
         if: steps.scope.outputs.readme == 'true'
-        run: dotnet test tests/Privon.App.Tests/Privon.App.Tests.csproj -c Release --nologo --filter "FullyQualifiedName~JapanReadinessG5Tests" --logger "trx;LogFileName=Privon.App.Tests.Readme.trx" --results-directory "${{ runner.temp }}/trx"
+        run: dotnet test tests/Privon.App.Tests/Privon.App.Tests.csproj -c Release --nologo --filter "FullyQualifiedName~JapanReadinessG5Tests" --logger "trx;LogFileName=Privon.App.Tests.Readme.trx" --results-directory "${{ runner.temp }}/trx" -- RunConfiguration.TreatNoTestsAsError=true
       - name: Storage tests
         if: steps.scope.outputs.run == 'true'
         run: dotnet test tests/Privon.Storage.Tests/Privon.Storage.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.Storage.Tests.trx" --results-directory "${{ runner.temp }}/trx"

@@ -188,3 +188,42 @@ public sealed class SessionBoundaryConnectTests
         Assert.False(ledger.IsAllowed(PasteLedger.HashOf("x")));
     }
 }
+
+/// <summary>PRE06 review: a settings file that is briefly unreadable, and a link written the long way to a share.</summary>
+public sealed class ReviewFindingTests
+{
+    [Fact]
+    public void One_unreadable_moment_refuses_once_and_forgets_nothing()
+    {
+        var locked = false;
+        var ledger = new PasteLedger(() => DateTimeOffset.UnixEpoch, () => locked ? throw new IOException("saving") : "one");
+        ledger.Allow("x");
+
+        locked = true;
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf("x")));
+        locked = false;
+        Assert.True(ledger.IsAllowed(PasteLedger.HashOf("x")));
+    }
+
+    [Theory]
+    [InlineData(@"\\?\GLOBALROOT\Device\Mup\host\share")]
+    [InlineData(@"\??\GLOBALROOT\Device\LanmanRedirector\host\share")]
+    public void A_link_to_a_device_path_is_refused_without_being_opened(string target)
+    {
+        const string link = @"C:\work\original\shared";
+        var files = new TestWorkspace();
+        files.Add(link + @"\notes.txt", "behind the link");
+        files.Links.Add(link);
+        files.LinkTargets[link] = target;
+        var texts = new HookTexts("prompt", "file", "unverifiable", "token", "settings", "cannot");
+
+        var answer = new ClaudeCodeHook(files, TestWorkspace.Scan, () => [], texts).Handle(new System.Text.Json.Nodes.JsonObject
+        {
+            ["hook_event_name"] = "PreToolUse", ["cwd"] = @"C:\work\original", ["tool_name"] = "Read",
+            ["tool_input"] = new System.Text.Json.Nodes.JsonObject { ["file_path"] = "shared/notes.txt" },
+        }.ToJsonString());
+
+        Assert.NotEqual("", answer.Stdout + answer.Stderr);
+        Assert.Empty(files.Opened);
+    }
+}

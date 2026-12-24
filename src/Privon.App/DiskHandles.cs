@@ -12,7 +12,27 @@ internal static class DiskHandles
 {
     private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, Delete = 0x00010000;
     private const uint ShareAll = 0x7, CreateNewFile = 1, OpenExisting = 3, Normal = 0x80, BackupSemantics = 0x02000000;
-    private const int DispositionInfo = 4;
+    private const uint ShareRead = 0x1, ShareDelete = 0x4;
+    private const int DispositionInfo = 4, IdInfo = 18, InUse = 32;
+
+    /// <summary>What tells one file from another on the same computer, whatever its name or content.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly record struct FileIdentity(ulong Volume, ulong IdLow, ulong IdHigh);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int infoClass, out FileIdentity info, int size);
+
+    /// <summary>Null where the file system does not tell.</summary>
+    public static FileIdentity? Identity(SafeFileHandle handle) =>
+        GetFileInformationByHandleEx(handle, IdInfo, out var identity, Marshal.SizeOf<FileIdentity>()) ? identity : null;
+
+    // these calls, unlike .NET's own, stop at 260 characters unless the path says it is meant literally
+    internal static string Extended(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (full.StartsWith(@"\\?\", StringComparison.Ordinal) || full.StartsWith(@"\\.\", StringComparison.Ordinal)) return full;
+        return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
+    }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
@@ -28,20 +48,26 @@ internal static class DiskHandles
     /// <summary>A handle that alone holds a file that did not exist before. It may read, write and delete it.</summary>
     public static SafeFileHandle CreateNew(string path)
     {
-        var handle = CreateFileW(Path.GetFullPath(path), GenericRead | GenericWrite | Delete, 0, IntPtr.Zero, CreateNewFile, Normal, IntPtr.Zero);
+        var handle = CreateFileW(Extended(path), GenericRead | GenericWrite | Delete, 0, IntPtr.Zero, CreateNewFile, Normal, IntPtr.Zero);
         if (!handle.IsInvalid) return handle;
         var failure = Failed();
         handle.Dispose();
         throw failure;
     }
 
-    /// <summary>Null when the file cannot be held alone (in use, or no right to remove it).</summary>
+    /// <summary>A handle under which the content cannot change: others may still read the file, or remove it, as scanners and indexers do.
+    /// Null when somebody writes to it or holds it against removal, or there is no right to remove it. A short hold is waited out.</summary>
     public static SafeFileHandle? OpenForDelete(string path)
     {
-        var handle = CreateFileW(Path.GetFullPath(path), GenericRead | Delete, 0, IntPtr.Zero, OpenExisting, Normal, IntPtr.Zero);
-        if (!handle.IsInvalid) return handle;
-        handle.Dispose();
-        return null;
+        for (int attempt = 0; ; attempt++)
+        {
+            var handle = CreateFileW(Extended(path), GenericRead | Delete, ShareRead | ShareDelete, IntPtr.Zero, OpenExisting, Normal, IntPtr.Zero);
+            if (!handle.IsInvalid) return handle;
+            var error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            if (error != InUse || attempt == 4) return null;
+            Thread.Sleep(50);
+        }
     }
 
     public static bool DeleteOnClose(SafeFileHandle handle)
@@ -75,7 +101,7 @@ internal static class DiskHandles
             current = parent;
         }
 
-        using var handle = CreateFileW(current, 0, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
+        using var handle = CreateFileW(Extended(current), 0, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
         if (handle.IsInvalid) throw Failed();
         var real = FinalPath(handle);
         foreach (var part in rest) real = Path.Combine(real, part);

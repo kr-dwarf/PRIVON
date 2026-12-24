@@ -240,9 +240,11 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
         {
             if (!files.IsLink(current) || files.LinkTarget(current) is not { } target) continue;
             if (followed >= MaxLinks) return true;
-            var local = target.StartsWith(@"\\?\", StringComparison.Ordinal) || target.StartsWith(@"\??\", StringComparison.Ordinal) ? target[4..] : target;
-            if (local.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) || TwoSeparators.IsMatch(local)) return true;
+            bool device = target.StartsWith(@"\\?\", StringComparison.Ordinal) || target.StartsWith(@"\??\", StringComparison.Ordinal);
+            var local = device ? target[4..] : target;
             if (local.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase)) continue;   // a volume of this computer
+            // written the long way, only a drive is followed: "UNC\", "GLOBALROOT\Device\..." and the like can all reach a network
+            if (device ? !(local.Length > 1 && local[1] == ':') : TwoSeparators.IsMatch(local)) return true;
             if (LeadsToShare(PathRules.Full(Path.Combine(parent, local)), followed + 1)) return true;
         }
 

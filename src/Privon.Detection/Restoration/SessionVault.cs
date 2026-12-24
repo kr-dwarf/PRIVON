@@ -39,7 +39,7 @@ public sealed class SessionVault
     private DateTimeOffset _used;
     private bool _holdsSomething;
 
-    public SessionVault() : this(static () => DateTimeOffset.UtcNow, SessionLetters.Next) { }
+    public SessionVault() : this(new SteadyClock().Now, SessionLetters.Next) { }
 
     public SessionVault(Func<DateTimeOffset> clock, Func<string> letters)
     {

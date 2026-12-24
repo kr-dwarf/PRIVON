@@ -35,13 +35,14 @@ internal static class ConnectionText
 
     public static string Copy(CopyResult result)
     {
-        if (result.NotRemoved > 0) return Copy(result with { NotRemoved = 0 }) + Left(result.NotRemoved);
+        if (result.NotRemoved > 0 && !result.Succeeded)
+            return Ui.T("The protected copy could not be completed. Nothing should be used from it.", "보호 사본을 끝내지 못했습니다. 그 폴더는 쓰지 마세요.") + Left(result.NotRemoved);
         if (!result.Succeeded)
         {
             return result.Failure switch
             {
-                CopyFailure.FolderNotAllowed => Ui.T("That folder cannot be used: choose a local folder outside the original and outside other copies, with no links on the way.",
-                    "그 폴더는 쓸 수 없습니다. 원본과 다른 사본 바깥의 로컬 폴더를 고르세요(경로에 링크가 없어야 합니다)."),
+                CopyFailure.FolderNotAllowed => Ui.T("That folder cannot be used: choose a folder on this computer's own drives (not a network or subst drive), outside the original and outside other copies, with no links on the way.",
+                    "그 폴더는 쓸 수 없습니다. 원본과 다른 사본 바깥에서, 이 컴퓨터의 드라이브에 있는 폴더를 고르세요(네트워크·subst 드라이브와 링크는 쓸 수 없습니다)."),
                 CopyFailure.DestinationNotEmpty => Ui.T("Choose an empty folder for the copy.", "사본은 빈 폴더에 만드세요."),
                 CopyFailure.TooManyFiles => Ui.T("The folder is too large (more than 5,000 files or 200 MB). No copy was made.", "폴더가 너무 큽니다(파일 5,000개 또는 200MB 초과). 사본을 만들지 않았습니다."),
                 _ => Ui.T("The protected copy could not be completed and was removed. Nothing should be used from it.", "보호 사본을 끝내지 못해 지웠습니다. 그 폴더는 쓰지 마세요."),
@@ -74,7 +75,8 @@ internal static class ConnectionText
             return result.Failure switch
             {
                 ExportFailure.CopyMissing => Ui.T("The protected copy was not found.", "보호 사본을 찾을 수 없습니다."),
-                ExportFailure.FolderNotAllowed => Ui.T("Choose a folder outside every protected copy and original.", "모든 사본과 원본 바깥의 폴더를 고르세요."),
+                ExportFailure.FolderNotAllowed => Ui.T("Choose a folder on this computer's own drives (not a network or subst drive), outside every protected copy and original, with no links on the way.",
+                    "모든 사본과 원본 바깥에서, 이 컴퓨터의 드라이브에 있는 폴더를 고르세요(네트워크·subst 드라이브와 링크는 쓸 수 없습니다)."),
                 ExportFailure.DestinationNotEmpty => Ui.T("Choose an empty folder for the export.", "내보내기는 빈 폴더에 하세요."),
                 ExportFailure.TooManyFiles => Ui.T("The copy is too large to export (more than 5,000 files or 200 MB). Nothing was exported.",
                     "사본이 너무 커서 내보낼 수 없습니다(파일 5,000개 또는 200MB 초과). 내보낸 것이 없습니다."),

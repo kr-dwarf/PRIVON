@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,6 +10,10 @@ namespace Privon.App;
 /// <summary>The disk, for the connector rules. A symbolic link or junction counts as a link; a cloud placeholder does not.</summary>
 internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
 {
+    // which file each write created, so that another one put at the same path later is not taken for it
+    private readonly ConcurrentDictionary<string, DiskHandles.FileIdentity> _created = new(StringComparer.OrdinalIgnoreCase);
+
+
     public bool FileExists(string path) => File.Exists(path);
 
     public bool DirectoryExists(string path) => Directory.Exists(path);
@@ -66,6 +71,7 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
             var stored = new byte[content.Length];
             stream.ReadExactly(stored);
             if (stream.Length != content.Length || !stored.AsSpan().SequenceEqual(content)) throw new IOException("The file did not read back.");
+            if (DiskHandles.Identity(handle) is { } identity) _created[path] = identity;
         }
         catch
         {
@@ -77,13 +83,18 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
 
     public bool DeleteWrittenFile(string path, string sha256)
     {
-        if (!File.Exists(path)) return !Directory.Exists(path);
-        if (new FileInfo(path).LinkTarget is not null) return false;
+        PathState there;
+        try { there = State(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        // gone only if its folder can still be looked into: a drive taken out or a folder that was closed off says nothing about the file
+        if (there == PathState.Missing) return Directory.Exists(Path.GetDirectoryName(path));
+        if (there == PathState.Directory || new FileInfo(path).LinkTarget is not null) return false;
         using var handle = DiskHandles.OpenForDelete(path);
         if (handle is null) return false;
         // compared and marked on one handle that nothing else can open meanwhile
         var folder = DiskHandles.PhysicalPath(Path.GetDirectoryName(path)!);
         if (!DiskHandles.FinalPath(handle).Equals(Path.Combine(folder, Path.GetFileName(path)), StringComparison.OrdinalIgnoreCase)) return false;
+        if (_created.TryGetValue(path, out var created) && DiskHandles.Identity(handle) != created) return false;
         using var stream = new FileStream(handle, FileAccess.Read);
         if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(sha256, StringComparison.OrdinalIgnoreCase)) return false;
         return DiskHandles.DeleteOnClose(handle);
@@ -155,7 +166,15 @@ internal sealed class ClaudeSettingsFile(string path)
             if (!string.Equals(Read(), read, StringComparison.Ordinal)) throw new IOException("The settings file changed meanwhile.");
             var backup = path + BackupSuffix;
             if (!File.Exists(target)) File.Move(temporary, target);
-            else if (string.Equals(Path.GetPathRoot(backup), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase)) File.Replace(temporary, target, backup);
+            else if (string.Equals(Path.GetPathRoot(backup), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Replace(temporary, target, backup); }
+                catch (IOException) when (!File.Exists(target) && File.Exists(backup))
+                {
+                    File.Move(backup, target);   // Windows had already set the original aside: it goes back where Claude Code looks
+                    throw;
+                }
+            }
             else
             {
                 File.Copy(target, backup, overwrite: true);

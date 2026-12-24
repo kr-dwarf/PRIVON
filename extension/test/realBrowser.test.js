@@ -151,6 +151,16 @@ const pastePageSource = `<!doctype html><meta charset="utf-8"><textarea id="area
     await late;
     result.moved = area.value === "" && rich.textContent === before;
 
+    // the same field, but the user has selected what is in it meanwhile: a paste would now replace it
+    area.value = "keep me";
+    area.focus();
+    area.setSelectionRange(7, 7);
+    const later = paste(area, "checked line");
+    area.select();
+    await later;
+    result.selected = area.value === "keep me";
+    area.value = "";
+
     // switched off, the script still in the page leaves the paste alone
     window.switched({ pasteCheck: { newValue: false } }, "local");
     let prevented = false;
@@ -219,6 +229,6 @@ test("the paste check allows a checked text into real elements and blocks an unc
   const result = await runInBrowser(browser, "/paste-page");
 
   assert.deepEqual(result, {
-    ran: true, errors: [], registered: ["paste/gate.js", "paste/paste.js"], area: "checked line", rich: "checked line", unchecked: "", notice: true, moved: true, off: true,
+    ran: true, errors: [], registered: ["paste/gate.js", "paste/paste.js"], area: "checked line", rich: "checked line", unchecked: "", notice: true, moved: true, selected: true, off: true,
   });
 });

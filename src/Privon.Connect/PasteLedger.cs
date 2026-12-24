@@ -16,10 +16,12 @@ public sealed class PasteLedger(Func<DateTimeOffset> clock, Func<string>? policy
     private readonly LinkedList<(string Hash, DateTimeOffset At, string Policy)> _entries = [];
 
     /// <summary>The settings in force now. Taken before a text is checked, so a change during the check is not missed. Unreadable settings match nothing.</summary>
-    public string Policy()
+    public string Policy() => Readable() ?? Guid.NewGuid().ToString("N");
+
+    private string? Readable()
     {
         try { return policy?.Invoke() ?? ""; }
-        catch (Exception) { return Guid.NewGuid().ToString("N"); }
+        catch (Exception) { return null; }
     }
 
     public static string HashOf(string text)
@@ -50,7 +52,8 @@ public sealed class PasteLedger(Func<DateTimeOffset> clock, Func<string>? policy
 
     public bool IsAllowed(string hash)
     {
-        var current = Policy();
+        // settings that cannot be read right now (a save in progress) refuse this question and say nothing about the entries
+        if (Readable() is not { } current) return false;
         lock (_gate)
         {
             var now = clock();

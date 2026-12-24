@@ -594,7 +594,9 @@ internal sealed class PrivonAppComposition : IDisposable
         {
             // shared so that a save replacing the file while it is being read is never made to fail
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            stamp.Append('|').Append(Path.GetFileName(path)).Append(':').Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)));
+            // the time of the save too: a file put back to what it was is still a change
+            stamp.Append('|').Append(Path.GetFileName(path)).Append(':').Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)))
+                .Append(':').Append(File.GetLastWriteTimeUtc(path).Ticks);
         }
         return stamp.ToString();
     }
@@ -730,7 +732,7 @@ internal sealed class PrivonAppComposition : IDisposable
         _categorySettingsService = new ProtectionCategorySettingsService(store);
 
         // 0.5.1 (docs/app-connections.md): the connections use this processor's own judgement.
-        var pasteLedger = new PasteLedger(static () => DateTimeOffset.UtcNow, PastePolicy);
+        var pasteLedger = new PasteLedger(new Privon.Detection.Restoration.SteadyClock().Now, PastePolicy);
         processor.PasteLedger = pasteLedger;
         _pasteLedger = pasteLedger;
         _sessionVault!.Ended += (_, _) => pasteLedger.Clear();   // "forget now" and the idle limit end what was checked too

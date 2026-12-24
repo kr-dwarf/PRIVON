@@ -64,6 +64,26 @@ public sealed class RestorationCoreTests
     }
 
     [Fact]
+    public void PRE06_05_TheSessionIsAsOldAsTheTimeThatReallyPassed_WhateverTheSystemClockIsSetTo()
+    {
+        var wall = new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
+        long counter = 0;
+        var steady = new SteadyClock(() => wall, () => counter);
+        var vault = new SessionVault(steady.Now, () => "KRTWMB");
+        Protect(vault, Phone);
+
+        wall -= TimeSpan.FromHours(2);   // set back after three hours ...
+        counter += (long)TimeSpan.FromHours(3).TotalMilliseconds;
+        Assert.False(vault.ExpireIfIdle());
+        counter += (long)TimeSpan.FromHours(1).TotalMilliseconds;   // ... the fourth hour still ends it
+        Assert.True(vault.ExpireIfIdle());
+
+        var before = steady.Now();
+        wall = before + TimeSpan.FromHours(8);   // the computer slept: the system clock is followed forward
+        Assert.Equal(wall, steady.Now());
+    }
+
+    [Fact]
     public void M1_M2_TheSameValueKeepsItsToken_AcrossSeparateOperations()
     {
         var vault = Vault();

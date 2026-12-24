@@ -64,8 +64,13 @@ internal sealed class Disk : IWorkspaceFiles
 
     public bool IsLink(string path) => (Directory.Exists(path) ? (FileSystemInfo)new DirectoryInfo(path) : new FileInfo(path)).LinkTarget is not null;
 
-    public PathState State(string path) =>
-        File.Exists(path) ? PathState.File : Directory.Exists(path) ? PathState.Directory : PathState.Missing;
+    // as the product tells it: only "not found" and an impossible name are "nothing there"; anything else throws and blocks
+    public PathState State(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.Directory) != 0 ? PathState.Directory : PathState.File; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or ArgumentException or NotSupportedException or PathTooLongException) { return PathState.Missing; }
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 123 or 161 or 267) { return PathState.Missing; }
+    }
 
     public string? LinkTarget(string path) => (Directory.Exists(path) ? (FileSystemInfo)new DirectoryInfo(path) : new FileInfo(path)).LinkTarget;
 

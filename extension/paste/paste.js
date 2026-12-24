@@ -54,10 +54,20 @@
     return element;
   }
 
+  // where the text would go: the caret or selection positions, never what is written there
+  function caret(element) {
+    if (typeof element?.selectionStart === "number") return [element.selectionStart, element.selectionEnd];
+    const selection = document.getSelection();
+    return selection ? [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset] : [];
+  }
+
   function place(target) {
     const at = focused();
+    const spot = caret(at);
+    const inFront = document.hasFocus();
     const address = location.href;
-    return () => target?.isConnected !== false && focused() === at && location.href === address;
+    return () => target?.isConnected !== false && focused() === at && document.hasFocus() === inFront && location.href === address
+      && caret(at).every((value, i) => value === spot[i]);
   }
 
   async function ask(hash) {
