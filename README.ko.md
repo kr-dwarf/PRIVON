@@ -17,11 +17,11 @@
 - **범위:** 클립보드 우선입니다. 붙여넣기와 전송은 사용자가 직접 하며, PRIVON은 전송을 막지 않고 AI 앱 입력창에 최종적으로 무엇이 들어가는지는 보장하지 않습니다.
 - **지원하지 않는 동작·알려진 한계:** [PRIVON이 보장하지 않는 것](#privon이-보장하지-않는-것)과 [검증 현황](#검증-현황)을 보세요. 예: 시크릿/토큰은 인식되는 키 이름이 있어야 탐지하고, Claude Desktop은 Anthropic이 서명한 Desktop 앱이어야 하며(v0.4.7-beta 이하는 비패키지 빌드만 허용하므로 MSIX 설치는 보호되지 않습니다), 보호 쓰기가 실패하면 원문이 클립보드에 남을 수 있습니다.
 - **국가 팩:** 미국·일본·영국 탐지는 선택 사항이며 직접 켜기 전에는 꺼져 있습니다. 브라질 탐지(같은 규칙)는 v0.4.3-beta에서 새로 추가되었으며, v0.4.2-beta 이하에는 브라질 팩이 없습니다. 인도 탐지(같은 규칙)는 v0.4.4-beta에서 새로 추가되었으며, v0.4.3-beta 이하에는 인도 팩이 없습니다. 캐나다 탐지(같은 규칙)는 v0.4.5-beta에서 새로 추가되었으며, v0.4.4-beta 이하에는 캐나다 팩이 없습니다. 호주 탐지(같은 규칙)는 v0.4.6-beta에서 새로 추가되었으며, v0.4.5-beta 이하에는 호주 팩이 없습니다. v0.4.7-beta는 새 팩 없이 [팩들이 함께 쓰는 규칙](#국가-팩-공통-변경-v047-beta)을 바꿉니다. v0.4.8-beta는 새 팩이 없고 탐지 규칙도 바꾸지 않습니다. v0.4.9-beta는 새 팩이 없으며, [줄 바꿈 없는 공백이나 폭 0 문자](#줄-바꿈-없는-공백과-폭-0-문자-v049-beta)가 섞인 값도 읽습니다. v0.5.0-beta는 [복원·되돌리기](#복원되돌리기일시정지-v050-beta)를 더합니다.
-- **상태:** 베타. 이 문서는 **pre-release**인 v0.5.1-beta 계열을 설명합니다. [Releases 페이지](https://github.com/kr-dwarf/PRIVON/releases)에 v0.5.1-beta가 올라오기 전까지 최신 공개 버전은 v0.5.0-beta(2026년 12월 24일 KST)입니다. 무엇이 검증되었고 무엇이 아닌지는 [공개 기록](#공개-기록)과 [검증 현황](#검증-현황)을 보세요. 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
+- **상태:** 베타. 이 문서는 2026년 12월 24일(KST) **pre-release**로 공개된 v0.5.1-beta 계열을 설명합니다. 무엇이 검증되었고 무엇이 아닌지는 [공개 기록](#공개-기록)과 [검증 현황](#검증-현황)을 보세요. 위 배지는 CI와 최신 공개 릴리스의 실제 상태를 보여 줍니다.
 
 > PRIVON은 실사용 환경에서의 검증을 위해 배포되는 공개 베타입니다. 1.0 수준의 안정성을
-> 보장하지는 않습니다. 이 문서는 v0.5.1-beta 릴리스 계열을 설명하며, 이 계열은 pre-release이고 릴리스 검증이 끝나지 않았습니다([검증 현황](#검증-현황) 참고). 이전 버전인
-> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta는 이미 GitHub에 공개되었습니다(아래 공개 기록 참고). 실제로 공개된 릴리스는
+> 보장하지는 않습니다. 이 문서는 v0.5.1-beta 릴리스 계열을 설명하며, 이 계열은 pre-release로 공개되었으나 릴리스 검증이 끝나지 않았습니다([검증 현황](#검증-현황) 참고). 이전 버전인
+> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta는 이미 GitHub에 공개되었습니다(아래 공개 기록 참고). 실제로 공개된 릴리스는
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) 페이지에서 확인하세요.
 > 검증된 상태는 [공개 기록](#공개-기록)을 참고하세요.
 
@@ -715,7 +715,7 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
 이 검증은 테스트된 범위와 조건 안에서의 결과이며, "모든 환경에서 완벽하게 동작함"을
 의미하지 않습니다.
 
-> **v0.5.1-beta 검증 현황: 부분 완료 — pre-release이며 release gate는 끝나지 않았습니다.** 제품 소스는 QA 후보 `co4`(`bb530e5`, `src`는 `co3`와 같음)와 같고, 후보 뒤에는 시험·CI·문서만 바뀌었습니다. 빌드, 안전 테스트, CodeQL, 관리 테스트는 GitHub Actions에서 통과했습니다.
+> **v0.5.1-beta 검증 현황: 부분 완료 — pre-release로 공개되었고 release gate는 끝나지 않았습니다.** 공개 commit은 `0598bf19b9a1559e853ad6259d6b2ed035ddab78`(pull request #41)이며, 그 `src`·`third-party` 트리와 `LICENSE`는 QA 후보 `co4`(`bb530e5`, `src`는 `co3`와 같음)와 같습니다. 후보 뒤에는 시험·CI·문서만 바뀌었습니다. 빌드, 안전 테스트, CodeQL, 관리 테스트는 GitHub Actions에서 통과했습니다.
 > 한 대의 컴퓨터에서 합성 값으로 한 격리 QA: 보호 사본과 내보내기, Claude Code 훅 프로그램과 연결·해제, 그리고 게시하지 않은 확장의 QA 사본과 로컬 시험 페이지로 한 Chrome 붙여넣기 확인(여기서 찾은 결함을 고친 뒤). 실제 Claude Code는 모의 모델로만 시험했습니다. v0.5.0-beta의 복원·되돌리기 항목은 실기기에서 반복하지 않았습니다.
 > **검증하지 않음:** 공개 ZIP 자체의 실기기 실행, 실제 계정의 Claude Code 세션, Claude Code의 Edit·NotebookEdit·MultiEdit·PowerShell·첨부, AI 사이트와 게시된 확장에서의 붙여넣기 확인, ChatGPT 데스크톱 앱, 비패키지 Claude Desktop, Chrome 웹 경로, Windows 10([release-gate.md](docs/release-gate.md) 참고).
 
@@ -912,6 +912,18 @@ ZIP과 SHA-256 체크섬만 만들며 코드서명은 하지 않고, 이 릴리�
   이 버전의 ChatGPT 데스크톱 앱과 비패키지 Claude Desktop, Chrome 웹 경로, Windows 10 포함)은 릴리스 노트와
   [docs/release-gate.md](docs/release-gate.md)에 있습니다.
 <!-- PROVENANCE_CHECKED 2026-12-24: 위 v0.5.0-beta 값은 공개 GitHub Release(게시 시각, prerelease), tag(commit aa4a21b), 릴리스 ZIP을 새로 내려받은 값(69,876,697 바이트, SHA-256 621387fe...d3c0)과 .sha256 자산 내용으로 대조했습니다. -->
+
+**v0.5.1-beta**
+
+- 2026년 12월 24일(KST) GitHub Releases에 pre-release로 공개(2026-12-24T07:27:09Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.5.1-beta>
+- 태그 commit: `0598bf19b9a1559e853ad6259d6b2ed035ddab78` (`main` commit)
+- 릴리스 ZIP `PRIVON-0.5.1-beta-win-x64.zip`(69,930,074 bytes) SHA-256:
+  `cad857730c45190ea63d0d878b102b7b5632e116c5b141e439485bb8aa93726c`
+- 이 릴리스는 release gate 전체 통과로 표시하지 않았습니다. 열려 있고 검증하지 않은 항목(공개 ZIP 자체의 실기기 실행,
+  실제 계정의 Claude Code 세션, AI 사이트의 붙여넣기 확인, Chrome 웹 경로, Windows 10 포함)은 릴리스 노트와
+  [docs/release-gate.md](docs/release-gate.md)에 있습니다.
+<!-- PROVENANCE_CHECKED 2026-12-24: 위 v0.5.1-beta 값은 공개 GitHub Release(게시 시각, prerelease), tag(commit 0598bf1), 릴리스 ZIP을 새로 내려받은 값(69,930,074 바이트, SHA-256 cad85773...726c)과 .sha256 자산 내용으로 대조했습니다. -->
 
 **v0.4.8-beta**
 

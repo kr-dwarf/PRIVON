@@ -987,3 +987,10 @@ Controller가 제시한 네 정책(공개 인도 팩 이름 토큰 변경, 공�
 - **계정:** 051co3·051co4의 QA AI와 대상 앱은 시험 계정이다(Controller·사용자 진술, QA의 독립 확인 아님). 0.5.0에 기록한 계정 이탈은 그대로 둔다. QA 종료 뒤 사용자 요청으로 co3 때 Claude Desktop 입력란에 남은 미전송 글을 삭제했다(전송 없음).
 - **잔여 이슈(비차단):** 끊김 처리에서 `chrome.runtime.lastError`를 읽지 않아 PRIVON 종료·미연결 때 확장 화면에 `Unchecked runtime.lastError` 항목이 남는다(동작 영향 관측 없음). 설정 창을 연 채 등록이 바뀌면 `Chrome: connected` 표시가 다시 열 때까지 남는다.
 - **차단 검토(G1):** 원문 노출, 잘못된 보호 성공 표시, 원본 파일 변경, 확인 안 한 글 통과를 이번 범위의 시험에서 관측하지 않았다. **0.5.1 병합의 차단 사항 없음**으로 판단한다. 아래는 확인하지 않은 채 남고 문서에 그대로 적는다: H5, Claude Code의 Edit·NotebookEdit·MultiEdit·PowerShell·첨부, 실제 AI 사이트의 붙여넣기 확인, 지연 렌더링(미채택). 게시 확장 0.3.2의 재연결 결함은 이 병합과 별개의 핫픽스 대상이다.
+
+### 병합과 공개 (2026-12-24)
+
+- 병합 전 Opus 확인: 차단·중요 지적 없음(문서의 검증 범위 과장 없음). 병합: PR #41 squash → `main` `0598bf19b9a1559e853ad6259d6b2ed035ddab78`(트리 = 검토한 head, main CI·CodeQL 성공).
+- 공개: [v0.5.1-beta](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.5.1-beta) pre-release, 2026-12-24T07:27:09Z, tag → `0598bf1`. ZIP 69,930,074 bytes, SHA-256 `cad857730c45190ea63d0d878b102b7b5632e116c5b141e439485bb8aa93726c`, ProductVersion `0.5.1-beta+0598bf1…`, 12개 파일(QA 후보 `co4`와 `PRIVON.exe`만 다름). 공개 뒤 로그인 없이 다시 내려받아 대조.
+- 확장 0.5.1은 게시하지 않았다. 게시 확장 0.3.2의 재연결 결함 핫픽스(PR #42)는 병합·게시 전이다.
+- 공개 ZIP의 실기기 실행은 `NOT_RUN`. 위의 미검증 항목과 기존 OPEN/HOLD는 유지한다.
