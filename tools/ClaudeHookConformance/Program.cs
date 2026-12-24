@@ -22,6 +22,16 @@ void Note(string line)
 
 // failure modes, to see what Claude Code does when the hook itself fails
 var mode = Environment.GetEnvironmentVariable("PRIVON_CONFORMANCE_MODE");
+bool isPrompt = input.Contains("\"UserPromptSubmit\"");
+// "-tool" modes fail on tool calls only, so the call gets past the prompt and the failure is seen at PreToolUse
+if (mode is "crash-tool" or "hang-tool") mode = isPrompt ? null : mode[..^"-tool".Length];
+// the prompt check switched off: what is left is the tool hooks and Claude Code's own setting for "@" files
+if (mode == "prompt-off" && isPrompt)
+{
+    Note("prompt check off");
+    return 0;
+}
+
 if (mode == "crash")
 {
     Note("crash");

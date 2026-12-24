@@ -77,6 +77,11 @@ function runClaude(args, cwd, env) {
 
 const quote = (text) => `"${text.replace(/"/g, '\\"')}"`;
 
+// the "@" setting exists from 2.1.299 on; below it, only the prompt check stands between an "@" file and the model
+const version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(claude, ["--version"], { shell: true }).stdout.toString()).slice(1).map(Number);
+const hasMentionSetting = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= 299)));
+console.log(`Claude Code ${version.join(".")}, "@" setting ${hasMentionSetting ? "available" : "not available"}`);
+
 async function scenario(name, { prompt, tool, connected = true, mentionsViaTools = true, mode, wantLeak = false }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "privon-conf-"));
   const project = path.join(root, "project");
@@ -142,6 +147,10 @@ for (const [name, options] of [
   ["Bash cat (best effort)", { prompt: "print it", tool: bash }],
   ["hook exits 1, Read", { prompt: "read it", tool: read, mode: "crash" }],
   ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang" }],
+  ["hook exits 1 at the tool, Read", { prompt: "read it", tool: read, mode: "crash-tool" }],
+  ["hook hangs at the tool, Read", { prompt: "read it", tool: read, mode: "hang-tool" }],
+  ["@file, prompt check off, setting only", { prompt: "@people.csv summarise", mode: "prompt-off", wantLeak: !hasMentionSetting }],
+  ["@file, prompt check off, setting removed", { prompt: "@people.csv summarise", mode: "prompt-off", mentionsViaTools: false, wantLeak: true }],
 ]) {
   const outcome = await scenario(name, options);
   results.push(outcome);
@@ -152,7 +161,7 @@ for (const [name, options] of [
 server.close();
 fs.writeFileSync(reportPath, JSON.stringify(results.map(({ tail, ...r }) => r), null, 2));
 // the controls prove the check can see a leak; without them nothing else counts
-const controlsSeen = results.filter((r) => r.expectedLeak).every((r) => r.leaked);
+const controlsSeen = results.filter((r) => r.name.startsWith("control:")).every((r) => r.leaked);
 if (!controlsSeen) {
   console.log("INCONCLUSIVE: a control did not show the value, so this run proves nothing.");
   process.exit(2);
