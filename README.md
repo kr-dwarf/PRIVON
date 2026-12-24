@@ -531,6 +531,16 @@ Australia detection is **not enabled automatically** -- not on a new installatio
   shown as connected. Resolve the conflicting owner/file first; do not delete unfamiliar
   registrations merely to force a connection.
 
+**Known limit of the published extension 0.3.2 — it does not reconnect by itself.** When the
+connection to PRIVON ends (for example you exit PRIVON and start it again, or the extension
+starts while PRIVON is not running), the 0.3.2 extension on the Chrome Web Store fails to
+reconnect. Until the extension is restarted, copies on the supported websites may not be
+processed and the original text stays on the clipboard. **Connected** in Settings describes the
+registration only and does not show this. With PRIVON running, turn the PRIVON extension off and
+on in `chrome://extensions`, or quit Chrome completely and open it again. Desktop app targets do
+not use the extension. The fix is in extension version 0.3.3 in this repository, which is **not
+published on the Chrome Web Store yet**.
+
 Chrome connection actions apply only to Chrome. Edge remains unavailable.
 
 ---
