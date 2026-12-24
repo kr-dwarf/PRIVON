@@ -243,3 +243,40 @@ test("PRE06-03: a paste that finds no accepted connection waits for one, within 
   dropped.listeners.message({ v: 1, type: "PasteVerdict", id: dropped.posted.at(-1).id, allowed: true });
   assert.equal(await second, true);
 });
+
+test("PRE06-01: switching tabs or windows asks for a lost connection now, not at the end of the wait, and not over and over", () => {
+  const handlers = {};
+  const on = (name) => ({ addListener: (f) => { handlers[name] = f; } });
+  let connects = 0;
+  let listeners;
+  let now = 100000;
+  const session = new PrivonSession({
+    chromeApi: {
+      runtime: { connectNative: () => {
+        connects += 1;
+        listeners = {};
+        return { postMessage() {}, disconnect() {}, onMessage: { addListener() {} }, onDisconnect: { addListener: (f) => { listeners.disconnect = f; } } };
+      } },
+      tabs: { onActivated: on("tab"), onUpdated: on("updated"), query: async () => [] },
+      windows: { onFocusChanged: on("window"), getLastFocused: async () => null },
+    },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn: () => {},
+    nowFn: () => now,
+  });
+  session.start();
+  listeners.disconnect();
+  assert.equal(connects, 1);
+
+  handlers.window();
+  assert.equal(connects, 1, "the attempt was only just made");
+  now += 5000;
+  handlers.window();
+  assert.equal(connects, 2);
+  listeners.disconnect();
+  handlers.tab();
+  assert.equal(connects, 2, "not over and over");
+  now += 5000;
+  handlers.tab();
+  assert.equal(connects, 3);
+});

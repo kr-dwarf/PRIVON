@@ -26,6 +26,8 @@ export const PASTE_CHECK_TIMEOUT_MS = 1500;
 // freeze arbitrary production timing constants unless needed for correctness" -- these are a
 // reasonable, non-frozen starting ladder, easily retuned later without touching the mechanics).
 const RECONNECT_DELAYS_MS = Object.freeze([1000, 2000, 5000, 10000, 30000]);
+// A tab or window switch may ask for the connection before its turn, but no more often than this.
+const EARLY_RECONNECT_MS = 5000;
 
 export class PrivonSession {
   /**
@@ -35,13 +37,16 @@ export class PrivonSession {
    *   windows.onFocusChanged.addListener, windows.getLastFocused(options).
    * @param {(fn:()=>void, ms:number) => any} [deps.setTimeoutFn]
    * @param {(handle:any) => void} [deps.clearTimeoutFn]
+   * @param {() => number} [deps.nowFn]
    */
   // The timers are wrapped, never stored as they are: a browser refuses them with any "this" but its global object ("Illegal invocation"), and
   // this class calls them as its own members.
-  constructor({ chromeApi, setTimeoutFn = (fn, ms) => setTimeout(fn, ms), clearTimeoutFn = (handle) => clearTimeout(handle) }) {
+  constructor({ chromeApi, setTimeoutFn = (fn, ms) => setTimeout(fn, ms), clearTimeoutFn = (handle) => clearTimeout(handle), nowFn = () => Date.now() }) {
     this._chrome = chromeApi;
     this._setTimeout = setTimeoutFn;
     this._clearTimeout = clearTimeoutFn;
+    this._now = nowFn;
+    this._lastConnect = 0;
 
     this._port = null;
     this._handshakeAccepted = false;
@@ -58,14 +63,14 @@ export class PrivonSession {
       sendAssert: (focus, originResolution, origin) => this._sendToPort(buildStateAssert(focus, originResolution, origin)),
     });
 
-    this._onTabActivated = () => this._stateMachine.requestRecompute();
+    this._onTabActivated = () => this._recompute();
     this._onTabUpdated = (_tabId, changeInfo) => {
       // Recompute only on a mechanically relevant change -- never on every property tick.
       if (changeInfo.url !== undefined || changeInfo.status === "complete") {
-        this._stateMachine.requestRecompute();
+        this._recompute();
       }
     };
-    this._onWindowFocusChanged = () => this._stateMachine.requestRecompute();
+    this._onWindowFocusChanged = () => this._recompute();
   }
 
   get localState() {
@@ -118,14 +123,23 @@ export class PrivonSession {
       this._handshakeWaiters.add(() => {
         if (this._pasteChecks.has(id)) this._sendToPort(message);
       });
-      if (this._port === null) {
-        if (this._reconnectHandle !== null) {
-          this._clearTimeout(this._reconnectHandle);
-          this._reconnectHandle = null;
-        }
-        this._connect();
-      }
+      if (this._port === null) this._connectNow();
     });
+  }
+
+  // The user is looking at something again: if the connection was lost (PRIVON restarted), copies made now should not have to wait out the
+  // retry delay.
+  _recompute() {
+    if (this._port === null && this._now() - this._lastConnect >= EARLY_RECONNECT_MS) this._connectNow();
+    this._stateMachine.requestRecompute();
+  }
+
+  _connectNow() {
+    if (this._reconnectHandle !== null) {
+      this._clearTimeout(this._reconnectHandle);
+      this._reconnectHandle = null;
+    }
+    this._connect();
   }
 
   _sendWaitingPastes() {
@@ -150,6 +164,7 @@ export class PrivonSession {
   _connect() {
     if (this._stopped) return;
 
+    this._lastConnect = this._now();
     this._handshakeAccepted = false;
     this._stateMachine.resetForNewChannel(); // D) new channel resets local state to Unresolved.
 
