@@ -28,11 +28,25 @@ public interface IWorkspaceFiles
 
     void CreateDirectory(string path);
 
-    /// <summary>Writes a file that must not exist yet. Throws when it does.</summary>
+    /// <summary>Where a path really is: substituted and mapped drives followed, so a network folder starts with two separators. Parts that do
+    /// not exist yet are kept as written. Throws when Windows cannot tell.</summary>
+    string PhysicalPath(string path);
+
+    /// <summary>Writes a file that must not exist yet, at the place the path names, and reads it back before letting go of it. Throws when the
+    /// file exists, would be created elsewhere or does not read back. A call that fails removes what it created and nothing else;
+    /// <see cref="PartialFileLeftException"/> when even that could not be removed.</summary>
     void WriteNewFile(string path, byte[] content);
 
-    void DeleteFile(string path);
+    /// <summary>Removes the file only while it holds exactly the content this run wrote. False when it stays: something else is there now, or it
+    /// could not be removed.</summary>
+    bool DeleteWrittenFile(string path, string sha256);
 }
+
+/// <summary>A write failed and the part it had stored could not be removed again.</summary>
+public sealed class PartialFileLeftException(string message) : IOException(message);
+
+/// <summary>A file a run created, known by its content, so that a later cleanup never removes something else found at the same path.</summary>
+public sealed record WrittenFile(string Path, string Sha256);
 
 public enum TextKind { Utf8, Utf8Bom, Utf16Little, Utf16Big }
 
@@ -95,11 +109,13 @@ public static class PathRules
     /// <summary>True when either folder is the other or contains it.</summary>
     public static bool Overlap(string left, string right) => IsSameOrInside(left, right) || IsSameOrInside(right, left);
 
-    /// <summary>A local, fully qualified path with no link anywhere on the way to it. Network and device paths are refused.</summary>
+    /// <summary>A local, fully qualified path with no link anywhere on the way to it. Network and device paths are refused, also when a drive
+    /// letter stands for one.</summary>
     public static bool IsPlainLocal(IWorkspaceFiles files, string path)
     {
         ArgumentNullException.ThrowIfNull(files);
-        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal)) return false;
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || IsShare(path)) return false;
+        if (Physical(files, path) is not { } real || IsShare(real)) return false;
         for (var current = Full(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
         {
             if ((files.DirectoryExists(current) || files.FileExists(current)) && files.IsLink(current) && Path.GetDirectoryName(current) is not null) return false;
@@ -107,4 +123,24 @@ public static class PathRules
 
         return true;
     }
+
+    private static bool IsShare(string path) => path.Length > 1 && path[0] is '\\' or '/' && path[1] is '\\' or '/';
+
+    /// <summary>Null when the real place cannot be told.</summary>
+    public static string? Physical(IWorkspaceFiles files, string path)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        try
+        {
+            return files.PhysicalPath(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary><see cref="Overlap(string, string)"/> as written and where the folders really are.</summary>
+    public static bool Overlap(IWorkspaceFiles files, string left, string right) =>
+        Overlap(left, right) || (Physical(files, left) is { } a && Physical(files, right) is { } b && Overlap(a, b));
 }

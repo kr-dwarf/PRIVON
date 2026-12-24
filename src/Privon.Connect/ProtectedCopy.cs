@@ -24,7 +24,7 @@ public sealed record CopyResult(CopyFailure Failure, CopyManifest? Manifest, int
     /// <summary>Files of a failed copy that could not be removed again.</summary>
     public int NotRemoved { get; init; }
 
-    public IReadOnlyList<string> Written { get; init; } = [];
+    public IReadOnlyList<WrittenFile> Written { get; init; } = [];
 
     public bool Succeeded => Failure == CopyFailure.None;
 }
@@ -36,16 +36,18 @@ public static class ProtectedCopy
 
     private static readonly string[] HistoryAndSettings = [".git", ".claude"];
 
-    /// <summary>Removes what a failed run wrote. The count of files that stayed is reported, never assumed to be zero.</summary>
-    internal static int Remove(IWorkspaceFiles files, IReadOnlyList<string> written)
+    /// <summary>Removes what a failed run wrote, and only while it is still that. The count of files that stayed is reported, never assumed
+    /// to be zero.</summary>
+    public static int Remove(IWorkspaceFiles files, IReadOnlyList<WrittenFile> written)
     {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(written);
         int left = 0;
-        foreach (var path in written)
+        foreach (var file in written)
         {
             try
             {
-                if (files.FileExists(path)) files.DeleteFile(path);
-                if (files.FileExists(path)) left++;
+                if (!files.DeleteWrittenFile(file.Path, file.Sha256)) left++;
             }
             catch (Exception)
             {
@@ -75,12 +77,14 @@ public static class ProtectedCopy
 
         if (!PathRules.IsPlainLocal(files, source) || !PathRules.IsPlainLocal(files, destination)) return Fail(CopyFailure.FolderNotAllowed);
         if (!files.DirectoryExists(source)) return Fail(CopyFailure.SourceMissing);
-        if (PathRules.Overlap(source, destination) || (knownRoots ?? []).Any(root => PathRules.Overlap(destination, root))) return Fail(CopyFailure.FolderNotAllowed);
+        if (PathRules.Overlap(files, source, destination) || (knownRoots ?? []).Any(root => PathRules.Overlap(files, destination, root)))
+            return Fail(CopyFailure.FolderNotAllowed);
         if (files.FileExists(destination) || (files.DirectoryExists(destination) && files.List(destination).Count > 0)) return Fail(CopyFailure.DestinationNotEmpty);
 
         var sourceRoot = PathRules.Full(source);
         var copyRoot = PathRules.Full(destination);
-        var written = new List<string>();
+        var written = new List<WrittenFile>();
+        int leftPartial = 0;
         var manifestFiles = new List<ManifestFile>();
         var aliases = AliasMap.ForCopy(language, letters);
         int values = 0;
@@ -115,6 +119,8 @@ public static class ProtectedCopy
             foreach (var entry in chosen.OrderBy(e => e.FullPath, StringComparer.OrdinalIgnoreCase))
             {
                 var bytes = files.ReadAllBytes(entry.FullPath);
+                // a file may have grown since it was listed
+                if ((total += Math.Max(0, bytes.LongLength - entry.Length)) > MaxTotalBytes) return Abort(CopyFailure.TooManyFiles);
                 if (bytes.LongLength > TextFiles.MaxBytes) { Skip(SkipReason.TooLarge); continue; }
                 if (!TextFiles.TryDecode(bytes, out var text, out var kind)) { Skip(SkipReason.NotText); continue; }
 
@@ -142,15 +148,22 @@ public static class ProtectedCopy
                 var relative = Path.GetRelativePath(sourceRoot, entry.FullPath);
                 var target = Path.Combine(copyRoot, relative);
                 var output = tokens.Count == 0 ? bytes : TextFiles.Encode(replaced, kind);
-                files.CreateDirectory(Path.GetDirectoryName(target)!);
-                if (files.FileExists(target)) return Abort(CopyFailure.WriteFailed);
-                written.Add(target);   // before the write: a write that fails part-way is removed too
-                files.WriteNewFile(target, output);
+                var folder = Path.GetDirectoryName(target)!;
+                files.CreateDirectory(folder);
+                // a link put on the way after the run started would send the file somewhere else
+                if (!PathRules.IsPlainLocal(files, folder) || files.FileExists(target)) return Abort(CopyFailure.WriteFailed);
+                files.WriteNewFile(target, output);   // a failed write removes its own part; a file already there is not ours
+                written.Add(new WrittenFile(target, TextFiles.Sha256(output)));
                 if (!files.ReadAllBytes(target).AsSpan().SequenceEqual(output)) return Abort(CopyFailure.WriteFailed);
 
                 values += tokens.Count;
                 if (tokens.Count > 0) manifestFiles.Add(new ManifestFile(relative, TextFiles.Sha256(bytes), tokens));
             }
+        }
+        catch (PartialFileLeftException)
+        {
+            leftPartial = 1;
+            return Abort(CopyFailure.WriteFailed);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -167,7 +180,7 @@ public static class ProtectedCopy
         // A copy that did not finish is not left looking like one: its files are removed.
         CopyResult Abort(CopyFailure failure)
         {
-            return Fail(failure) with { NotRemoved = Remove(files, written) };
+            return Fail(failure) with { NotRemoved = leftPartial + Remove(files, written) };
         }
     }
 }

@@ -11,12 +11,35 @@ internal sealed class TestWorkspace : IWorkspaceFiles
 
     public HashSet<string> Links { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Something else changes this file right after it is written.</summary>
     public string? CorruptOnWrite { get; set; }
 
-    /// <summary>A write of this path stores half the content and then fails, as a full disk does.</summary>
+    /// <summary>A write of this path fails, as on a full disk.</summary>
     public string? FailOnWrite { get; set; }
 
+    /// <summary>A write of this path fails and its part stays.</summary>
+    public string? PartialOnWrite { get; set; }
+
     public IReadOnlyCollection<string> Files => _files.Keys;
+
+    /// <summary>Runs just before a write, as another process acting between a check and the create would.</summary>
+    public Action<string>? BeforeWrite { get; set; }
+
+    /// <summary>A folder that is really somewhere else: a mapped network drive or a substituted drive (path as written, real location).</summary>
+    public Dictionary<string, string> RealLocations { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A length a listing reports, so a size limit can be tried without holding that much.</summary>
+    public Dictionary<string, long> ReportedLengths { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public string PhysicalPath(string path)
+    {
+        foreach (var (written, real) in RealLocations)
+        {
+            if (PathRules.IsSameOrInside(path, written)) return Path.Combine(real, Path.GetRelativePath(written, path));
+        }
+
+        return path;
+    }
 
     public static readonly SensitiveScanner Scan = Scanner(DetectionPipeline.CreateDefault());
 
@@ -50,7 +73,7 @@ internal sealed class TestWorkspace : IWorkspaceFiles
         var folders = _directories.Where(d => string.Equals(Path.GetDirectoryName(d), parent, StringComparison.OrdinalIgnoreCase))
             .Select(d => new WorkspaceEntry(Path.GetFileName(d), d, true, IsLink(d), 0));
         var files = _files.Where(f => string.Equals(Path.GetDirectoryName(f.Key), parent, StringComparison.OrdinalIgnoreCase))
-            .Select(f => new WorkspaceEntry(Path.GetFileName(f.Key), f.Key, false, IsLink(f.Key), f.Value.LongLength));
+            .Select(f => new WorkspaceEntry(Path.GetFileName(f.Key), f.Key, false, IsLink(f.Key), ReportedLengths.GetValueOrDefault(f.Key, f.Value.LongLength)));
         return [.. folders.Concat(files)];
     }
 
@@ -62,17 +85,32 @@ internal sealed class TestWorkspace : IWorkspaceFiles
             _directories.Add(current);
     }
 
+    /// <summary>A folder taken away again, so a link can appear there later.</summary>
+    public void ForgetDirectory(string path) => _directories.Remove(path);
+
     public void WriteNewFile(string path, byte[] content)
     {
+        BeforeWrite?.Invoke(path);
         if (_files.ContainsKey(path)) throw new IOException("exists");
-        if (path.Equals(FailOnWrite, StringComparison.OrdinalIgnoreCase))
+        // the contract: a write that fails takes its own part with it
+        if (path.Equals(FailOnWrite, StringComparison.OrdinalIgnoreCase)) throw new IOException("disk full");
+        if (path.Equals(PartialOnWrite, StringComparison.OrdinalIgnoreCase))
         {
             _files[path] = content[..(content.Length / 2)];
-            throw new IOException("disk full");
+            throw new PartialFileLeftException("disk full");
         }
 
         _files[path] = path.Equals(CorruptOnWrite, StringComparison.OrdinalIgnoreCase) ? [.. content, 0x20] : [.. content];
     }
 
+    /// <summary>For setting a case up; the connector itself only ever removes what it wrote.</summary>
     public void DeleteFile(string path) => _files.Remove(path);
+
+    public bool DeleteWrittenFile(string path, string sha256)
+    {
+        if (!_files.TryGetValue(path, out var bytes)) return true;
+        if (!TextFiles.Sha256(bytes).Equals(sha256, StringComparison.OrdinalIgnoreCase)) return false;
+        _files.Remove(path);
+        return true;
+    }
 }

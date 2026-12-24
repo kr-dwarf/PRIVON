@@ -29,24 +29,47 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
 
     public void CreateDirectory(string path) => Directory.CreateDirectory(path);
 
+    public string PhysicalPath(string path) => DiskHandles.PhysicalPath(path);
+
     public void WriteNewFile(string path, byte[] content)
     {
-        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        var handle = DiskHandles.CreateNew(path);
+        using var stream = new FileStream(handle, FileAccess.ReadWrite);
         try
         {
+            // the file must be where the path says: a folder swapped for a link would put it (and the values in it) somewhere else
+            var folder = DiskHandles.PhysicalPath(Path.GetDirectoryName(path)!);
+            if (!DiskHandles.FinalPath(handle).Equals(Path.Combine(folder, Path.GetFileName(path)), StringComparison.OrdinalIgnoreCase)
+                || !PathRules.IsPlainLocal(this, Path.GetDirectoryName(path)!))
+                throw new IOException("The file would not be created where it was asked for.");
             stream.Write(content);
             stream.Flush(flushToDisk: true);
-            stream.Dispose();
+            stream.Position = 0;
+            var stored = new byte[content.Length];
+            stream.ReadExactly(stored);
+            if (stream.Length != content.Length || !stored.AsSpan().SequenceEqual(content)) throw new IOException("The file did not read back.");
         }
         catch
         {
-            stream.Dispose();
-            File.Delete(path);   // the file is this call's own; a part of it must not stay
+            // this handle created the file, so it is this call's own: it goes through the same handle
+            if (!DiskHandles.DeleteOnClose(handle)) throw new PartialFileLeftException("A part of the file could not be removed.");
             throw;
         }
     }
 
-    public void DeleteFile(string path) => File.Delete(path);
+    public bool DeleteWrittenFile(string path, string sha256)
+    {
+        if (!File.Exists(path)) return !Directory.Exists(path);
+        if (new FileInfo(path).LinkTarget is not null) return false;
+        using var handle = DiskHandles.OpenForDelete(path);
+        if (handle is null) return false;
+        // compared and marked on one handle that nothing else can open meanwhile
+        var folder = DiskHandles.PhysicalPath(Path.GetDirectoryName(path)!);
+        if (!DiskHandles.FinalPath(handle).Equals(Path.Combine(folder, Path.GetFileName(path)), StringComparison.OrdinalIgnoreCase)) return false;
+        using var stream = new FileStream(handle, FileAccess.Read);
+        if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(sha256, StringComparison.OrdinalIgnoreCase)) return false;
+        return DiskHandles.DeleteOnClose(handle);
+    }
 }
 
 /// <summary>The position records of protected copies (docs/app-connections.md §2): DPAPI for the current user, in PRIVON's own folder. A record

@@ -76,5 +76,7 @@ internal sealed class Disk : IWorkspaceFiles
 
     public void WriteNewFile(string path, byte[] content) => throw new NotSupportedException();
 
-    public void DeleteFile(string path) => throw new NotSupportedException();
+    public string PhysicalPath(string path) => throw new NotSupportedException();
+
+    public bool DeleteWrittenFile(string path, string sha256) => throw new NotSupportedException();
 }

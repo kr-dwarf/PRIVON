@@ -28,8 +28,10 @@ internal interface IConnectionDialogs
 /// <summary>The wording of the connection results. Counts and kinds only -- never a value.</summary>
 internal static class ConnectionText
 {
+    // a file that stayed may be another program's by now, so the user is asked to look, not to delete
     private static string Left(int files) => files == 0 ? "" : "\n" + Ui.T(
-        $"{files} file(s) it wrote could not be removed. Delete that folder yourself.", $"만든 파일 {files}개를 지우지 못했습니다. 그 폴더를 직접 지우세요.");
+        $"{files} file(s) were left in that folder: they could not be removed, or are no longer what PRIVON wrote. Check the folder yourself.",
+        $"파일 {files}개가 그 폴더에 남았습니다. 지우지 못했거나 PRIVON이 쓴 내용이 아니게 된 파일입니다. 폴더를 직접 확인하세요.");
 
     public static string Copy(CopyResult result)
     {
@@ -63,8 +65,8 @@ internal static class ConnectionText
     {
         if (result.NotRemoved > 0)
         {
-            return Ui.T("The export failed, and files with your values could not all be removed: delete the export folder yourself.",
-                "내보내기에 실패했고 원래 값이 든 파일을 모두 지우지 못했습니다. 내보낸 폴더를 직접 지우세요.") + Left(result.NotRemoved);
+            return Ui.T("The export failed, and files that may hold your values were not all removed.",
+                "내보내기에 실패했고 원래 값이 들었을 수 있는 파일이 남았습니다.") + Left(result.NotRemoved);
         }
 
         if (!result.Succeeded)
@@ -74,6 +76,8 @@ internal static class ConnectionText
                 ExportFailure.CopyMissing => Ui.T("The protected copy was not found.", "보호 사본을 찾을 수 없습니다."),
                 ExportFailure.FolderNotAllowed => Ui.T("Choose a folder outside every protected copy and original.", "모든 사본과 원본 바깥의 폴더를 고르세요."),
                 ExportFailure.DestinationNotEmpty => Ui.T("Choose an empty folder for the export.", "내보내기는 빈 폴더에 하세요."),
+                ExportFailure.TooManyFiles => Ui.T("The copy is too large to export (more than 5,000 files or 200 MB). Nothing was exported.",
+                    "사본이 너무 커서 내보낼 수 없습니다(파일 5,000개 또는 200MB 초과). 내보낸 것이 없습니다."),
                 _ => Ui.T("The export could not be completed and its files were removed.", "내보내기를 끝내지 못해 만든 파일을 지웠습니다."),
             };
         }

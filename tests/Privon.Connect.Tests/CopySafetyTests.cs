@@ -1,0 +1,156 @@
+using System.Text;
+using Privon.Detection;
+
+namespace Privon.Connect.Tests;
+
+/// <summary>PRE06-02: cleaning up after a failed copy or export touches only what that run wrote, and a folder is judged by where it really is.</summary>
+public sealed class CopySafetyTests
+{
+    private const string Source = @"C:\work\original";
+    private const string Copy = @"C:\work\copy";
+    private const string Export = @"C:\work\out";
+    private const string Phone = "010-0000-4321";
+    private const string Foreign = "written by another program";
+
+    private static CopyResult Create(TestWorkspace files, string source = Source, string destination = Copy, IReadOnlyList<string>? known = null) =>
+        ProtectedCopy.Create(files, source, destination, TestWorkspace.Scan, ReplacementLanguage.ContractDefault, "BCDFGH", "id-1", known);
+
+    private static TestWorkspace Sample()
+    {
+        var files = new TestWorkspace();
+        files.Add($@"{Source}\a.txt", $"연락처 {Phone} 입니다\r\n");
+        files.Add($@"{Source}\sub\b.md", $"전화: {Phone}\n");
+        return files;
+    }
+
+    // another program puts a file there between the check and the create
+    private static void Race(TestWorkspace files, string at) => files.BeforeWrite = path =>
+    {
+        if (!path.Equals(at, StringComparison.OrdinalIgnoreCase)) return;
+        files.BeforeWrite = null;
+        files.Add(at, Foreign);
+    };
+
+    [Fact]
+    public void A_file_another_program_created_first_is_not_removed_by_the_copy()
+    {
+        var files = Sample();
+        Race(files, $@"{Copy}\sub\b.md");
+
+        var result = Create(files);
+
+        Assert.Equal(CopyFailure.WriteFailed, result.Failure);
+        Assert.Equal(Foreign, files.Text($@"{Copy}\sub\b.md"));
+        Assert.False(files.FileExists($@"{Copy}\a.txt"));
+    }
+
+    [Fact]
+    public void A_file_another_program_created_first_is_not_removed_by_the_export()
+    {
+        var files = Sample();
+        var manifest = Create(files).Manifest!;
+        Race(files, $@"{Export}\sub\b.md");
+
+        var result = ProtectedExport.Run(files, manifest, Export, new ExportOptions(), []);
+
+        Assert.Equal(ExportFailure.WriteFailed, result.Failure);
+        Assert.Equal(Foreign, files.Text($@"{Export}\sub\b.md"));
+        Assert.False(files.FileExists($@"{Export}\a.txt"));
+    }
+
+    [Fact]
+    public void A_written_file_that_was_replaced_is_left_and_reported()
+    {
+        var files = Sample();
+        files.BeforeWrite = path =>
+        {
+            if (!path.EndsWith("b.md", StringComparison.Ordinal)) return;
+            files.AddBytes($@"{Copy}\a.txt", Encoding.UTF8.GetBytes(Foreign));   // replaced after PRIVON wrote it
+            files.FailOnWrite = path;
+        };
+
+        var result = Create(files);
+
+        Assert.Equal((CopyFailure.WriteFailed, 1), (result.Failure, result.NotRemoved));
+        Assert.Equal(Foreign, files.Text($@"{Copy}\a.txt"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_link_that_appears_on_the_way_stops_the_run(bool export)
+    {
+        var files = Sample();
+        var manifest = export ? Create(files).Manifest! : null;
+        var root = export ? Export : Copy;
+        files.BeforeWrite = path =>
+        {
+            if (path.EndsWith("a.txt", StringComparison.Ordinal)) files.Links.Add($@"{root}\sub");
+        };
+        files.CreateDirectory($@"{root}\sub");
+        // the folder is empty when the run starts, so the run is accepted
+        files.ForgetDirectory($@"{root}\sub");
+
+        var failed = export
+            ? ProtectedExport.Run(files, manifest!, Export, new ExportOptions(), []).Failure == ExportFailure.WriteFailed
+            : Create(files).Failure == CopyFailure.WriteFailed;
+
+        Assert.True(failed);
+        Assert.False(files.FileExists($@"{root}\sub\b.md"));
+        Assert.False(files.FileExists($@"{root}\a.txt"));
+    }
+
+    [Theory]
+    [InlineData(@"Z:\copy", @"\\server\share")]   // a mapped network drive
+    [InlineData(@"X:\copy", @"C:\work\original")] // a substituted drive that is the original
+    public void A_destination_is_judged_by_where_it_really_is(string destination, string real)
+    {
+        var files = Sample();
+        files.CreateDirectory(destination[..3]);
+        files.RealLocations[destination[..2] + @"\"] = real;
+
+        Assert.Equal(CopyFailure.FolderNotAllowed, Create(files, destination: destination).Failure);
+
+        var manifest = Create(files).Manifest!;
+        Assert.Equal(ExportFailure.FolderNotAllowed, ProtectedExport.Run(files, manifest, destination, new ExportOptions(), []).Failure);
+    }
+
+    [Fact]
+    public void A_source_on_a_mapped_network_drive_is_refused()
+    {
+        var files = Sample();
+        files.Add(@"Z:\project\a.txt", "x");
+        files.RealLocations[@"Z:\"] = @"\\server\share";
+
+        Assert.Equal(CopyFailure.FolderNotAllowed, Create(files, source: @"Z:\project").Failure);
+    }
+
+    [Fact]
+    public void An_export_has_the_same_total_limit_as_a_copy()
+    {
+        var files = Sample();
+        var manifest = Create(files).Manifest!;
+        files.ReportedLengths[$@"{Copy}\a.txt"] = 150L * 1024 * 1024;
+        files.ReportedLengths[$@"{Copy}\sub\b.md"] = 150L * 1024 * 1024;
+
+        var result = ProtectedExport.Run(files, manifest, Export, new ExportOptions(), []);
+
+        Assert.Equal(ExportFailure.TooManyFiles, result.Failure);
+        Assert.DoesNotContain(files.Files, f => f.StartsWith(Export + @"\", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void A_part_that_could_not_be_removed_is_reported()
+    {
+        var files = Sample();
+        files.PartialOnWrite = $@"{Copy}\sub\b.md";
+        var copy = Create(files);
+        Assert.Equal((CopyFailure.WriteFailed, 1), (copy.Failure, copy.NotRemoved));
+
+        files = Sample();
+        var manifest = Create(files).Manifest!;
+        files.PartialOnWrite = $@"{Export}\a.txt";
+        var export = ProtectedExport.Run(files, manifest, Export, new ExportOptions(), []);
+        Assert.Equal((ExportFailure.WriteFailed, 1), (export.Failure, export.NotRemoved));
+    }
+}

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Privon.Browser;
 using Privon.Connect;
@@ -156,6 +157,47 @@ public sealed class ConnectionTests
             var blocked = service.AnswerHook($"{{\"hook_event_name\":\"UserPromptSubmit\",\"cwd\":\"\",\"prompt\":\"{Phone}\"}}");
             Assert.Contains("\"decision\":\"block\"", blocked.Stdout);
             Assert.DoesNotContain(Phone, blocked.Stdout + blocked.Stderr);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void On_disk_only_what_was_written_is_removed_and_nothing_is_written_through_a_link()
+    {
+        var folder = Temp();
+        try
+        {
+            var files = new DiskWorkspaceFiles();
+            var path = Path.Combine(folder, "a.txt");
+            byte[] mine = [1, 2, 3], other = [4, 5];
+
+            files.WriteNewFile(path, mine);
+            Assert.Throws<IOException>(() => files.WriteNewFile(path, other));
+            Assert.Equal(mine, File.ReadAllBytes(path));
+            Assert.False(files.DeleteWrittenFile(path, TextFiles.Sha256(other)));   // something else is there
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                Assert.False(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));   // held by another: left
+            Assert.True(File.Exists(path));
+            Assert.True(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            Assert.False(File.Exists(path));
+            Assert.True(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));     // already gone
+
+            // a junction needs no extra right; what is asked for through it is refused and nothing lands behind it
+            var target = Directory.CreateDirectory(Path.Combine(folder, "elsewhere")).FullName;
+            var link = Path.Combine(folder, "link");
+            using (var mklink = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false })!)
+                mklink.WaitForExit();
+            Assert.True(Directory.Exists(link));
+
+            Assert.Throws<IOException>(() => files.WriteNewFile(Path.Combine(link, "b.txt"), mine));
+            Assert.Empty(Directory.EnumerateFiles(target));
+            Assert.Equal(Path.Combine(files.PhysicalPath(target), "new", "c.txt"), files.PhysicalPath(Path.Combine(link, "new", "c.txt")), ignoreCase: true);
+            Assert.False(PathRules.IsPlainLocal(files, Path.Combine(link, "new")));
+            Assert.True(PathRules.IsPlainLocal(files, Path.Combine(folder, "new")));
+            Directory.Delete(link);
         }
         finally
         {
