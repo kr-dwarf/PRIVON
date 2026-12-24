@@ -286,6 +286,11 @@ v0.5.1-beta adds three ways to use PRIVON besides the clipboard, under
   site only when PRIVON has checked that text. It needs extension 0.5.1, which is **not published**; the store extension does not have it.
   Tried only on a local test page, not on the AI sites themselves; do not rely on it.
 
+**Found after the v0.5.1-beta release** (fixed in the source on `main`, not in a release yet). Until then, with v0.5.1-beta:
+choose a folder on this computer's own drives for a protected copy and for an export (a mapped network drive or a `subst` drive is
+not refused); do not let another program write into that folder while PRIVON is writing it; and a file Claude Code's hook cannot
+open for lack of rights is not blocked.
+
 ### Replacement language (v0.4.9-beta)
 
 **Replacement Language** in Settings chooses the labels written in place of protected values: Korean (default,
