@@ -20,7 +20,8 @@ public sealed class SessionVault
     private const char MaskCharacter = '\u00A4';
 
     // Addresses, markdown link targets (with a title or in angle brackets) and href/src attributes. Wider than a URL grammar on purpose: a token there is not filled.
-    private static readonly Regex LinkPattern = new(
+    /// <summary>Where a value is not put back unless the user asks: shared by the answer restore and the file export.</summary>
+    public static Regex LinkPattern { get; } = new(
         @"(?:https?://|www\.|mailto:)[^\s<>]*|\]\((?:[^()\n]|\([^()\n]*\))*\)|(?:href|src)\s*=\s*(?:""[^""\n]*""|'[^'\n]*'|[^\s>]+)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 

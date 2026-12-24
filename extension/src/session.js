@@ -15,11 +15,12 @@
 // "com.privon.devmeasure". No production Chrome/Edge Web Store extension ID is referenced anywhere
 // in this file (Gate E5E: store identity acquisition is E5G's job, not this gate's).
 
-import { FOCUS, buildHello, buildStateInvalidate, buildStateAssert, buildChallengeResponse, parseHelloAck, parseChallengeRequest } from "./protocol.js";
+import { FOCUS, buildHello, buildStateInvalidate, buildStateAssert, buildChallengeResponse, parseHelloAck, parseChallengeRequest, buildPasteCheck, parsePasteVerdict } from "./protocol.js";
 import { classifyOrigin } from "./origin.js";
 import { LocalStateMachine } from "./stateMachine.js";
 
 export const NATIVE_HOST_NAME = "com.privon.host";
+export const PASTE_CHECK_TIMEOUT_MS = 1500;
 
 // Bounded, deterministic backoff ladder (Gate E5E: "do not create a tight reconnect loop... do not
 // freeze arbitrary production timing constants unless needed for correctness" -- these are a
@@ -35,13 +36,17 @@ export class PrivonSession {
    * @param {(fn:()=>void, ms:number) => any} [deps.setTimeoutFn]
    * @param {(handle:any) => void} [deps.clearTimeoutFn]
    */
-  constructor({ chromeApi, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout }) {
+  // The timers are wrapped, never stored as they are: a browser refuses them with any "this" but its global object ("Illegal invocation"), and
+  // this class calls them as its own members.
+  constructor({ chromeApi, setTimeoutFn = (fn, ms) => setTimeout(fn, ms), clearTimeoutFn = (handle) => clearTimeout(handle) }) {
     this._chrome = chromeApi;
     this._setTimeout = setTimeoutFn;
     this._clearTimeout = clearTimeoutFn;
 
     this._port = null;
     this._handshakeAccepted = false;
+    this._pasteChecks = new Map();
+    this._pasteSequence = 0;
     this._reconnectAttempt = 0;
     this._reconnectHandle = null;
     this._stopped = true;
@@ -88,6 +93,37 @@ export class PrivonSession {
     this._disconnectPort();
   }
 
+  /** Resolves true only when the running PRIVON says this text was checked. No connection, a bad hash, no answer: false. */
+  checkPaste(hash) {
+    if (!this.isConnected) return Promise.resolve(false);
+    this._pasteSequence += 1;
+    const id = `p${this._pasteSequence}`;
+    let message;
+    try {
+      message = buildPasteCheck(id, hash);
+    } catch {
+      return Promise.resolve(false);
+    }
+
+    return new Promise((resolve) => {
+      const timer = this._setTimeout(() => this._settlePaste(id, false), PASTE_CHECK_TIMEOUT_MS);
+      this._pasteChecks.set(id, { resolve, timer });
+      this._sendToPort(message);
+    });
+  }
+
+  _settlePaste(id, allowed) {
+    const pending = this._pasteChecks.get(id);
+    if (!pending) return;
+    this._pasteChecks.delete(id);
+    this._clearTimeout(pending.timer);
+    pending.resolve(allowed);
+  }
+
+  _refusePendingPastes() {
+    for (const id of [...this._pasteChecks.keys()]) this._settlePaste(id, false);
+  }
+
   _connect() {
     if (this._stopped) return;
 
@@ -129,6 +165,12 @@ export class PrivonSession {
       return;
     }
 
+    const verdict = parsePasteVerdict(message);
+    if (verdict !== null) {
+      this._settlePaste(verdict.id, verdict.allowed);
+      return;
+    }
+
     const challenge = parseChallengeRequest(message);
     if (challenge !== null) {
       void this._handleChallenge(port, challenge.nonce);
@@ -155,6 +197,7 @@ export class PrivonSession {
 
     this._port = null;
     this._handshakeAccepted = false;
+    this._refusePendingPastes();
     // Disconnect is authoritative: bumping the channel token means any recompute/challenge still in
     // flight from this session can never assert/answer, and local state resets to Unresolved.
     this._stateMachine.resetForNewChannel();
@@ -163,6 +206,7 @@ export class PrivonSession {
   }
 
   _disconnectPort() {
+    this._refusePendingPastes();
     if (this._port !== null) {
       try {
         this._port.disconnect();

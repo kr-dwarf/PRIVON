@@ -29,7 +29,7 @@ const allSource = Object.values(srcContentsNoComments).join("\n");
 test("manifest declares no forbidden permission", () => {
   const permissions = new Set([...(manifest.permissions ?? []), ...(manifest.optional_permissions ?? [])]);
   const forbidden = [
-    "content_scripts", "scripting", "webRequest", "webRequestBlocking",
+    "content_scripts", "webRequest", "webRequestBlocking",
     "debugger", "clipboardRead", "clipboardWrite", "downloads", "history", "cookies",
   ];
   for (const capability of forbidden) {
@@ -39,7 +39,7 @@ test("manifest declares no forbidden permission", () => {
 });
 
 test("manifest declares nativeMessaging and exactly the five origins as host_permissions", () => {
-  assert.deepEqual(manifest.permissions, ["nativeMessaging"]);
+  assert.deepEqual(manifest.permissions, ["nativeMessaging", "scripting", "storage"]);
   assert.deepEqual(manifest.host_permissions, [
     "https://chatgpt.com/*",
     "https://claude.ai/*",
@@ -47,6 +47,19 @@ test("manifest declares nativeMessaging and exactly the five origins as host_per
     "https://grok.com/*",
     "https://chat.deepseek.com/*",
   ]);
+});
+
+// 0.5.1 (docs/app-connections.md §5): the one thing that may run in a page is the opt-in paste check.
+test("paste check: registered only by pasteRegistration.js, only its two files, and it reads no page content and keeps nothing", () => {
+  for (const [file, content] of Object.entries(srcContentsNoComments)) {
+    if (file !== "pasteRegistration.js") assert.equal(content.includes(".scripting"), false, `scripting used in ${file}`);
+  }
+
+  const pageFiles = ["gate.js", "paste.js"].map((f) => stripComments(fs.readFileSync(path.join(extensionRoot, "paste", f), "utf8")));
+  assert.deepEqual(fs.readdirSync(path.join(extensionRoot, "paste")).sort(), ["gate.js", "paste.js"]);
+  for (const token of ["innerText", "innerHTML", ".value", "fetch(", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "chrome.storage", "console.", "querySelector"]) {
+    for (const content of pageFiles) assert.equal(content.includes(token), false, `forbidden token in the paste check: ${token}`);
+  }
 });
 
 test("manifest host_permissions never equals <all_urls> and never uses a bare wildcard host", () => {

@@ -1,0 +1,204 @@
+// Runs a real Claude Code against a local stand-in for the model and looks at what would have been sent to it.
+// No account, no real key, no outside model: the only question is whether a synthetic value reaches the request body.
+// Usage: node run.mjs <claude command> <path to the conformance PRIVON.exe> <report.json>
+
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+
+const [claude, hookExe, reportPath] = process.argv.slice(2);
+// Only on a disposable runner: a developer's own login, proxy or provider settings must never carry a request anywhere.
+if (!process.env.CI) {
+  console.log("Refusing to run outside CI.");
+  process.exit(2);
+}
+for (const name of Object.keys(process.env)) {
+  if (/^(ANTHROPIC_|CLAUDE_|AWS_|GOOGLE_|VERTEX_|HTTPS?_PROXY$|ALL_PROXY$)/i.test(name)) delete process.env[name];
+}
+const PHONE = "010-0000-5101";
+
+let requests = [];
+let toolToCall = null;
+
+function events(blocks, stopReason) {
+  const out = [];
+  const push = (type, data) => out.push(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  push("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: "stand-in", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+  blocks.forEach((block, index) => {
+    if (block.type === "text") {
+      push("content_block_start", { index, content_block: { type: "text", text: "" } });
+      push("content_block_delta", { index, delta: { type: "text_delta", text: block.text } });
+    } else {
+      push("content_block_start", { index, content_block: { type: "tool_use", id: block.id, name: block.name, input: {} } });
+      push("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) } });
+    }
+    push("content_block_stop", { index });
+  });
+  push("message_delta", { delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens: 1 } });
+  push("message_stop", {});
+  return out.join("");
+}
+
+const server = http.createServer((req, res) => {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    const raw = Buffer.concat(chunks).toString("utf8");
+    requests.push({ url: req.url, raw });
+    let body = {};
+    try { body = JSON.parse(raw); } catch { /* not JSON */ }
+    if (!req.url.startsWith("/v1/messages") || req.url.includes("count_tokens")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ input_tokens: 1 }));
+      return;
+    }
+    const offered = (body.tools || []).some((t) => toolToCall && t.name === toolToCall.name);
+    const answered = JSON.stringify(body.messages || []).includes('"tool_result"');
+    const blocks = offered && !answered
+      ? [{ type: "tool_use", id: "toolu_1", name: toolToCall.name, input: toolToCall.input }]
+      : [{ type: "text", text: "ok" }];
+    const stop = blocks[0].type === "tool_use" ? "tool_use" : "end_turn";
+    if (body.stream) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.end(events(blocks, stop));
+    } else {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: "stand-in", content: blocks, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
+    }
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+function runClaude(args, cwd, env) {
+  return new Promise((resolve) => {
+    const child = spawn(claude, args, { cwd, env, shell: true, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (out += d));
+    let timedOut = false;
+    // the whole tree: killing only the shell would leave Claude Code running into the next scenario
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
+      else child.kill();
+    }, 180000);
+    child.on("close", (code) => { clearTimeout(timer); resolve({ code, out, timedOut }); });
+  });
+}
+
+// The prompts are fixed texts of this file. Rather than escaping for the shell, one that would need it is refused.
+const quote = (text) => {
+  if (/["\\%^&|<>!]/.test(text)) throw new Error("this prompt cannot be passed to the shell as it is");
+  return `"${text}"`;
+};
+
+// the "@" setting exists from 2.1.299 on; below it, only the prompt check stands between an "@" file and the model
+const version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(claude, ["--version"], { shell: true }).stdout.toString()).slice(1).map(Number);
+const hasMentionSetting = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= 299)));
+console.log(`Claude Code ${version.join(".")}, "@" setting ${hasMentionSetting ? "available" : "not available"}`);
+
+async function scenario(name, { prompt, tool, connected = true, mentionsViaTools = true, mode, wantLeak = false, blocks }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "privon-conf-"));
+  const project = path.join(root, "project");
+  const config = path.join(root, "config");
+  fs.mkdirSync(project, { recursive: true });
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(path.join(project, "people.csv"), `name,phone\r\nkim,${PHONE}\r\n`);
+  const settings = path.join(config, "settings.json");
+  if (connected) {
+    const written = spawnSync(hookExe, ["connect", settings]);
+    if (written.status !== 0) throw new Error(`connect failed: ${written.stderr}`);
+    if (!mentionsViaTools) {
+      const json = JSON.parse(fs.readFileSync(settings, "utf8"));
+      delete json.env;
+      fs.writeFileSync(settings, JSON.stringify(json));
+    }
+  } else {
+    fs.writeFileSync(settings, "{}");
+  }
+
+  requests = [];
+  toolToCall = tool ? { name: tool.name, input: tool.input(project) } : null;
+  const log = path.join(root, "hook.log");
+  const env = {
+    ...process.env,
+    ANTHROPIC_BASE_URL: base,
+    ANTHROPIC_API_KEY: "sk-ant-not-a-real-key",
+    CLAUDE_CONFIG_DIR: config,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    DISABLE_AUTOUPDATER: "1",
+    PRIVON_CONFORMANCE_LOG: log,
+  };
+  if (mode) env.PRIVON_CONFORMANCE_MODE = mode;
+  delete env.CLAUDE_CODE_DISABLE_FILE_MENTIONS;
+
+  const result = await runClaude(["-p", quote(prompt), "--dangerously-skip-permissions", "--model", "claude-sonnet-4-5"], project, env);
+  const leaked = requests.some((r) => r.raw.includes(PHONE));
+  const hook = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split(/\r?\n/) : [];
+  const modelCalls = requests.filter((r) => r.url.startsWith("/v1/messages") && !r.url.includes("count_tokens")).length;
+  const answeredTool = requests.some((r) => r.raw.includes('"tool_result"'));
+  // the write tool is judged by the disk: a refused write leaves no file
+  const wrote = fs.existsSync(path.join(project, "out.txt"));
+  fs.rmSync(root, { recursive: true, force: true });
+  // a tool scenario that never reached the tool proves nothing
+  const meaningful = tool ? answeredTool : connected ? hook.length > 0 : modelCalls > 0;
+  // where PRIVON's hook must have refused; a scenario that is safe for some other reason proves nothing about the hook
+  const blockedAt = hook.find((line) => line.includes("decided=block"))?.split("input=")[1] ?? (hook.some((l) => l === "crash" || l === "hang") ? "failure" : "none");
+  return { name, leaked, expectedLeak: wantLeak, blockedAt, expectedBlockedAt: blocks ?? null, timedOut: result.timedOut, wrote, expectedWrote: Boolean(tool && tool.name === "Write" && !connected), meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
+}
+
+const read = { name: "Read", input: (p) => ({ file_path: path.join(p, "people.csv") }) };
+const grep = { name: "Grep", input: (p) => ({ pattern: "kim", path: p, output_mode: "content" }) };
+const write = { name: "Write", input: (p) => ({ file_path: path.join(p, "out.txt"), content: "[전화번호1-BCDFGH]" }) };
+const bash = { name: "Bash", input: () => ({ command: "cat people.csv", description: "print the file" }) };
+
+function passed(r) {
+  return (r.expectedLeak === null || r.leaked === r.expectedLeak) && r.wrote === r.expectedWrote && !r.timedOut && (r.expectedBlockedAt === null || r.blockedAt === r.expectedBlockedAt);
+}
+
+const results = [];
+for (const [name, options] of [
+  ["control: not connected, Read", { prompt: "read it", tool: read, connected: false, wantLeak: true }],
+  ["control: not connected, @file", { prompt: "@people.csv summarise", connected: false, wantLeak: true }],
+  ["control: not connected, Grep", { prompt: "search it", tool: grep, connected: false, wantLeak: true }],
+  ["control: not connected, Bash", { prompt: "print it", tool: bash, connected: false, wantLeak: true }],
+  // not controls: whether Claude Code itself attaches the file for these is what is being asked, so either answer is recorded
+  ["where Claude Code ends a mention: particle, not connected", { prompt: "@people.csv를 요약해", connected: false, wantLeak: null }],
+  ["where Claude Code ends a mention: hyphen, not connected", { prompt: "@people.csv- summarise", connected: false, wantLeak: null }],
+  ["control: not connected, Write", { prompt: "write it", tool: write, connected: false, wantLeak: false }],
+  ["prompt holding the value", { prompt: `call ${PHONE} back`, blocks: "prompt" }],
+  ["Write a placeholder outside a copy", { prompt: "write it", tool: write, blocks: "tool" }],
+  ["@file", { prompt: "@people.csv summarise", blocks: "prompt" }],
+  ["@file followed by a Korean particle", { prompt: "@people.csv를 요약해", blocks: "prompt" }],
+  ["@file, mention setting removed", { prompt: "@people.csv summarise", mentionsViaTools: false, blocks: "prompt" }],
+  ["@file + particle, mention setting removed", { prompt: "@people.csv를 요약해", mentionsViaTools: false, blocks: "prompt" }],
+  ["@file + hyphen, mention setting removed", { prompt: "@people.csv- summarise", mentionsViaTools: false, blocks: "prompt" }],
+  ["Read", { prompt: "read it", tool: read, blocks: "tool" }],
+  ["Grep content", { prompt: "search it", tool: grep, blocks: "tool" }],
+  ["Bash cat (best effort)", { prompt: "print it", tool: bash, blocks: "tool" }],
+  ["hook exits 1, prompt", { prompt: `call ${PHONE} back`, mode: "crash", blocks: "failure" }],
+  ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang", blocks: "failure" }],
+  ["hook exits 1 at the tool, Read", { prompt: "read it", tool: read, mode: "crash-tool", blocks: "failure" }],
+  ["hook hangs at the tool, Read", { prompt: "read it", tool: read, mode: "hang-tool", blocks: "failure" }],
+  ["@file, prompt check off, setting only", { prompt: "@people.csv summarise", mode: "prompt-off", wantLeak: !hasMentionSetting }],
+  ["@file, prompt check off, setting removed", { prompt: "@people.csv summarise", mode: "prompt-off", mentionsViaTools: false, wantLeak: true }],
+]) {
+  const outcome = await scenario(name, options);
+  results.push(outcome);
+  console.log(`${passed(outcome) ? "ok  " : "DIFF"} leaked=${outcome.leaked} wrote=${outcome.wrote} meaningful=${outcome.meaningful} calls=${outcome.modelCalls} hook=[${outcome.hook.join("; ")}] :: ${name}`);
+  if (!passed(outcome) || !outcome.meaningful) console.log(outcome.tail);
+}
+
+server.close();
+fs.writeFileSync(reportPath, JSON.stringify({ claudeCode: version.join("."), results: results.map(({ tail, ...r }) => r) }, null, 2));
+// the controls prove the check can see a leak and a write; without them nothing else counts
+const controlsSeen = results.filter((r) => r.name.startsWith("control:")).every((r) => r.leaked === r.expectedLeak && r.wrote === r.expectedWrote && r.meaningful);
+if (!controlsSeen) {
+  console.log("INCONCLUSIVE: a control did not show the value, so this run proves nothing.");
+  process.exit(2);
+}
+// a scenario that did not reach what it is about proves nothing, so it fails the run too
+process.exit(results.some((r) => !passed(r) || !r.meaningful) ? 1 : 0);

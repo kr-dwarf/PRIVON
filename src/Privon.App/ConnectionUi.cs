@@ -1,0 +1,232 @@
+using System.Windows;
+using System.Windows.Controls;
+using Privon.Connect;
+
+namespace Privon.App;
+
+internal interface IConnectionTraySurface
+{
+    event EventHandler? ProtectedCopyRequested;
+
+    event EventHandler? ExportRequested;
+
+    event EventHandler? ClaudeConnectionRequested;
+}
+
+internal interface IConnectionDialogs
+{
+    string? PickFolder(string title);
+
+    bool Confirm(string message);
+
+    void Show(string message, bool warning);
+
+    /// <summary>Null when the user cancels. Both choices start off every time.</summary>
+    ExportOptions? AskExportOptions();
+}
+
+/// <summary>The wording of the connection results. Counts and kinds only -- never a value.</summary>
+internal static class ConnectionText
+{
+    private static string Left(int files) => files == 0 ? "" : "\n" + Ui.T(
+        $"{files} file(s) it wrote could not be removed. Delete that folder yourself.", $"만든 파일 {files}개를 지우지 못했습니다. 그 폴더를 직접 지우세요.");
+
+    public static string Copy(CopyResult result)
+    {
+        if (result.NotRemoved > 0) return Copy(result with { NotRemoved = 0 }) + Left(result.NotRemoved);
+        if (!result.Succeeded)
+        {
+            return result.Failure switch
+            {
+                CopyFailure.FolderNotAllowed => Ui.T("That folder cannot be used: choose a local folder outside the original and outside other copies, with no links on the way.",
+                    "그 폴더는 쓸 수 없습니다. 원본과 다른 사본 바깥의 로컬 폴더를 고르세요(경로에 링크가 없어야 합니다)."),
+                CopyFailure.DestinationNotEmpty => Ui.T("Choose an empty folder for the copy.", "사본은 빈 폴더에 만드세요."),
+                CopyFailure.TooManyFiles => Ui.T("The folder is too large (more than 5,000 files or 200 MB). No copy was made.", "폴더가 너무 큽니다(파일 5,000개 또는 200MB 초과). 사본을 만들지 않았습니다."),
+                _ => Ui.T("The protected copy could not be completed and was removed. Nothing should be used from it.", "보호 사본을 끝내지 못해 지웠습니다. 그 폴더는 쓰지 마세요."),
+            };
+        }
+
+        var skipped = result.Skipped.Values.Sum();
+        var text = Ui.T($"Protected copy made: {result.FilesCopied} files, {result.ValuesReplaced} values replaced.",
+            $"보호 사본을 만들었습니다: 파일 {result.FilesCopied}개, 값 {result.ValuesReplaced}곳을 표시로 바꿈.");
+        if (skipped > 0)
+        {
+            text += "\n" + Ui.T($"Left out because they could not be checked: {skipped} (not text, too large, links, history or settings folders, or names that hold a value).",
+                $"확인할 수 없어 뺀 항목: {skipped}개(글이 아님, 너무 큼, 링크, 이력·설정 폴더, 이름에 값이 있음).");
+        }
+
+        return text + "\n\n" + Ui.T("Point the AI tool at the copy only. Values the detectors do not find are still in it.",
+            "AI 도구는 사본에서만 쓰세요. 검출기가 찾지 못하는 값은 사본에도 남아 있습니다.");
+    }
+
+    public static string Export(ExportResult result)
+    {
+        if (result.NotRemoved > 0)
+        {
+            return Ui.T("The export failed, and files with your values could not all be removed: delete the export folder yourself.",
+                "내보내기에 실패했고 원래 값이 든 파일을 모두 지우지 못했습니다. 내보낸 폴더를 직접 지우세요.") + Left(result.NotRemoved);
+        }
+
+        if (!result.Succeeded)
+        {
+            return result.Failure switch
+            {
+                ExportFailure.CopyMissing => Ui.T("The protected copy was not found.", "보호 사본을 찾을 수 없습니다."),
+                ExportFailure.FolderNotAllowed => Ui.T("Choose a folder outside every protected copy and original.", "모든 사본과 원본 바깥의 폴더를 고르세요."),
+                ExportFailure.DestinationNotEmpty => Ui.T("Choose an empty folder for the export.", "내보내기는 빈 폴더에 하세요."),
+                _ => Ui.T("The export could not be completed and its files were removed.", "내보내기를 끝내지 못해 만든 파일을 지웠습니다."),
+            };
+        }
+
+        var text = Ui.T($"Exported {result.FilesWritten} files, {result.Restored} values put back.", $"파일 {result.FilesWritten}개를 내보냈고 값 {result.Restored}곳을 되돌렸습니다.");
+        if (result.LeftLevel3 > 0) text += "\n" + Ui.T($"Left as placeholders (highest sensitivity): {result.LeftLevel3}.", $"가장 민감한 값이라 표시로 남김: {result.LeftLevel3}곳.");
+        if (result.LeftInLinks > 0) text += "\n" + Ui.T($"Left as placeholders (inside links): {result.LeftInLinks}.", $"링크 안이라 표시로 남김: {result.LeftInLinks}곳.");
+        if (result.LeftSourceChanged > 0) text += "\n" + Ui.T($"Left as placeholders because the original file changed or is gone: {result.LeftSourceChanged}.", $"원본 파일이 바뀌었거나 없어 표시로 남김: {result.LeftSourceChanged}곳.");
+        if (result.LeftUnknown > 0) text += "\n" + Ui.T($"Placeholders this copy does not know: {result.LeftUnknown}.", $"이 사본에 없는 표시: {result.LeftUnknown}곳.");
+        return text;
+    }
+
+    public static string ConnectQuestion(string settingsPath) => Ui.T(
+        $"Connect Claude Code to PRIVON?\n\nPRIVON adds two hooks to {settingsPath} (the file as it was is kept beside it).\n\nMeant to block: prompts, pasted attachments and @files that hold a value or cannot be checked; the Read, Grep, Write and Edit tools on files with values.\nNOT protected: output of shell commands, MCP and web tools, skills and other tools that run commands, files Claude Code loads by itself (CLAUDE.md, memory, git).\nTried only with a test version of the hook and a stand-in model on a build server, not with this PRIVON.exe or on this computer: prompts, @files, Read, Grep, writing a placeholder, one shell command, a failing hook. Edit, NotebookEdit, MultiEdit, PowerShell and attachments have not been tried with Claude Code.\nNeeds Claude Code 2.1.299 or later; older versions are not supported.\nWhile connected, PRIVON must be running or every checked action is blocked. Disconnect before going back to an older PRIVON.\nA blocked prompt can still be kept in Claude Code's own history.",
+        $"Claude Code를 PRIVON에 연결할까요?\n\n{settingsPath}에 훅 두 개를 더합니다(고치기 전 파일은 옆에 남깁니다).\n\n막도록 만든 것: 보호할 값이 있거나 확인할 수 없는 입력·첨부·@파일, 값이 있는 파일에 대한 Read·Grep·Write·Edit.\n보호되지 않는 것: 셸 명령 출력, MCP·웹 도구, 스킬 등 명령을 실행하는 다른 도구, Claude Code가 스스로 읽는 파일(CLAUDE.md, 메모리, git).\n빌드 서버에서 시험용 훅과 모의 모델로만 시험했으며, 이 PRIVON.exe나 이 컴퓨터에서는 확인하지 않았습니다. 시험한 것: 입력, @파일, Read, Grep, 표시 쓰기, 셸 명령 1건, 훅 고장. Edit·NotebookEdit·MultiEdit·PowerShell·첨부는 Claude Code로 시험하지 않았습니다.\nClaude Code 2.1.299 이상이 필요하며 이전 버전은 지원하지 않습니다.\n연결 중에는 PRIVON이 실행 중이어야 하며, 아니면 검사 대상 작업이 모두 막힙니다. 이전 PRIVON으로 돌아가기 전에 연결을 해제하세요.\n막은 입력도 Claude Code 자체 기록에는 남을 수 있습니다.");
+
+    public static string DisconnectQuestion => Ui.T("Claude Code is connected. Remove PRIVON's hooks?", "Claude Code가 연결되어 있습니다. PRIVON 훅을 지울까요?");
+}
+
+internal sealed class ConnectionUiCoordinator : IDisposable
+{
+    private readonly IConnectionTraySurface _tray;
+    private readonly ConnectionService _service;
+    private readonly IDispatcherScheduler _scheduler;
+    private readonly IConnectionDialogs _dialogs;
+    private bool _busy;
+    private bool _disposed;
+
+    public ConnectionUiCoordinator(IConnectionTraySurface tray, ConnectionService service, IDispatcherScheduler scheduler, IConnectionDialogs dialogs)
+    {
+        _tray = tray;
+        _service = service;
+        _scheduler = scheduler;
+        _dialogs = dialogs;
+        _tray.ProtectedCopyRequested += OnCopy;
+        _tray.ExportRequested += OnExport;
+        _tray.ClaudeConnectionRequested += OnClaude;
+    }
+
+    internal Task LastCommand { get; private set; } = Task.CompletedTask;
+
+    private void OnCopy(object? sender, EventArgs e) => _scheduler.Post(() => LastCommand = CopyAsync());
+
+    private void OnExport(object? sender, EventArgs e) => _scheduler.Post(() => LastCommand = ExportAsync());
+
+    private void OnClaude(object? sender, EventArgs e) => _scheduler.Post(ToggleClaude);
+
+    private async Task CopyAsync()
+    {
+        if (_busy || _disposed) return;
+        var source = _dialogs.PickFolder(Ui.T("The folder to protect (it is only read)", "보호할 원본 폴더 (읽기만 합니다)"));
+        if (source is null) return;
+        var destination = _dialogs.PickFolder(Ui.T("An empty folder for the protected copy", "보호 사본을 만들 빈 폴더"));
+        if (destination is null) return;
+        await RunAsync(() => ConnectionText.Copy(_service.CreateCopy(source, destination))).ConfigureAwait(false);
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_busy || _disposed) return;
+        var copy = _dialogs.PickFolder(Ui.T("The protected copy to export", "내보낼 보호 사본 폴더"));
+        if (copy is null) return;
+        var manifest = _service.Copies().LastOrDefault(m => string.Equals(m.CopyRoot, PathRules.Full(copy), StringComparison.OrdinalIgnoreCase));
+        if (manifest is null)
+        {
+            _dialogs.Show(Ui.T("PRIVON did not make that folder, so it cannot put values back.", "PRIVON이 만든 보호 사본이 아니라 값을 되돌릴 수 없습니다."), warning: true);
+            return;
+        }
+
+        var options = _dialogs.AskExportOptions();
+        if (options is null) return;
+        var destination = _dialogs.PickFolder(Ui.T("An empty folder for the result with your values", "값을 되돌린 결과를 둘 빈 폴더"));
+        if (destination is null) return;
+        await RunAsync(() => ConnectionText.Export(_service.Export(manifest, destination, options))).ConfigureAwait(false);
+    }
+
+    private async Task RunAsync(Func<string> work)
+    {
+        _busy = true;
+        string message;
+        try { message = await Task.Run(work).ConfigureAwait(false); }
+        catch { message = Ui.T("That did not finish. Check the folders before using them.", "끝내지 못했습니다. 폴더를 쓰기 전에 확인하세요."); }
+
+        _scheduler.Post(() =>
+        {
+            _busy = false;
+            if (!_disposed) _dialogs.Show(message, warning: false);
+        });
+    }
+
+    private void ToggleClaude()
+    {
+        if (_disposed) return;
+        var state = _service.ClaudeState();
+        if (state == ClaudeConnection.Unreadable)
+        {
+            _dialogs.Show(Ui.T($"The Claude Code settings file cannot be rewritten safely, so it was left as it is: {_service.ClaudeSettingsPath}",
+                $"Claude Code 설정 파일을 안전하게 고칠 수 없어 그대로 두었습니다: {_service.ClaudeSettingsPath}"), warning: true);
+            return;
+        }
+
+        // hooks that are switched off check nothing, whatever PRIVON writes: only removing them is offered
+        bool disconnect = state is ClaudeConnection.Connected or ClaudeConnection.HooksDisabled;
+        var question = state == ClaudeConnection.HooksDisabled
+            ? Ui.T("The settings file has \"disableAllHooks\", so PRIVON checks nothing in Claude Code and does not connect. Remove that setting first.\n\nRemove PRIVON's hooks, if any are there?",
+                "설정 파일에 \"disableAllHooks\"가 있어 Claude Code에서는 아무것도 검사하지 않으며 연결하지 않습니다. 먼저 그 설정을 지우세요.\n\nPRIVON 훅이 있다면 지울까요?")
+            : disconnect ? ConnectionText.DisconnectQuestion : ConnectionText.ConnectQuestion(_service.ClaudeSettingsPath);
+        if (!_dialogs.Confirm(question)) return;
+        bool done = disconnect ? _service.DisconnectClaude() : _service.ConnectClaude();
+        _dialogs.Show(done
+            ? disconnect ? Ui.T("Claude Code is no longer connected.", "Claude Code 연결을 해제했습니다.") : Ui.T("Claude Code is connected. Start a new Claude Code session.", "Claude Code를 연결했습니다. Claude Code를 새로 시작하세요.")
+            : Ui.T("The settings file was not changed.", "설정 파일을 바꾸지 못했습니다."), warning: !done);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _tray.ProtectedCopyRequested -= OnCopy;
+        _tray.ExportRequested -= OnExport;
+        _tray.ClaudeConnectionRequested -= OnClaude;
+    }
+}
+
+internal sealed class WpfConnectionDialogs : IConnectionDialogs
+{
+    public string? PickFolder(string title)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = title };
+        return dialog.ShowDialog() == true ? dialog.FolderName : null;
+    }
+
+    public bool Confirm(string message) =>
+        System.Windows.MessageBox.Show(message, "PRIVON", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+
+    public void Show(string message, bool warning) =>
+        System.Windows.MessageBox.Show(message, "PRIVON", MessageBoxButton.OK, warning ? MessageBoxImage.Warning : MessageBoxImage.Information);
+
+    public ExportOptions? AskExportOptions()
+    {
+        var level3 = new System.Windows.Controls.CheckBox { Content = Ui.T("Also put back highest-sensitivity values (ID numbers, passwords, keys)", "가장 민감한 값(주민번호·비밀번호·키 등)도 되돌리기"), Margin = new Thickness(0, 0, 0, 8) };
+        var links = new System.Windows.Controls.CheckBox { Content = Ui.T("Also put back values inside links (they can be sent out when the file runs)", "링크 안의 값도 되돌리기 (실행하면 밖으로 나갈 수 있음)"), Margin = new Thickness(0, 0, 0, 12) };
+        var ok = new System.Windows.Controls.Button { Content = Ui.T("Continue", "계속"), MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var cancel = new System.Windows.Controls.Button { Content = Ui.T("Cancel", "취소"), MinWidth = 90, IsCancel = true };
+        var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(level3);
+        panel.Children.Add(links);
+        panel.Children.Add(buttons);
+        var window = new Window { Title = "PRIVON", Content = panel, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        ok.Click += (_, _) => window.DialogResult = true;
+        return window.ShowDialog() == true ? new ExportOptions(level3.IsChecked == true, links.IsChecked == true) : null;
+    }
+}

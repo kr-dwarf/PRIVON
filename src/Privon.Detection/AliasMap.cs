@@ -47,6 +47,13 @@ public sealed class AliasMap
     /// an undefined PiiType throws before the counter is touched, so a failed call never
     /// leaves the per-type counter incremented without a corresponding assigned entry.
     /// </summary>
+    /// <summary>0.5.1: a map for one protected file copy (docs/app-connections.md §2): its own numbers and its own six letters, so its tokens never collide with the session's.</summary>
+    public static AliasMap ForCopy(ReplacementLanguage language, string letters)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(letters);
+        return new AliasMap(new AliasNumbering(), language, letters);
+    }
+
     public AliasToken GetOrAdd(CanonicalValue value)
     {
         var family = AliasFamilyTable.FamilyOf(value.PiiType); // throws first -- see doc above

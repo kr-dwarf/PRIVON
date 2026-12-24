@@ -4,6 +4,8 @@
 // any real browser (see extension/test/).
 
 import { PrivonSession } from "./session.js";
+import { startPasteCheck } from "./pasteRegistration.js";
 
 const session = new PrivonSession({ chromeApi: chrome });
 session.start();
+startPasteCheck(chrome, session);

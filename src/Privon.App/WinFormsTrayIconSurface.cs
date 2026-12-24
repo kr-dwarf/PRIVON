@@ -42,7 +42,7 @@ namespace Privon.App;
 /// routes through the SAME <see cref="PrivonAppUiBridge"/>-owned dispatcher hand-off as every other
 /// tray command here.
 /// </summary>
-internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface, IInReadinessSurface, ICaReadinessSurface, IAuReadinessSurface, IRestorationTraySurface
+internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface, IInReadinessSurface, ICaReadinessSurface, IAuReadinessSurface, IRestorationTraySurface, IConnectionTraySurface
 {
     private readonly Icon _brandIcon;
     private readonly NotifyIcon _icon;
@@ -69,6 +69,10 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     private readonly ToolStripMenuItem _protectAddressItem = new();
     private readonly ToolStripMenuItem _forgetItem = new();
     private readonly ToolStripMenuItem _pauseItem = new();
+    private readonly ToolStripMenuItem _connectionsItem = new();
+    private readonly ToolStripMenuItem _protectedCopyItem = new();
+    private readonly ToolStripMenuItem _exportItem = new();
+    private readonly ToolStripMenuItem _claudeItem = new();
     private bool _paused;
     private string _statusTooltip = "PRIVON — Running";
     // The English wording of the lines other code sets, drawn again in the chosen language each time the menu opens.
@@ -159,6 +163,13 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _menu.Items.Add(_protectItem);
         _menu.Items.Add(_forgetItem);
         _menu.Items.Add(_pauseItem);
+        _protectedCopyItem.Click += (_, _) => ProtectedCopyRequested?.Invoke(this, EventArgs.Empty);
+        _exportItem.Click += (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty);
+        _claudeItem.Click += (_, _) => ClaudeConnectionRequested?.Invoke(this, EventArgs.Empty);
+        _connectionsItem.DropDownItems.Add(_protectedCopyItem);
+        _connectionsItem.DropDownItems.Add(_exportItem);
+        _connectionsItem.DropDownItems.Add(_claudeItem);
+        _menu.Items.Add(_connectionsItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsItem);
         ApplyMenuText();
@@ -185,6 +196,12 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         };
     }
 
+    public event EventHandler? ProtectedCopyRequested;
+
+    public event EventHandler? ExportRequested;
+
+    public event EventHandler? ClaudeConnectionRequested;
+
     public event EventHandler? RestoreRequested;
     public event EventHandler? UndoRequested;
     public event EventHandler? ProtectNameRequested;
@@ -204,6 +221,10 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _protectAddressItem.Text = Ui.T("as an address", "주소로");
         _forgetItem.Text = Ui.T("Forget session values now", "세션 값 지금 지우기");
         _pauseItem.Text = _paused ? Ui.T("Resume protection", "보호 다시 시작") : Ui.T("Pause protection for 10 minutes", "10분 동안 보호 일시정지");
+        _connectionsItem.Text = Ui.T("AI tools and files", "AI 도구·파일");
+        _protectedCopyItem.Text = Ui.T("Make a protected copy of a folder...", "폴더의 보호 사본 만들기...");
+        _exportItem.Text = Ui.T("Export a protected copy with your values...", "보호 사본을 값을 되돌려 내보내기...");
+        _claudeItem.Text = Ui.T("Claude Code connection...", "Claude Code 연결...");
         _settingsItem.Text = Ui.T("Settings...", "설정...");
         _exitItem.Text = Ui.T("Exit", "종료");
         foreach (var (item, line) in _english) SetLine(item, line.Text, line.Detail);
@@ -408,5 +429,9 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _protectAddressItem.Dispose();
         _forgetItem.Dispose();
         _pauseItem.Dispose();
+        _protectedCopyItem.Dispose();
+        _exportItem.Dispose();
+        _claudeItem.Dispose();
+        _connectionsItem.Dispose();
     }
 }

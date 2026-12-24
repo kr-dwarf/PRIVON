@@ -1,3 +1,4 @@
+using Privon.Connect;
 using System.IO;
 using Privon.Detection.Restoration;
 using System.Runtime.ExceptionServices;
@@ -260,6 +261,9 @@ internal sealed class PrivonAppComposition : IDisposable
     private ReplacementLanguageService? _replacementLanguageService;
     private UiLanguageService? _uiLanguageService;
     private SessionVault? _sessionVault;
+    private PasteLedger? _pasteLedger;
+    private ConnectionService? _connections;
+    private HookPipeServer? _hookServer;
     private RestorationController? _restoration;
     private ProtectionPause? _protectionPause;
     private System.Threading.Timer? _idleTimer;
@@ -579,6 +583,36 @@ internal sealed class PrivonAppComposition : IDisposable
 
     internal RestorationController? Restoration => _restoration;
 
+    internal ConnectionService? Connections => _connections;
+
+    // 0.5.1: everything that decides what must be protected -- the settings, exceptions, trusted values and country choices PRIVON keeps, and the
+    // values the user added this session. A change in any of them, from anywhere, makes the earlier paste allowances void.
+    internal string PastePolicy()
+    {
+        var stamp = new System.Text.StringBuilder().Append(_sessionVault?.UserValueCount ?? 0);
+        foreach (var path in Directory.EnumerateFiles(_storageRootPath, "*.bin").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            // shared so that a save replacing the file while it is being read is never made to fail
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            stamp.Append('|').Append(Path.GetFileName(path)).Append(':').Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)));
+        }
+        return stamp.ToString();
+    }
+
+    // 0.5.1 (docs/app-connections.md §5). A pause means the user switched checking off, so it applies here too. A copy made a moment ago may still be
+    // being checked, so the answer waits briefly for it.
+    private async Task<bool> CheckPasteAsync(string hash)
+    {
+        for (int attempt = 0; attempt < 14; attempt++)
+        {
+            if (_protectionPause?.IsPaused == true) return true;
+            if (_pasteLedger?.IsAllowed(hash) == true) return true;
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
     internal UiLanguageService? UiLanguageService => _uiLanguageService;
 
     internal ProtectionPause? ProtectionPause => _protectionPause;
@@ -656,6 +690,7 @@ internal sealed class PrivonAppComposition : IDisposable
         // channel host server consults the exact same channel truth as the already-composed
         // _webAuthorizationSource above.
         _webServer = WebServerRuntime.StartOrNull(_webRegistry!, _webManager!);
+        _hookServer = HookPipeServer.StartOrNull(HookPipeName.ForThisCopy(), _connections!.AnswerHook);
 
         // 0.5.0: a copy of original values left by an earlier run is removed, and an unused session ends on time.
         _ = _restoration!.CleanUpLeftoverAsync();
@@ -693,6 +728,16 @@ internal sealed class PrivonAppComposition : IDisposable
         // (consumed by the clipboard-privacy pipeline) and these mutation-capable services (consumed
         // only by the Settings UI) -- never a second, independently-opened PrivonLocalStore.
         _categorySettingsService = new ProtectionCategorySettingsService(store);
+
+        // 0.5.1 (docs/app-connections.md): the connections use this processor's own judgement.
+        var pasteLedger = new PasteLedger(static () => DateTimeOffset.UtcNow, PastePolicy);
+        processor.PasteLedger = pasteLedger;
+        _pasteLedger = pasteLedger;
+        _sessionVault!.Ended += (_, _) => pasteLedger.Clear();   // "forget now" and the idle limit end what was checked too
+        var replacementLanguage = _replacementLanguageService;
+        _connections = new ConnectionService(
+            processor.FindSensitive, replacementLanguage.Load, new DiskWorkspaceFiles(),
+            new CopyRecordStore(Path.Combine(_storageRootPath, "copies")), ClaudeSettingsFile.ForCurrentUser(), Environment.ProcessPath);
         _userExceptionService = new UserExceptionService(store);
         _countryChoiceService = !_offerUnitedStatesChoice
             ? null
@@ -730,6 +775,7 @@ internal sealed class PrivonAppComposition : IDisposable
         // the resolver below.
         _webRegistry = new WebChannelRegistry();
         _webManager = new WebChannelManager(_webRegistry);
+        _webManager.PasteCheck = CheckPasteAsync;
         _webAuthorizationSource = new WebClipboardAuthorizationSource(_webManager, _webRegistry, _targetCapture, _epochTracker);
 
         _verifier = new ClipboardComposerVerifier(_lifecycle, composerReadTransport, _operationGate);
@@ -820,6 +866,7 @@ internal sealed class PrivonAppComposition : IDisposable
     // (that part runs on its own, so the lock callback does not wait for the clipboard). A pause ends too -- after the memory, so the look it asks for sees none.
     private void EndSessionMemory()
     {
+        _pasteLedger?.Clear();
         _sessionVault?.Clear();
         _protectionPause?.Resume();
     }
@@ -918,6 +965,7 @@ internal sealed class PrivonAppComposition : IDisposable
         // teardown failure (the frozen accept-loop-join-timeout InvalidOperationException) still lets
         // every Windows teardown step below run to completion (Gate 031F6I.1 B2) -- it only becomes
         // firstFailure, surfaced to the caller after everything else has already torn down.
+        Step(() => _hookServer?.Dispose());
         Step(() => _webServer?.Dispose());
 
         Step(() =>

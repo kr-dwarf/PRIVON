@@ -17,10 +17,10 @@
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the Anthropic-signed desktop application (in v0.4.7-beta and earlier only the non-packaged build, so an MSIX installation is not protected there); an original may remain on the clipboard if the protecting write fails.
 - **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule. v0.4.9-beta adds no pack; values written with [no-break spaces or zero-width characters](#no-break-spaces-and-zero-width-characters-v049-beta) are no longer left unread. v0.5.0-beta adds [restore and undo](#restore-undo-and-pause-v050-beta).
-- **Status:** beta. This document describes the v0.5.0-beta line, published as a **pre-release** on December 24, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Status:** beta. This document describes the v0.5.1-beta line, a **pre-release**. Until v0.5.1-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.5.0-beta (December 24, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.5.0-beta release line, published as a
+> 1.0-level stability. This document describes the v0.5.1-beta release line, a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
 > v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta and v0.4.9-beta have already been published on GitHub (see
@@ -99,9 +99,9 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the QA target for v0.5.0-beta (its release verification
+- Windows 11 (64-bit, win-x64) — the QA target for v0.5.1-beta (its release verification
   is incomplete; see Verification Status). Earlier beta releases documented Windows 10 / 11; no new
-  Windows 10 verification is claimed for v0.5.0-beta.
+  Windows 10 verification is claimed for v0.5.1-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the **Claude Desktop** application in either official installation
   form, non-packaged (non-MSIX / non-Store) or MSIX package. In both, the running executable must
@@ -126,7 +126,7 @@ not the original phone number.
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
   malformed, or other origins are not supported. **Verification state:** the extension and its
   authorization logic are covered by automated tests; the path has **not been verified on a real
-  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta or v0.5.0-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
+  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta or v0.5.1-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
   not verified.
 - **How to read the verification states above:** they say what has been verified and what this project claims. They are
   not an on/off switch. The product does not disable the Chrome web path, or Claude Desktop with values that were not observed: when the
@@ -267,6 +267,24 @@ adds commands to the tray menu. The full rules are in [docs/restoration.md](docs
   values no detector reads, such as Korean names.
 - **Pause protection for 10 minutes** — nothing is checked while paused; the tray says so.
 - Original values are kept in memory only. They are never written to disk, a log or a notification.
+
+### App connections (v0.5.1-beta)
+
+v0.5.1-beta adds three ways to use PRIVON besides the clipboard, under
+**AI tools and files** in the tray menu. The full rules and limits are in [docs/app-connections.md](docs/app-connections.md).
+
+- **Protected copy of a folder** — a copy in which detected values are placeholders, for an AI tool to work in. The original is only
+  read. Files that cannot be checked (not text, too large, links, `.git`, `.claude`, names holding a value) are left out.
+- **Export** — writes the AI tool's work to an empty folder you choose, with your values read back from the unchanged originals.
+  Highest-sensitivity values and values inside links stay placeholders unless you tick them.
+- **Claude Code connection** (2.1.299 or later) — official hooks meant to block prompts, `@` files and the Read, Grep, Write and Edit
+  tools when a value would be exposed. **Not protected:** output of shell commands, MCP and web tools, skills that run commands, and files
+  Claude Code loads by itself. **Tried** only with a test version of the hook (not the shipped `PRIVON.exe`), real Claude Code and a
+  stand-in model on a build server: prompts, `@` files, Read, Grep, writing a placeholder, one shell command and a failing hook. Edit,
+  NotebookEdit, MultiEdit, PowerShell and attachments have not been tried with Claude Code.
+- **Chrome paste check** (extension option, off by default, **experimental, not available yet**) — meant to allow a paste on a supported
+  site only when PRIVON has checked that text. It needs extension 0.5.1, which is **not published**; the store extension does not have it.
+  Tried only on a local test page, not on the AI sites themselves; do not rely on it.
 
 ### Replacement language (v0.4.9-beta)
 
@@ -533,6 +551,10 @@ Australia detection is **not enabled automatically** -- not on a new installatio
 
 Chrome connection actions apply only to Chrome. Edge remains unavailable.
 
+**Known limit of the published extension 0.3.2:** it does not reconnect by itself after the connection drops (for example when PRIVON is
+restarted): until the browser restarts the extension, copies made on the web sites are not processed. Reload the extension on
+`chrome://extensions` or restart Chrome. The fix is in the unpublished 0.5.1 extension.
+
 ---
 
 ## What PRIVON Does Not Guarantee
@@ -594,7 +616,7 @@ PRIVON does not claim or guarantee any of the following:
   cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
   managers); PRIVON does not remove it from those places. This residual exposure (known
   internally as O-3) remains open.
-- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta and v0.5.0-beta the status named
+- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta and v0.5.1-beta the status named
   "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
   that the text in a composer was read back or matched, and a composer-level check is not
   part of the released status.
@@ -716,7 +738,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the intended QA target for v0.5.0-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.5.1-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -756,7 +778,7 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.5.0-beta"
+.\tools\publish-release.ps1 -Version "0.5.1-beta"
 ```
 
 (The command above shows the invocation shape; published packages are made this
@@ -796,6 +818,10 @@ signing, and this release line has no automatic updater.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.5.1-beta verification status: partial — a pre-release, the release gate is not complete.** The product sources are those of the QA candidate `co4` (`bb530e5`, the same `src` as `co3`); tests, CI and documents changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions.
+> Isolated QA on one computer, with synthetic values: the protected copy and export, the Claude Code hook program with connect and disconnect, and, on a local test page with a QA copy of the unpublished extension, the Chrome paste check (after a defect found there was fixed). Real Claude Code was tried only against a stand-in model. The restore and undo items of v0.5.0-beta were not repeated on the device.
+> **Not verified:** the published ZIP itself on a real device, a Claude Code session with a real account, Edit, NotebookEdit, MultiEdit, PowerShell and attachments with Claude Code, the paste check on the AI sites and with a published extension, the ChatGPT desktop app, non-packaged Claude Desktop, the Chrome web path and Windows 10 (see [release-gate.md](docs/release-gate.md)).
 
 > **v0.5.0-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `aa4a21b75a7aecef1e58e60dfe68ab3baab904ca` (pull request #39); its `src`, `extension` and `third-party` trees and `LICENSE` are identical to the QA candidate `co1` (`48dfa8e`); tests, CI and documents changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions.
 > Isolated QA on one computer, with synthetic values and Claude Desktop (MSIX) as the target app: 32 real-device items of restore, undo, take-back, pause and labels passed; the Windows integration and native composition tests passed in the QA account; a window switch right after a restore left no original 75 seconds later. The first QA run had 8 automated test failures and the second had 2, all caused by the tests; they were fixed and the first results are kept.

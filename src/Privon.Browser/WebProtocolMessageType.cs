@@ -16,4 +16,6 @@ public enum WebProtocolMessageType
     StateAssert,
     ChallengeRequest,
     ChallengeResponse,
+    PasteCheck,
+    PasteVerdict,
 }
