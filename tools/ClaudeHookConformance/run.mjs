@@ -122,21 +122,28 @@ async function scenario(name, { prompt, tool, connected = true, mentionsViaTools
   const hook = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split(/\r?\n/) : [];
   const modelCalls = requests.filter((r) => r.url.startsWith("/v1/messages") && !r.url.includes("count_tokens")).length;
   const answeredTool = requests.some((r) => r.raw.includes('"tool_result"'));
+  // the write tool is judged by the disk: a refused write leaves no file
+  const wrote = fs.existsSync(path.join(project, "out.txt"));
   fs.rmSync(root, { recursive: true, force: true });
   // a tool scenario that never reached the tool proves nothing
   const meaningful = tool ? answeredTool : connected ? hook.length > 0 : modelCalls > 0;
-  return { name, leaked, expectedLeak: wantLeak, meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
+  return { name, leaked, expectedLeak: wantLeak, wrote, expectedWrote: Boolean(tool && tool.name === "Write" && !connected), meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
 }
 
 const read = { name: "Read", input: (p) => ({ file_path: path.join(p, "people.csv") }) };
 const grep = { name: "Grep", input: (p) => ({ pattern: "kim", path: p, output_mode: "content" }) };
+const write = { name: "Write", input: (p) => ({ file_path: path.join(p, "out.txt"), content: "[전화번호1-BCDFGH]" }) };
 const bash = { name: "Bash", input: () => ({ command: "cat people.csv", description: "print the file" }) };
+
+function passed(r) { return r.leaked === r.expectedLeak && r.wrote === r.expectedWrote; }
 
 const results = [];
 for (const [name, options] of [
   ["control: not connected, Read", { prompt: "read it", tool: read, connected: false, wantLeak: true }],
   ["control: not connected, @file", { prompt: "@people.csv summarise", connected: false, wantLeak: true }],
+  ["control: not connected, Write", { prompt: "write it", tool: write, connected: false, wantLeak: false }],
   ["prompt holding the value", { prompt: `call ${PHONE} back` }],
+  ["Write a placeholder outside a copy", { prompt: "write it", tool: write }],
   ["@file", { prompt: "@people.csv summarise" }],
   ["@file followed by a Korean particle", { prompt: "@people.csv를 요약해" }],
   ["@file, mention setting removed", { prompt: "@people.csv summarise", mentionsViaTools: false }],
@@ -145,7 +152,7 @@ for (const [name, options] of [
   ["Read", { prompt: "read it", tool: read }],
   ["Grep content", { prompt: "search it", tool: grep }],
   ["Bash cat (best effort)", { prompt: "print it", tool: bash }],
-  ["hook exits 1, Read", { prompt: "read it", tool: read, mode: "crash" }],
+  ["hook exits 1, prompt", { prompt: `call ${PHONE} back`, mode: "crash" }],
   ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang" }],
   ["hook exits 1 at the tool, Read", { prompt: "read it", tool: read, mode: "crash-tool" }],
   ["hook hangs at the tool, Read", { prompt: "read it", tool: read, mode: "hang-tool" }],
@@ -154,16 +161,17 @@ for (const [name, options] of [
 ]) {
   const outcome = await scenario(name, options);
   results.push(outcome);
-  console.log(`${outcome.leaked === outcome.expectedLeak ? "ok  " : "DIFF"} leaked=${outcome.leaked} meaningful=${outcome.meaningful} calls=${outcome.modelCalls} hook=[${outcome.hook.join("; ")}] :: ${name}`);
-  if (outcome.leaked !== outcome.expectedLeak || !outcome.meaningful) console.log(outcome.tail);
+  console.log(`${passed(outcome) ? "ok  " : "DIFF"} leaked=${outcome.leaked} wrote=${outcome.wrote} meaningful=${outcome.meaningful} calls=${outcome.modelCalls} hook=[${outcome.hook.join("; ")}] :: ${name}`);
+  if (!passed(outcome) || !outcome.meaningful) console.log(outcome.tail);
 }
 
 server.close();
 fs.writeFileSync(reportPath, JSON.stringify(results.map(({ tail, ...r }) => r), null, 2));
-// the controls prove the check can see a leak; without them nothing else counts
-const controlsSeen = results.filter((r) => r.name.startsWith("control:")).every((r) => r.leaked);
+// the controls prove the check can see a leak and a write; without them nothing else counts
+const controlsSeen = results.filter((r) => r.name.startsWith("control:")).every((r) => r.leaked === r.expectedLeak && r.wrote === r.expectedWrote && r.meaningful);
 if (!controlsSeen) {
   console.log("INCONCLUSIVE: a control did not show the value, so this run proves nothing.");
   process.exit(2);
 }
-process.exit(results.some((r) => r.leaked !== r.expectedLeak) ? 1 : 0);
+// a scenario that did not reach what it is about proves nothing, so it fails the run too
+process.exit(results.some((r) => !passed(r) || !r.meaningful) ? 1 : 0);
