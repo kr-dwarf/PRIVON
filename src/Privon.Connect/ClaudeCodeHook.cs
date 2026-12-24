@@ -28,7 +28,8 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
     private static readonly Regex CommandWord = new(@"""(?<q>[^""\r\n]*)""|'(?<s>[^'\r\n]*)'|(?<p>[^\s""';|&<>()]+)", RegexOptions.Compiled);
     private static readonly Regex AnyToken = new(@"\[[^\[\]\r\n]{1,24}?\d{1,5}-[BCDFGHJKLMNPQRSTVWXZ]{6}\]", RegexOptions.Compiled);
     private static readonly Regex TwoSeparators = new(@"^[\\/]{2}", RegexOptions.Compiled);
-    private static readonly Regex ShareOrDevice = new(@"^[\\/]{2}(?:[.?]|[^\\/]*[\\/])", RegexOptions.Compiled);
+    // a server name has no space or angle bracket, so a search for "/// <summary>" or "//.*TODO" is not taken for one
+    private static readonly Regex ShareOrDevice = new(@"^[\\/]{2,}[^\\/ <>*|""]+[\\/]", RegexOptions.Compiled);
     private const int MaxMentionLength = 512;
     private static readonly Regex GitBashDrive = new(@"^/(?:cygdrive/|mnt/)?(?<drive>[A-Za-z])(?=/|$)", RegexOptions.Compiled);
     private const char EscapedSpace = '\u0001';

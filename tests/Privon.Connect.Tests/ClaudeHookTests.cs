@@ -127,6 +127,9 @@ public sealed class ClaudeHookTests
     [InlineData("tool --input=people.csv", "file")]
     [InlineData("cat \\\\host\\share\\x.txt", "cannot")]
     [InlineData("grep \"//TODO\" readme.md", null)]
+    [InlineData("grep \"/// <summary>\" readme.md", null)]
+    [InlineData("grep \"//.*TODO\" readme.md", null)]
+    [InlineData("cat ///host/share/x", "cannot")]
     [InlineData("cat readme.md", null)]
     [InlineData("dotnet test", null)]
     public void Commands_are_checked_for_the_files_they_name(string command, string? expected) =>
