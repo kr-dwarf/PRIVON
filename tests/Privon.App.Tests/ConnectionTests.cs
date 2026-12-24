@@ -176,16 +176,16 @@ public sealed class ConnectionTests
             var path = Path.Combine(folder, "a.txt");
             byte[] mine = [1, 2, 3], other = [4, 5];
 
-            files.WriteNewFile(path, mine);
+            var mark = files.WriteNewFile(path, mine);
             Assert.Throws<IOException>(() => files.WriteNewFile(path, other));
             Assert.Equal(mine, File.ReadAllBytes(path));
-            Assert.False(files.DeleteWrittenFile(path, TextFiles.Sha256(other)));   // something else is there
+            Assert.False(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(other), mark)));   // something else is there
             using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                Assert.False(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));   // held by another: left
+                Assert.False(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), mark)));   // held by another: left
             Assert.True(File.Exists(path));
-            Assert.True(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            Assert.True(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), mark)));
             Assert.False(File.Exists(path));
-            Assert.True(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));     // already gone
+            Assert.True(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), mark)));     // already gone
 
             // a junction needs no extra right; what is asked for through it is refused and nothing lands behind it
             var target = Directory.CreateDirectory(Path.Combine(folder, "elsewhere")).FullName;
@@ -267,7 +267,7 @@ public sealed class ConnectionTests
         byte[] mine = [1, 2, 3];
         var inside = Directory.CreateDirectory(Path.Combine(folder, "locked")).FullName;
         var path = Path.Combine(inside, "a.txt");
-        files.WriteNewFile(path, mine);
+        var mark = files.WriteNewFile(path, mine);
         var me = WindowsIdentity.GetCurrent().User!;
         var deny = new FileSystemAccessRule(me, FileSystemRights.ReadData | FileSystemRights.ReadAttributes, AccessControlType.Deny);
         void Change(Action<FileSystemSecurity> change)
@@ -283,10 +283,10 @@ public sealed class ConnectionTests
         try
         {
             Change(rights => rights.AddAccessRule(deny));
-            Assert.False(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));   // it is there: saying "removed" would be untrue
+            Assert.False(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), mark)));   // it is there: saying "removed" would be untrue
 
             var drive = Enumerable.Range('D', 23).Select(c => (char)c + @":\").First(root => !Directory.Exists(root));
-            Assert.False(files.DeleteWrittenFile(drive + @"gone\a.txt", TextFiles.Sha256(mine)));   // a drive taken out mid-run
+            Assert.False(files.DeleteWrittenFile(new WrittenFile(drive + @"gone\a.txt", TextFiles.Sha256(mine), mark)));   // a drive taken out mid-run
         }
         finally
         {
@@ -304,11 +304,11 @@ public sealed class ConnectionTests
             var files = new DiskWorkspaceFiles();
             var path = Path.Combine(folder, "a.txt");
             byte[] mine = [1, 2, 3];
-            files.WriteNewFile(path, mine);
+            var mark = files.WriteNewFile(path, mine);
 
             // what a scanner or an indexer does: it reads, and lets the file be removed under it
             using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                Assert.True(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+                Assert.True(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), mark)));
             Assert.False(File.Exists(path));
         }
         finally
@@ -334,9 +334,9 @@ public sealed class ConnectionTests
             Assert.Equal(@"\\?\" + path, DiskHandles.Extended(path));
             Assert.Equal(@"\\?\UNC\host\share\a", DiskHandles.Extended(@"\\host\share\a"));
             Assert.True(PathRules.IsPlainLocal(files, deep));
-            files.WriteNewFile(path, mine);
+            var mark = files.WriteNewFile(path, mine);
             Assert.Equal(mine, File.ReadAllBytes(path));
-            Assert.True(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            Assert.True(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), mark)));
             Assert.False(File.Exists(path));
         }
         finally
@@ -354,12 +354,12 @@ public sealed class ConnectionTests
             var files = new DiskWorkspaceFiles();
             var path = Path.Combine(folder, "a.txt");
             byte[] mine = [1, 2, 3];
-            files.WriteNewFile(path, mine);
+            var mark = files.WriteNewFile(path, mine);
             var theirs = Path.Combine(folder, "theirs.txt");
             File.WriteAllBytes(theirs, mine);   // exists beside ours, so it cannot get our file's identity
             File.Move(theirs, path, overwrite: true);
 
-            Assert.False(files.DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            Assert.False(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), mark)));
             Assert.True(File.Exists(path));
         }
         finally
@@ -398,11 +398,15 @@ public sealed class ConnectionTests
         {
             var path = Path.Combine(folder, "a.txt");
             byte[] mine = [1, 2, 3];
-            new DiskWorkspaceFiles().WriteNewFile(path, mine);
+            var files = new DiskWorkspaceFiles();
+            var mark = files.WriteNewFile(path, mine);
+            Assert.NotNull(mark);   // the runner's drive is NTFS
 
-            // nothing here knows that this file is the one that was written: the same content is not proof
-            Assert.False(new DiskWorkspaceFiles().DeleteWrittenFile(path, TextFiles.Sha256(mine)));
+            // without the mark, or with another file's, the same content is not proof
+            Assert.False(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), null)));
+            Assert.False(files.DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), files.WriteNewFile(path + ".other", mine))));
             Assert.True(File.Exists(path));
+            Assert.True(new DiskWorkspaceFiles().DeleteWrittenFile(new WrittenFile(path, TextFiles.Sha256(mine), mark)));
         }
         finally
         {
@@ -460,6 +464,7 @@ public sealed class ConnectionTests
             if (written) Assert.Equal(Theirs, File.ReadAllText(path));
             else if (!deleted) Assert.Equal(Ours, File.ReadAllText(path));
             Assert.Empty(Directory.GetFiles(folder, "*.privon-tmp"));
+            Assert.Empty(Directory.GetFiles(folder, "*.privon-old"));
         }
         finally
         {

@@ -95,8 +95,8 @@ public static class ProtectedExport
                     files.CreateDirectory(folder);
                     // a link put on the way after the run started would send the values somewhere else
                     if (!PathRules.IsPlainLocal(files, folder) || files.FileExists(path)) return Abort(ExportFailure.WriteFailed);
-                    files.WriteNewFile(path, output);   // a failed write removes its own part; a file already there is not ours
-                    written.Add(new WrittenFile(path, TextFiles.Sha256(output)));
+                    var owner = files.WriteNewFile(path, output);   // a failed write removes its own part; a file already there is not ours
+                    written.Add(new WrittenFile(path, TextFiles.Sha256(output), owner));
                     if (!files.ReadAllBytes(path).AsSpan().SequenceEqual(output)) return Abort(ExportFailure.WriteFailed);
                 }
             }

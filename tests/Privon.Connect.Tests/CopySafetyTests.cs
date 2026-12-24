@@ -320,3 +320,51 @@ public sealed class LinkOrderAndDeviceNameTests
         Assert.Equal(1, result.Skipped.Values.Sum());
     }
 }
+
+/// <summary>PRE06-02: ownership that cannot be told is no ownership, whatever the content says.</summary>
+public sealed class OwnershipTests
+{
+    private const string Source = @"C:\work\original";
+    private const string Copy = @"C:\work\copy";
+
+    private static TestWorkspace Sample()
+    {
+        var files = new TestWorkspace();
+        files.Add(Source + @"\a.txt", "first");
+        files.Add(Source + @"\b.txt", "second");
+        return files;
+    }
+
+    private static CopyResult Create(TestWorkspace files) =>
+        ProtectedCopy.Create(files, Source, Copy, TestWorkspace.Scan, Privon.Detection.ReplacementLanguage.ContractDefault, "BCDFGH", "id-1");
+
+    [Fact]
+    public void Where_files_cannot_be_told_apart_nothing_written_is_removed_and_it_is_said()
+    {
+        var files = Sample();
+        files.GivesNoMarks = true;
+        files.FailOnWrite = Copy + @"\b.txt";
+
+        var result = Create(files);
+
+        Assert.Equal((CopyFailure.WriteFailed, 1), (result.Failure, result.NotRemoved));
+        Assert.True(files.FileExists(Copy + @"\a.txt"));
+    }
+
+    [Fact]
+    public void Another_file_with_the_same_content_is_left()
+    {
+        var files = Sample();
+        files.BeforeWrite = path =>
+        {
+            if (!path.EndsWith("b.txt", StringComparison.Ordinal)) return;
+            files.Add(Copy + @"\a.txt", "first");   // replaced by another program's file that says the same
+            files.FailOnWrite = path;
+        };
+
+        var result = Create(files);
+
+        Assert.Equal((CopyFailure.WriteFailed, 1), (result.Failure, result.NotRemoved));
+        Assert.True(files.FileExists(Copy + @"\a.txt"));
+    }
+}

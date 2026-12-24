@@ -84,9 +84,9 @@ internal sealed class Disk : IWorkspaceFiles
 
     public void CreateDirectory(string path) => throw new NotSupportedException();
 
-    public void WriteNewFile(string path, byte[] content) => throw new NotSupportedException();
+    public string? WriteNewFile(string path, byte[] content) => throw new NotSupportedException();
 
     public string PhysicalPath(string path) => throw new NotSupportedException();
 
-    public bool DeleteWrittenFile(string path, string sha256) => throw new NotSupportedException();
+    public bool DeleteWrittenFile(WrittenFile file) => throw new NotSupportedException();
 }

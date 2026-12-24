@@ -17,14 +17,24 @@ internal static class DiskHandles
 
     /// <summary>What tells one file from another on the same computer, whatever its name or content.</summary>
     [StructLayout(LayoutKind.Sequential)]
-    public readonly record struct FileIdentity(ulong Volume, ulong IdLow, ulong IdHigh);
+    private readonly record struct FileIdentity(ulong Volume, ulong IdLow, ulong IdHigh);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int infoClass, out FileIdentity info, int size);
 
-    /// <summary>Null where the file system does not tell.</summary>
-    public static FileIdentity? Identity(SafeFileHandle handle) =>
-        GetFileInformationByHandleEx(handle, IdInfo, out var identity, Marshal.SizeOf<FileIdentity>()) ? identity : null;
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetVolumeInformationByHandleW(
+        SafeFileHandle file, IntPtr volumeName, uint volumeNameSize, IntPtr serial, IntPtr maxComponent, IntPtr flags, StringBuilder fileSystem, uint fileSystemSize);
+
+    /// <summary>A mark no other file gets, or null. Only NTFS and ReFS give one: FAT and exFAT number a file by where its entry sits, so a
+    /// later file can get the same number.</summary>
+    public static string? Mark(SafeFileHandle handle)
+    {
+        var fileSystem = new StringBuilder(32);
+        if (!GetVolumeInformationByHandleW(handle, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, fileSystem, (uint)fileSystem.Capacity)) return null;
+        if (fileSystem.ToString() is not ("NTFS" or "ReFS")) return null;
+        return GetFileInformationByHandleEx(handle, IdInfo, out var id, Marshal.SizeOf<FileIdentity>()) ? $"{id.Volume:x}:{id.IdHigh:x16}{id.IdLow:x16}" : null;
+    }
 
     // these calls, unlike .NET's own, stop at 260 characters unless the path says it is meant literally
     internal static string Extended(string path)

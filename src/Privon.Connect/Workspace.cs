@@ -44,19 +44,20 @@ public interface IWorkspaceFiles
 
     /// <summary>Writes a file that must not exist yet, at the place the path names, and reads it back before letting go of it. Throws when the
     /// file exists, would be created elsewhere or does not read back. A call that fails removes what it created and nothing else;
-    /// <see cref="PartialFileLeftException"/> when even that could not be removed.</summary>
-    void WriteNewFile(string path, byte[] content);
+    /// <see cref="PartialFileLeftException"/> when even that could not be removed. Returns the mark that tells this file from any other, or
+    /// null where the file system gives none: such a file is never removed again, because it cannot be shown to be this one.</summary>
+    string? WriteNewFile(string path, byte[] content);
 
-    /// <summary>Removes the file only while it holds exactly the content this run wrote. False when it stays: something else is there now, or it
-    /// could not be removed.</summary>
-    bool DeleteWrittenFile(string path, string sha256);
+    /// <summary>Removes the file only when it is shown to be the one this run created -- its mark -- and still holds what was written. The same
+    /// content at the same path is not proof. False when it stays: ownership cannot be told, or it could not be removed.</summary>
+    bool DeleteWrittenFile(WrittenFile file);
 }
 
 /// <summary>A write failed and the part it had stored could not be removed again.</summary>
 public sealed class PartialFileLeftException(string message) : IOException(message);
 
-/// <summary>A file a run created, known by its content, so that a later cleanup never removes something else found at the same path.</summary>
-public sealed record WrittenFile(string Path, string Sha256);
+/// <summary>A file a run created, with what it takes to know it again, so that a later cleanup never removes something else.</summary>
+public sealed record WrittenFile(string Path, string Sha256, string? Owner);
 
 public enum TextKind { Utf8, Utf8Bom, Utf16Little, Utf16Big }
 

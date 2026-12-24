@@ -1,6 +1,7 @@
-using System.Collections.Concurrent;
 using System.IO;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Privon.Connect;
@@ -10,9 +11,6 @@ namespace Privon.App;
 /// <summary>The disk, for the connector rules. A symbolic link or junction counts as a link; a cloud placeholder does not.</summary>
 internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
 {
-    // which file each write created, so that another one put at the same path later is not taken for it
-    private readonly ConcurrentDictionary<string, DiskHandles.FileIdentity> _created = new(StringComparer.OrdinalIgnoreCase);
-    private const int MaxRemembered = 20_000;   // four of the largest runs; past it the content alone is compared
     private const int MaxHeldInARow = 20;
     private int _heldInARow;                    // when file after file is held, waiting for each would take minutes
 
@@ -64,7 +62,7 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
 
     public string PhysicalPath(string path) => DiskHandles.PhysicalPath(path);
 
-    public void WriteNewFile(string path, byte[] content)
+    public string? WriteNewFile(string path, byte[] content)
     {
         var handle = DiskHandles.CreateNew(path);
         using var stream = new FileStream(handle, FileAccess.ReadWrite);
@@ -81,8 +79,7 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
             var stored = new byte[content.Length];
             stream.ReadExactly(stored);
             if (stream.Length != content.Length || !stored.AsSpan().SequenceEqual(content)) throw new IOException("The file did not read back.");
-            if (_created.Count >= MaxRemembered) _created.Clear();
-            if (DiskHandles.Identity(handle) is { } identity) _created[path] = identity;
+            return DiskHandles.Mark(handle);
         }
         catch
         {
@@ -92,14 +89,16 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
         }
     }
 
-    public bool DeleteWrittenFile(string path, string sha256)
+    public bool DeleteWrittenFile(WrittenFile file)
     {
+        var path = file.Path;
         PathState there;
         try { there = State(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         // gone only if its folder can still be looked into: a drive taken out or a folder that was closed off says nothing about the file
         if (there == PathState.Missing) return Directory.Exists(Path.GetDirectoryName(path));
-        if (there == PathState.Directory || new FileInfo(path).LinkTarget is not null) return false;
+        // without the mark taken when it was created, nothing shows that this is that file: it is left and reported
+        if (file.Owner is null || there == PathState.Directory || new FileInfo(path).LinkTarget is not null) return false;
         using var handle = DiskHandles.OpenForDelete(path, wait: _heldInARow < MaxHeldInARow);
         if (handle is null)
         {
@@ -111,12 +110,10 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
         // compared and marked on one handle that nothing else can open meanwhile
         var folder = DiskHandles.PhysicalPath(Path.GetDirectoryName(path)!);
         if (!DiskHandles.FinalPath(handle).Equals(Path.Combine(folder, Path.GetFileName(path)), StringComparison.OrdinalIgnoreCase)) return false;
-        if (_created.TryGetValue(path, out var created) && DiskHandles.Identity(handle) != created) return false;
+        if (!string.Equals(DiskHandles.Mark(handle), file.Owner, StringComparison.Ordinal)) return false;
         using var stream = new FileStream(handle, FileAccess.Read);
-        if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(sha256, StringComparison.OrdinalIgnoreCase)) return false;
-        if (!DiskHandles.DeleteOnClose(handle)) return false;
-        _created.TryRemove(path, out _);
-        return true;
+        if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase)) return false;
+        return DiskHandles.DeleteOnClose(handle);
     }
 }
 
@@ -174,39 +171,117 @@ internal sealed class ClaudeSettingsFile(string path)
 
     public string? Read() => File.Exists(path) ? File.ReadAllText(path) : null;
 
-    /// <summary>Replaces the file only while it still says what was read. The file keeps its access rights, and the text before keeps them
-    /// too: it can hold the user's tokens.</summary>
+    /// <summary>Replaces the file only while it still says what was read, and only where its access rights can be kept: the settings can hold
+    /// the user's tokens. Refuses (an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>) when that cannot be assured.
+    /// The file keeps its rights, and neither the passing file nor the earlier text is open to anyone the file was not.</summary>
     public void Write(string json, string? read)
     {
         // a settings file that is a link (dotfiles kept elsewhere) is written where it points, so the link stays
         var target = File.Exists(path) && new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true) is { } linked ? linked.FullName : path;
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        // Held while it is compared and replaced: nobody can write into it, and Windows turns away a rename onto a file that is open. Somebody
+        // already writing into it makes this open fail, which refuses the change.
+        using var held = File.Exists(target) ? new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete) : null;
+        if (!string.Equals(held is null ? null : TextOf(held), read, StringComparison.Ordinal)) throw Changed();
+        var rights = held is null ? null : RightsOf(target);
+        var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json);
         var temporary = target + "." + Guid.NewGuid().ToString("N") + ".privon-tmp";
         try
         {
-            File.WriteAllText(temporary, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            if (!string.Equals(Read(), read, StringComparison.Ordinal)) throw new IOException("The settings file changed meanwhile.");
+            CreateWith(temporary, bytes, rights);
             BeforeSwap?.Invoke();
-            var backup = path + BackupSuffix;
-            if (!File.Exists(target)) File.Move(temporary, target);
-            else if (string.Equals(Path.GetPathRoot(backup), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase))
+            if (held is null)
             {
-                try { File.Replace(temporary, target, backup); }
-                catch (IOException) when (!File.Exists(target) && File.Exists(backup) && string.Equals(File.ReadAllText(backup), read, StringComparison.Ordinal))
-                {
-                    File.Move(backup, target);   // Windows had already set the original aside: it goes back where Claude Code looks
-                    throw;
-                }
+                File.Move(temporary, target);   // fails when a file appeared meanwhile
+                return;
             }
-            else
+
+            // What stood there at the moment of the swap is set aside, so it can be looked at and, if need be, put back.
+            var aside = target + "." + Guid.NewGuid().ToString("N") + ".privon-old";
+            try
             {
-                File.Copy(target, backup, overwrite: true);
-                File.Replace(temporary, target, destinationBackupFileName: null);
+                File.Replace(temporary, target, aside);
+            }
+            catch (IOException) when (!File.Exists(target) && File.Exists(aside))
+            {
+                File.Move(aside, target);   // Windows had already set the original aside: it goes back where Claude Code looks
+                throw;
+            }
+
+            try
+            {
+                // a file deleted and written again in between is not the one that was compared
+                if (!string.Equals(File.ReadAllText(aside), read, StringComparison.Ordinal)) throw Changed();
+                KeepBeside(aside, rights!);
+            }
+            catch when (File.Exists(aside))
+            {
+                held.Dispose();   // Windows takes a replacing file only when nothing holds it
+                File.Replace(aside, target, temporary);
+                throw;
             }
         }
         finally
         {
-            if (File.Exists(temporary)) File.Delete(temporary);
+            // only what this call wrote is removed: after putting back, anything else found there is somebody's and stays
+            if (File.Exists(temporary) && File.ReadAllBytes(temporary).AsSpan().SequenceEqual(bytes)) File.Delete(temporary);
         }
+    }
+
+    private static IOException Changed() => new("The settings file changed meanwhile.");
+
+    private static string TextOf(FileStream stream)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        return reader.ReadToEnd();
+    }
+
+    // the access rules in force on a file, as rules of its own that nothing is added to by a folder
+    private static FileSecurity RightsOf(string file)
+    {
+        var rights = new FileSecurity();
+        rights.SetSecurityDescriptorSddlForm(
+            new FileInfo(file).GetAccessControl(AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access), AccessControlSections.Access);
+        rights.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
+        return rights;
+    }
+
+    private static string[] Rules(FileSecurity rights) =>
+        [.. rights.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+            .Select(rule => $"{rule.IdentityReference.Value}:{(int)rule.FileSystemRights}:{rule.AccessControlType}").Order(StringComparer.Ordinal)];
+
+    // Created with the rights already on it, and checked before a byte goes in: there is no moment at which more people can read it.
+    private static void CreateWith(string file, byte[] content, FileSecurity? rights)
+    {
+        using var stream = rights is null
+            ? new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+            : new FileInfo(file).Create(FileMode.CreateNew, FileSystemRights.Write | FileSystemRights.ReadPermissions, FileShare.None, 4096, FileOptions.None, rights);
+        if (rights is not null && !Rules(stream.GetAccessControl()).SequenceEqual(Rules(rights)))
+            throw new IOException("The access rights of the settings file could not be kept.");
+        stream.Write(content);
+        stream.Flush(flushToDisk: true);
+    }
+
+    private void KeepBeside(string original, FileSecurity rights)
+    {
+        var backup = path + BackupSuffix;
+        if (string.Equals(Path.GetPathRoot(backup), Path.GetPathRoot(original), StringComparison.OrdinalIgnoreCase))
+        {
+            File.Move(original, backup, overwrite: true);   // the original file itself, rights and all
+            return;
+        }
+
+        var passing = backup + "." + Guid.NewGuid().ToString("N") + ".privon-tmp";
+        try
+        {
+            CreateWith(passing, File.ReadAllBytes(original), rights);
+            File.Move(passing, backup, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(passing)) File.Delete(passing);
+        }
+
+        File.Delete(original);
     }
 }

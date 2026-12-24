@@ -47,7 +47,7 @@ public static class ProtectedCopy
         {
             try
             {
-                if (!files.DeleteWrittenFile(file.Path, file.Sha256)) left++;
+                if (!files.DeleteWrittenFile(file)) left++;
             }
             catch (Exception)
             {
@@ -153,8 +153,8 @@ public static class ProtectedCopy
                 files.CreateDirectory(folder);
                 // a link put on the way after the run started would send the file somewhere else
                 if (!PathRules.IsPlainLocal(files, folder) || files.FileExists(target)) return Abort(CopyFailure.WriteFailed);
-                files.WriteNewFile(target, output);   // a failed write removes its own part; a file already there is not ours
-                written.Add(new WrittenFile(target, TextFiles.Sha256(output)));
+                var owner = files.WriteNewFile(target, output);   // a failed write removes its own part; a file already there is not ours
+                written.Add(new WrittenFile(target, TextFiles.Sha256(output), owner));
                 if (!files.ReadAllBytes(target).AsSpan().SequenceEqual(output)) return Abort(CopyFailure.WriteFailed);
 
                 values += tokens.Count;
