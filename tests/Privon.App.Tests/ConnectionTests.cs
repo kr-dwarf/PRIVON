@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Privon.Browser;
 using Privon.Connect;
@@ -198,6 +200,58 @@ public sealed class ConnectionTests
             Assert.False(PathRules.IsPlainLocal(files, Path.Combine(link, "new")));
             Assert.True(PathRules.IsPlainLocal(files, Path.Combine(folder, "new")));
             Directory.Delete(link);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_settings_file_is_not_replaced_when_it_changed_and_keeps_its_access_rights()
+    {
+        var folder = Temp();
+        try
+        {
+            var path = Path.Combine(folder, "settings.json");
+            File.WriteAllText(path, "{\"a\":1}");
+            var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+            var rights = new FileInfo(path).GetAccessControl();
+            rights.AddAccessRule(new FileSystemAccessRule(everyone, FileSystemRights.ReadPermissions, AccessControlType.Allow));
+            new FileInfo(path).SetAccessControl(rights);
+            bool HasRule(string at) => new FileInfo(at).GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>().Any(r => r.IdentityReference.Equals(everyone));
+
+            var settings = new ClaudeSettingsFile(path);
+            Assert.Throws<IOException>(() => settings.Write("{}", "{\"a\":0}"));   // somebody else wrote since it was read
+            Assert.Equal("{\"a\":1}", File.ReadAllText(path));
+            Assert.Single(Directory.GetFiles(folder));
+
+            settings.Write("{\"b\":2}", "{\"a\":1}");
+            Assert.Equal("{\"b\":2}", File.ReadAllText(path));
+            Assert.Equal("{\"a\":1}", File.ReadAllText(path + ClaudeSettingsFile.BackupSuffix));
+            Assert.True(HasRule(path) && HasRule(path + ClaudeSettingsFile.BackupSuffix));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void On_disk_what_is_there_is_told_apart_from_a_name_that_cannot_be()
+    {
+        var folder = Temp();
+        try
+        {
+            var files = new DiskWorkspaceFiles();
+            File.WriteAllText(Path.Combine(folder, "a.txt"), "x");
+
+            Assert.Equal(PathState.File, files.State(Path.Combine(folder, "a.txt")));
+            Assert.Equal(PathState.Directory, files.State(folder));
+            foreach (var name in new[] { "no.txt", @"no\no.txt", "name:", "a<b", @"a.txt\under" })
+                Assert.Equal(PathState.Missing, files.State(Path.Combine(folder, name)));
+            Assert.Null(files.LinkTarget(Path.Combine(folder, "a.txt")));
         }
         finally
         {

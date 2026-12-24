@@ -19,6 +19,24 @@ internal sealed class DiskWorkspaceFiles : IWorkspaceFiles
         return info.LinkTarget is not null;
     }
 
+    public PathState State(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.Directory) != 0 ? PathState.Directory : PathState.File;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return PathState.Missing;
+        }
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 123 or 161 or 267)   // a name Windows never accepts
+        {
+            return PathState.Missing;
+        }
+    }
+
+    public string? LinkTarget(string path) => Directory.Exists(path) ? new DirectoryInfo(path).LinkTarget : new FileInfo(path).LinkTarget;
+
     public long FileLength(string path) => new FileInfo(path).Length;
 
     public IReadOnlyList<WorkspaceEntry> List(string directory) =>
@@ -123,13 +141,30 @@ internal sealed class ClaudeSettingsFile(string path)
 
     public string? Read() => File.Exists(path) ? File.ReadAllText(path) : null;
 
-    public void Write(string json)
+    /// <summary>Replaces the file only while it still says what was read. The file keeps its access rights, and the text before keeps them
+    /// too: it can hold the user's tokens.</summary>
+    public void Write(string json, string? read)
     {
         // a settings file that is a link (dotfiles kept elsewhere) is written where it points, so the link stays
         var target = File.Exists(path) && new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true) is { } linked ? linked.FullName : path;
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        if (File.Exists(target)) File.Copy(target, path + BackupSuffix, overwrite: true);
-        File.WriteAllText(target + ".privon-tmp", json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        File.Move(target + ".privon-tmp", target, overwrite: true);
+        var temporary = target + "." + Guid.NewGuid().ToString("N") + ".privon-tmp";
+        try
+        {
+            File.WriteAllText(temporary, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (!string.Equals(Read(), read, StringComparison.Ordinal)) throw new IOException("The settings file changed meanwhile.");
+            var backup = path + BackupSuffix;
+            if (!File.Exists(target)) File.Move(temporary, target);
+            else if (string.Equals(Path.GetPathRoot(backup), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase)) File.Replace(temporary, target, backup);
+            else
+            {
+                File.Copy(target, backup, overwrite: true);
+                File.Replace(temporary, target, destinationBackupFileName: null);
+            }
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 }

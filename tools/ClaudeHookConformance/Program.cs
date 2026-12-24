@@ -64,6 +64,11 @@ internal sealed class Disk : IWorkspaceFiles
 
     public bool IsLink(string path) => (Directory.Exists(path) ? (FileSystemInfo)new DirectoryInfo(path) : new FileInfo(path)).LinkTarget is not null;
 
+    public PathState State(string path) =>
+        File.Exists(path) ? PathState.File : Directory.Exists(path) ? PathState.Directory : PathState.Missing;
+
+    public string? LinkTarget(string path) => (Directory.Exists(path) ? (FileSystemInfo)new DirectoryInfo(path) : new FileInfo(path)).LinkTarget;
+
     public long FileLength(string path) => new FileInfo(path).Length;
 
     public IReadOnlyList<WorkspaceEntry> List(string directory) =>

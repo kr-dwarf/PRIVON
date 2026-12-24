@@ -65,8 +65,9 @@ internal sealed class ConnectionService(
     {
         try
         {
-            if (change(claude.Read()) is not { } json) return false;
-            claude.Write(json);
+            var read = claude.Read();
+            if (change(read) is not { } json) return false;
+            claude.Write(json, read);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

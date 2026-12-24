@@ -9,6 +9,9 @@ public delegate IReadOnlyList<CandidatePolicyDecision> SensitiveScanner(string t
 
 public sealed record WorkspaceEntry(string Name, string FullPath, bool IsDirectory, bool IsLink, long Length);
 
+/// <summary>What is at a path. "Cannot be told" is not one of these: it is an exception, never "nothing there".</summary>
+public enum PathState { Missing, File, Directory }
+
 /// <summary>The files a connection works on. The app implements it over the disk; tests implement it in memory.</summary>
 public interface IWorkspaceFiles
 {
@@ -18,6 +21,13 @@ public interface IWorkspaceFiles
 
     /// <summary>True for a symbolic link, junction or other reparse point.</summary>
     bool IsLink(string path);
+
+    /// <summary>What is there, throwing when that cannot be told (the yes/no questions above answer "no" then). A name Windows would never
+    /// accept is <see cref="PathState.Missing"/>: nothing can be there.</summary>
+    PathState State(string path);
+
+    /// <summary>Where a link points, as stored in it, without following it. Null when the path is no link.</summary>
+    string? LinkTarget(string path);
 
     long FileLength(string path);
 

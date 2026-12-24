@@ -31,6 +31,21 @@ internal sealed class TestWorkspace : IWorkspaceFiles
     /// <summary>A length a listing reports, so a size limit can be tried without holding that much.</summary>
     public Dictionary<string, long> ReportedLengths { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>A path Windows will not tell anything about (access denied, an I/O error): the yes/no questions answer no.</summary>
+    public HashSet<string> Unreadable { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Where a link points.</summary>
+    public Dictionary<string, string> LinkTargets { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<string> Opened { get; } = [];
+
+    public PathState State(string path) =>
+        Unreadable.Contains(path) ? throw new UnauthorizedAccessException()
+        : FileExists(path) ? PathState.File
+        : DirectoryExists(path) ? PathState.Directory : PathState.Missing;
+
+    public string? LinkTarget(string path) => LinkTargets.GetValueOrDefault(Path.TrimEndingDirectorySeparator(path));
+
     public string PhysicalPath(string path)
     {
         foreach (var (written, real) in RealLocations)
@@ -59,7 +74,7 @@ internal sealed class TestWorkspace : IWorkspaceFiles
 
     public byte[] Bytes(string path) => _files[path];
 
-    public bool FileExists(string path) => _files.ContainsKey(path);
+    public bool FileExists(string path) => _files.ContainsKey(path) && !Unreadable.Contains(path);
 
     public bool DirectoryExists(string path) => _directories.Contains(Path.TrimEndingDirectorySeparator(path));
 
@@ -77,7 +92,11 @@ internal sealed class TestWorkspace : IWorkspaceFiles
         return [.. folders.Concat(files)];
     }
 
-    public byte[] ReadAllBytes(string path) => _files.TryGetValue(path, out var bytes) ? [.. bytes] : throw new FileNotFoundException();
+    public byte[] ReadAllBytes(string path)
+    {
+        Opened.Add(path);
+        return _files.TryGetValue(path, out var bytes) ? [.. bytes] : throw new FileNotFoundException();
+    }
 
     public void CreateDirectory(string path)
     {

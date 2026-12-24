@@ -94,7 +94,7 @@ internal static class ConnectionText
         $"Connect Claude Code to PRIVON?\n\nPRIVON adds two hooks to {settingsPath} (the file as it was is kept beside it).\n\nMeant to block: prompts, pasted attachments and @files that hold a value or cannot be checked; the Read, Grep, Write and Edit tools on files with values.\nNOT protected: output of shell commands, MCP and web tools, skills and other tools that run commands, files Claude Code loads by itself (CLAUDE.md, memory, git).\nTried only with a test version of the hook and a stand-in model on a build server, not with this PRIVON.exe or on this computer: prompts, @files, Read, Grep, writing a placeholder, one shell command, a failing hook. Edit, NotebookEdit, MultiEdit, PowerShell and attachments have not been tried with Claude Code.\nNeeds Claude Code 2.1.299 or later; older versions are not supported.\nWhile connected, PRIVON must be running or every checked action is blocked. Disconnect before going back to an older PRIVON.\nA blocked prompt can still be kept in Claude Code's own history.",
         $"Claude Code를 PRIVON에 연결할까요?\n\n{settingsPath}에 훅 두 개를 더합니다(고치기 전 파일은 옆에 남깁니다).\n\n막도록 만든 것: 보호할 값이 있거나 확인할 수 없는 입력·첨부·@파일, 값이 있는 파일에 대한 Read·Grep·Write·Edit.\n보호되지 않는 것: 셸 명령 출력, MCP·웹 도구, 스킬 등 명령을 실행하는 다른 도구, Claude Code가 스스로 읽는 파일(CLAUDE.md, 메모리, git).\n빌드 서버에서 시험용 훅과 모의 모델로만 시험했으며, 이 PRIVON.exe나 이 컴퓨터에서는 확인하지 않았습니다. 시험한 것: 입력, @파일, Read, Grep, 표시 쓰기, 셸 명령 1건, 훅 고장. Edit·NotebookEdit·MultiEdit·PowerShell·첨부는 Claude Code로 시험하지 않았습니다.\nClaude Code 2.1.299 이상이 필요하며 이전 버전은 지원하지 않습니다.\n연결 중에는 PRIVON이 실행 중이어야 하며, 아니면 검사 대상 작업이 모두 막힙니다. 이전 PRIVON으로 돌아가기 전에 연결을 해제하세요.\n막은 입력도 Claude Code 자체 기록에는 남을 수 있습니다.");
 
-    public static string DisconnectQuestion => Ui.T("Claude Code is connected. Remove PRIVON's hooks?", "Claude Code가 연결되어 있습니다. PRIVON 훅을 지울까요?");
+    public static string DisconnectQuestion => Ui.T("PRIVON's hooks are registered in Claude Code's settings. Remove them?", "Claude Code 설정에 PRIVON 훅이 등록되어 있습니다. 지울까요?");
 }
 
 internal sealed class ConnectionUiCoordinator : IDisposable
@@ -180,15 +180,20 @@ internal sealed class ConnectionUiCoordinator : IDisposable
         }
 
         // hooks that are switched off check nothing, whatever PRIVON writes: only removing them is offered
-        bool disconnect = state is ClaudeConnection.Connected or ClaudeConnection.HooksDisabled;
+        bool disconnect = state is ClaudeConnection.Connected or ClaudeConnection.HooksDisabled or ClaudeConnection.FileMentionsKept;
         var question = state == ClaudeConnection.HooksDisabled
             ? Ui.T("The settings file has \"disableAllHooks\", so PRIVON checks nothing in Claude Code and does not connect. Remove that setting first.\n\nRemove PRIVON's hooks, if any are there?",
                 "설정 파일에 \"disableAllHooks\"가 있어 Claude Code에서는 아무것도 검사하지 않으며 연결하지 않습니다. 먼저 그 설정을 지우세요.\n\nPRIVON 훅이 있다면 지울까요?")
+            : state == ClaudeConnection.FileMentionsKept
+            ? Ui.T("PRIVON's hooks are registered. Your setting CLAUDE_CODE_DISABLE_FILE_MENTIONS is not \"1\", so \"@\" files are stopped by the prompt check only. PRIVON leaves your setting as it is.\n\nRemove PRIVON's hooks?",
+                "PRIVON 훅이 등록되어 있습니다. 직접 두신 CLAUDE_CODE_DISABLE_FILE_MENTIONS 값이 \"1\"이 아니어서 \"@\" 파일은 입력 검사로만 막습니다. PRIVON은 그 값을 바꾸지 않습니다.\n\nPRIVON 훅을 지울까요?")
             : disconnect ? ConnectionText.DisconnectQuestion : ConnectionText.ConnectQuestion(_service.ClaudeSettingsPath);
         if (!_dialogs.Confirm(question)) return;
         bool done = disconnect ? _service.DisconnectClaude() : _service.ConnectClaude();
         _dialogs.Show(done
-            ? disconnect ? Ui.T("Claude Code is no longer connected.", "Claude Code 연결을 해제했습니다.") : Ui.T("Claude Code is connected. Start a new Claude Code session.", "Claude Code를 연결했습니다. Claude Code를 새로 시작하세요.")
+            ? disconnect ? Ui.T("PRIVON's hooks were removed from the settings file.", "설정 파일에서 PRIVON 훅을 지웠습니다.")
+                : Ui.T("PRIVON's hooks are in the settings file. Start a new Claude Code session.\n\nPRIVON cannot see whether Claude Code runs them: it needs version 2.1.299 or later, and project or managed settings can switch hooks off.",
+                    "설정 파일에 PRIVON 훅을 등록했습니다. Claude Code를 새로 시작하세요.\n\nClaude Code가 실제로 훅을 실행하는지는 PRIVON이 알 수 없습니다. 2.1.299 이상이 필요하고, 프로젝트·관리 설정이 훅을 끌 수 있습니다.")
             : Ui.T("The settings file was not changed.", "설정 파일을 바꾸지 못했습니다."), warning: !done);
     }
 
