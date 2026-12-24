@@ -1,0 +1,165 @@
+using System.Text;
+using Privon.Browser;
+using Privon.Connect;
+using Privon.Core;
+using Privon.Detection;
+using Privon.Storage;
+using Privon.Windows;
+
+namespace Privon.App.Tests;
+
+/// <summary>0.5.1 app connections (docs/app-connections.md). Every value is made up. No composition is started here: a temporary folder, DPAPI and a
+/// private named pipe only.</summary>
+public sealed class ConnectionTests
+{
+    private const string Phone = "010-0000-4321";
+    private const string Secret = "password=Zq7vN2rTk9wLm4Xs";
+
+    private static ClipboardPrivacyProcessor Processor(ProtectionCategorySettings? settings = null, PasteLedger? ledger = null) =>
+        new(new FakeTrustExceptionProvider(), settings is null ? null : new FakeProtectionCategorySettingsProvider(settings)) { PasteLedger = ledger };
+
+    private static string Temp() => Directory.CreateTempSubdirectory("privon-connect-").FullName;
+
+    [Fact]
+    public void A_connection_protects_what_the_policy_protects_or_would_ask_about()
+    {
+        var found = Processor().FindSensitive($"전화 {Phone}\n{Secret}");
+
+        Assert.Contains(found, d => d.Candidate.Candidate.PiiType == PiiType.Phone);
+        Assert.Contains(found, d => d.Candidate.Candidate.RiskLevel == RiskLevel.Level3);
+        Assert.Empty(Processor(ProtectionCategorySettings.AllOn with { PhoneEnabled = false }).FindSensitive($"전화 {Phone}"));
+        Assert.Empty(Processor().FindSensitive("nothing here"));
+    }
+
+    [Fact]
+    public void Only_a_checked_or_written_text_may_be_pasted()
+    {
+        var ledger = new PasteLedger(() => DateTimeOffset.UnixEpoch);
+        var processor = Processor(ledger: ledger);
+        var target = new ForegroundTargetSnapshot(true, 1, "ChatGPT", PackageIdentityResolution.Resolved, "OpenAI.Codex_2p2nqsd0c76g0");
+
+        processor.Process(target, new ClipboardTextSnapshot(1, true, "nothing here"));
+        var outcome = processor.Process(target, new ClipboardTextSnapshot(2, true, $"전화 {Phone}"));
+
+        Assert.True(ledger.IsAllowed(PasteLedger.HashOf("nothing here")));
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf($"전화 {Phone}")));
+        var plan = outcome.WritePlan!;
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf(plan.ReplacementText)));
+        plan.Confirmed!();
+        Assert.True(ledger.IsAllowed(PasteLedger.HashOf(plan.ReplacementText)));
+    }
+
+    [Fact]
+    public void Paste_messages_round_trip_and_anything_else_in_them_is_refused()
+    {
+        var hash = new string('a', 64);
+        var check = new WebProtocolMessage(WebProtocolMessageType.PasteCheck, null, null, null, null, null) { Id = "p1", Hash = hash };
+        Assert.Equal(WebFrameEncodeStatus.Ok, WebFrameEncoder.Encode(check, out var frame));
+        Assert.Equal(WebFrameDecodeStatus.Ok, WebFrameDecoder.Decode(frame!, out var decoded));
+        Assert.Equal((WebProtocolMessageType.PasteCheck, "p1", hash), (decoded.Type, decoded.Id, decoded.Hash));
+
+        var verdict = new WebProtocolMessage(WebProtocolMessageType.PasteVerdict, null, null, null, null, null) { Id = "p1", Allowed = false };
+        Assert.Equal(WebFrameEncodeStatus.Ok, WebFrameEncoder.Encode(verdict, out frame));
+        Assert.Equal(WebFrameDecodeStatus.Ok, WebFrameDecoder.Decode(frame!, out decoded));
+        Assert.False(decoded.Allowed);
+
+        foreach (var payload in new[]
+        {
+            $"{{\"v\":1,\"type\":\"PasteCheck\",\"id\":\"p1\",\"hash\":\"{hash}\",\"text\":\"x\"}}",
+            "{\"v\":1,\"type\":\"PasteCheck\",\"id\":\"p1\",\"hash\":\"ABC\"}",
+            $"{{\"v\":1,\"type\":\"PasteCheck\",\"id\":\"p 1\",\"hash\":\"{hash}\"}}",
+            "{\"v\":1,\"type\":\"PasteCheck\",\"id\":\"p1\"}",
+        })
+        {
+            var body = Encoding.UTF8.GetBytes(payload);
+            Assert.NotEqual(WebFrameDecodeStatus.Ok, WebFrameDecoder.Decode([.. BitConverter.GetBytes(body.Length), .. body], out _));
+        }
+
+        Assert.NotEqual(WebFrameEncodeStatus.Ok, WebFrameEncoder.Encode(check with { Nonce = "x" }, out _));
+        Assert.NotEqual(WebFrameEncodeStatus.Ok, WebFrameEncoder.Encode(new WebProtocolMessage(WebProtocolMessageType.Hello, null, null, null, null, null) { Id = "p1" }, out _));
+    }
+
+    private static (int Code, string Out, string Error) RunHook(string input, string? pipe, params string[] args)
+    {
+        var output = new MemoryStream();
+        var error = new MemoryStream();
+        int code = HookClient.Run(args.Length == 0 ? ["--hook", "claude-code"] : args, new MemoryStream(Encoding.UTF8.GetBytes(input)), output, error, pipe);
+        return (code, Encoding.UTF8.GetString(output.ToArray()), Encoding.UTF8.GetString(error.ToArray()));
+    }
+
+    [Fact]
+    public void The_hook_program_blocks_when_it_cannot_ask_and_passes_the_answer_on_when_it_can()
+    {
+        var name = "PRIVON.hook.test." + Guid.NewGuid().ToString("N");
+
+        Assert.Equal(2, RunHook("{}", name).Code);                              // nobody is listening
+        Assert.Equal(2, RunHook("{}", null).Code);
+        Assert.Equal(2, RunHook("{}", name, "--hook", "other").Code);
+
+        using var server = HookPipeServer.StartOrNull(name, input => input == "{\"a\":1}" ? new HookAnswer(0, "answer", "") : throw new InvalidOperationException())!;
+        Assert.Equal((0, "answer", ""), RunHook("{\"a\":1}", name));
+        Assert.Equal((0, "answer", ""), RunHook("{\"a\":1}", name));
+        Assert.Equal(2, RunHook("boom", name).Code);                            // the server gives no answer
+    }
+
+    [Fact]
+    public void The_copy_record_is_sealed_and_a_damaged_one_is_not_used()
+    {
+        var folder = Temp();
+        try
+        {
+            var store = new CopyRecordStore(folder);
+            var manifest = new CopyManifest(CopyManifest.CurrentVersion, "one", @"C:\work\original", @"C:\work\copy", "BCDFGH",
+                [new ManifestFile("a.txt", new string('0', 64), [new ManifestToken("[전화번호1-BCDFGH]", 0, 13, PiiType.Phone, RiskLevel.Level2)])]);
+
+            store.Save(manifest);
+
+            Assert.Equal(manifest.CopyRoot, Assert.Single(store.LoadAll()).CopyRoot);
+            Assert.DoesNotContain("original", Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(folder, "one.bin"))));
+            File.WriteAllBytes(Path.Combine(folder, "one.bin"), [1, 2, 3]);
+            Assert.Empty(store.LoadAll());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_copy_made_on_disk_exports_back_and_the_settings_file_keeps_its_earlier_text()
+    {
+        var folder = Temp();
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(folder, "original")).FullName;
+            File.WriteAllText(Path.Combine(source, "a.txt"), $"전화 {Phone}\r\n", Encoding.UTF8);
+            var exe = Path.Combine(folder, "PRIVON.exe");
+            var settings = Path.Combine(folder, "claude", "settings.json");
+            var service = new ConnectionService(
+                Processor().FindSensitive, () => ReplacementLanguage.ContractDefault, new DiskWorkspaceFiles(),
+                new CopyRecordStore(Path.Combine(folder, "records")), new ClaudeSettingsFile(settings), exe);
+
+            var copy = service.CreateCopy(source, Path.Combine(folder, "copy"));
+            var export = service.Export(copy.Manifest!, Path.Combine(folder, "out"), new ExportOptions());
+
+            Assert.True(copy.Succeeded && export.Succeeded);
+            Assert.DoesNotContain(Phone, File.ReadAllText(Path.Combine(folder, "copy", "a.txt")));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(source, "a.txt")), File.ReadAllBytes(Path.Combine(folder, "out", "a.txt")));
+
+            Assert.True(service.ConnectClaude());
+            Assert.Equal(ClaudeConnection.Connected, service.ClaudeState());
+            var first = File.ReadAllText(settings);
+            Assert.True(service.DisconnectClaude());
+            Assert.Equal(first, File.ReadAllText(settings + ClaudeSettingsFile.BackupSuffix));
+            Assert.Equal(ClaudeConnection.NotConnected, service.ClaudeState());
+
+            var blocked = service.AnswerHook($"{{\"hook_event_name\":\"UserPromptSubmit\",\"cwd\":\"\",\"prompt\":\"{Phone}\"}}");
+            Assert.Contains("\"decision\":\"block\"", blocked.Stdout);
+            Assert.DoesNotContain(Phone, blocked.Stdout + blocked.Stderr);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}
