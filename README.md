@@ -550,6 +550,10 @@ Australia detection is **not enabled automatically** -- not on a new installatio
 
 Chrome connection actions apply only to Chrome. Edge remains unavailable.
 
+**Known limit of the published extension 0.3.2:** it does not reconnect by itself after the connection drops (for example when PRIVON is
+restarted): until the browser restarts the extension, copies made on the web sites are not processed. Reload the extension on
+`chrome://extensions` or restart Chrome. The fix is in the unpublished 0.5.1 extension.
+
 ---
 
 ## What PRIVON Does Not Guarantee
