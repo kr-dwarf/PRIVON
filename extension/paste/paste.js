@@ -7,8 +7,8 @@
   const korean = (navigator.language || "").toLowerCase().startsWith("ko");
   const messages = {
     blocked: korean
-      ? "PRIVON: 아직 확인하지 않은 글이라 붙여넣기를 막았습니다. 잠시 뒤 다시 붙여 넣으세요."
-      : "PRIVON: this text has not been checked, so it was not pasted. Try pasting again in a moment.",
+      ? "PRIVON: 확인하지 않은 글이라 붙여넣기를 막았습니다. 다시 복사한 뒤 붙여 넣으세요."
+      : "PRIVON: this text has not been checked, so it was not pasted. Copy it again, then paste.",
     failed: korean ? "PRIVON: 여기에는 넣지 못했습니다." : "PRIVON: the text could not be inserted here.",
   };
 

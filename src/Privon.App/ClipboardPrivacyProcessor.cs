@@ -256,8 +256,9 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     public ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
         var language = CurrentReplacementLanguage();
+        var policy = PasteLedger?.Policy();
         var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
-        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: false, language);
+        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: false, language, policy);
     }
 
     /// <summary>
@@ -270,19 +271,20 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     public ClipboardPrivacyProcessingOutcome ProcessWithAutoProtect(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
         var language = CurrentReplacementLanguage();
+        var policy = PasteLedger?.Policy();
         var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
-        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true, language);
+        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true, language, policy);
     }
 
     private ClipboardPrivacyProcessingOutcome BuildOutcome(
-        ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3, ReplacementLanguage language)
+        ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3, ReplacementLanguage language, string? policy)
     {
         // NEEDSDECISION_BLOCKS_REPLACEMENT (frozen): any NeedsDecision candidate blocks
         // AliasReplacer entirely -- this attempt yields a DecisionPlan for the candidates that
         // need one instead, and never a write plan. (041-JP-TRIGGER-23: the one revision is TryBuildAutoProtectPlan, below.)
         // 0.5.1: a text with nothing to protect may be pasted; one that needs protection or a decision may not (the protected text is allowed once written).
         if (result.NeedsDecisionCount > 0 || result.ProtectCount > 0) PasteLedger?.Forbid(snapshot.Text);
-        else PasteLedger?.Allow(snapshot.Text);
+        else PasteLedger?.Allow(snapshot.Text, policy);
 
         if (result.NeedsDecisionCount > 0)
         {

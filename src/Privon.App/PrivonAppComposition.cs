@@ -585,6 +585,16 @@ internal sealed class PrivonAppComposition : IDisposable
 
     internal ConnectionService? Connections => _connections;
 
+    // 0.5.1: everything that decides what must be protected -- the settings, exceptions, trusted values and country choices PRIVON keeps, and the
+    // values the user added this session. A change in any of them, from anywhere, makes the earlier paste allowances void.
+    internal string PastePolicy()
+    {
+        var stamp = new System.Text.StringBuilder().Append(_sessionVault?.UserValueCount ?? 0);
+        foreach (var path in Directory.EnumerateFiles(_storageRootPath, "*.bin").Order(StringComparer.OrdinalIgnoreCase))
+            stamp.Append('|').Append(Path.GetFileName(path)).Append(':').Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))));
+        return stamp.ToString();
+    }
+
     // 0.5.1 (docs/app-connections.md §5). A pause means the user switched checking off, so it applies here too. A copy made a moment ago may still be
     // being checked, so the answer waits briefly for it.
     private async Task<bool> CheckPasteAsync(string hash)
@@ -716,7 +726,7 @@ internal sealed class PrivonAppComposition : IDisposable
         _categorySettingsService = new ProtectionCategorySettingsService(store);
 
         // 0.5.1 (docs/app-connections.md): the connections use this processor's own judgement.
-        var pasteLedger = new PasteLedger(static () => DateTimeOffset.UtcNow);
+        var pasteLedger = new PasteLedger(static () => DateTimeOffset.UtcNow, PastePolicy);
         processor.PasteLedger = pasteLedger;
         _pasteLedger = pasteLedger;
         _sessionVault!.Ended += (_, _) => pasteLedger.Clear();   // "forget now" and the idle limit end what was checked too

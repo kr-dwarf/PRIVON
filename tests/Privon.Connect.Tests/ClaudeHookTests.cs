@@ -242,6 +242,25 @@ public sealed class ClaudeHookTests
     }
 
     [Fact]
+    public void A_change_of_settings_voids_every_earlier_allowance_at_once()
+    {
+        var settings = "one";
+        var ledger = new PasteLedger(() => DateTimeOffset.UnixEpoch, () => settings);
+        ledger.Allow("x");
+        var taken = ledger.Policy();
+        Assert.True(ledger.IsAllowed(PasteLedger.HashOf("x")));
+
+        settings = "two";
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf("x")));
+        ledger.Allow("y", taken);   // checked under the old settings, recorded after the change
+        Assert.False(ledger.IsAllowed(PasteLedger.HashOf("y")));
+
+        var unreadable = new PasteLedger(() => DateTimeOffset.UnixEpoch, () => throw new IOException("locked"));
+        unreadable.Allow("x");
+        Assert.False(unreadable.IsAllowed(PasteLedger.HashOf("x")));
+    }
+
+    [Fact]
     public async Task The_relay_gives_no_answer_for_a_frame_that_is_cut_or_too_long()
     {
         var stream = new MemoryStream();

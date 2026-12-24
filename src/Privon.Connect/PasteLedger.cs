@@ -4,14 +4,22 @@ using System.Text;
 namespace Privon.Connect;
 
 /// <summary>The texts PRIVON has checked in front of a supported target, kept as hashes in memory only, for the Chrome paste check
-/// (docs/app-connections.md §5). Line ends are compared as "\n": the browser gives pasted text that way.</summary>
-public sealed class PasteLedger(Func<DateTimeOffset> clock)
+/// (docs/app-connections.md §5). Line ends are compared as "\n": the browser gives pasted text that way. An entry holds only under the protection
+/// settings it was checked with: <paramref name="policy"/> names them, and any change makes every earlier entry worthless at once.</summary>
+public sealed class PasteLedger(Func<DateTimeOffset> clock, Func<string>? policy = null)
 {
     public const int Capacity = 64;
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
     private readonly object _gate = new();
-    private readonly LinkedList<(string Hash, DateTimeOffset At)> _entries = [];
+    private readonly LinkedList<(string Hash, DateTimeOffset At, string Policy)> _entries = [];
+
+    /// <summary>The settings in force now. Taken before a text is checked, so a change during the check is not missed. Unreadable settings match nothing.</summary>
+    public string Policy()
+    {
+        try { return policy?.Invoke() ?? ""; }
+        catch (Exception) { return Guid.NewGuid().ToString("N"); }
+    }
 
     public static string HashOf(string text)
     {
@@ -20,13 +28,14 @@ public sealed class PasteLedger(Func<DateTimeOffset> clock)
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
     }
 
-    public void Allow(string text)
+    public void Allow(string text, string? policyAtCheck = null)
     {
         var hash = HashOf(text);
+        var checkedUnder = policyAtCheck ?? Policy();
         lock (_gate)
         {
             Drop(hash);
-            _entries.AddLast((hash, clock()));
+            _entries.AddLast((hash, clock(), checkedUnder));
             while (_entries.Count > Capacity) _entries.RemoveFirst();
         }
     }
@@ -40,10 +49,11 @@ public sealed class PasteLedger(Func<DateTimeOffset> clock)
 
     public bool IsAllowed(string hash)
     {
+        var current = Policy();
         lock (_gate)
         {
             var now = clock();
-            return _entries.Any(e => e.Hash == hash && now - e.At <= Lifetime);
+            return _entries.Any(e => e.Hash == hash && now - e.At <= Lifetime && e.Policy == current);
         }
     }
 
