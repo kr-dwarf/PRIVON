@@ -40,6 +40,7 @@ jobs:
           # the browser extension, workflow files other than this one). Anything else, and every failure or doubt (no base commit, git error,
           # empty list, an exception, an unknown path, a manual run), runs the tests.
           $run = $true
+          $readme = $false   # the README statements are pinned by managed tests, so a README change runs those even when the rest is skipped
           $reason = 'not a pull request run'
           try {
             if ($env:EVENT_NAME -eq 'pull_request') {
@@ -55,6 +56,7 @@ jobs:
                   $nonProduct = '^(docs|extension)/|^\.github/|^[^/]+\.md$|^LICENSE$'
                   $needed = @($changed | Where-Object { $_ -match $productException -or $_ -notmatch $nonProduct })
                   $run = $needed.Count -gt 0
+                  $readme = @($changed | Where-Object { $_ -match '^README(\.ko)?\.md$' }).Count -gt 0
                   $reason = "changed files: $($changed.Count); files that need the managed tests: $($needed.Count)"
                 }
               }
@@ -65,11 +67,15 @@ jobs:
           }
           Write-Host $reason
           "run=$($run.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "readme=$((-not $run -and $readme).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           if (-not $run) { Write-Host '::notice::Only documentation, extension or non-test workflow files changed; the managed tests were not needed.' }
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run == 'true' || steps.scope.outputs.readme == 'true'
         with:
           dotnet-version: 10.0.x
+      - name: README statement tests (documentation-only change to a README)
+        if: steps.scope.outputs.readme == 'true'
+        run: dotnet test tests/Privon.App.Tests/Privon.App.Tests.csproj -c Release --nologo --filter "FullyQualifiedName~JapanReadinessG5Tests" --logger "trx;LogFileName=Privon.App.Tests.Readme.trx" --results-directory "${{ runner.temp }}/trx"
       - name: Storage tests
         if: steps.scope.outputs.run == 'true'
         run: dotnet test tests/Privon.Storage.Tests/Privon.Storage.Tests.csproj -c Release --nologo --logger "trx;LogFileName=Privon.Storage.Tests.trx" --results-directory "${{ runner.temp }}/trx"
@@ -93,7 +99,7 @@ jobs:
       # Test results (TRX) are kept for 14 days, failures included. Only the .trx files of these synthetic-data tests are uploaded: no logs,
       # binaries, user files, tokens or local QA evidence.
       - name: Keep test results (TRX)
-        if: always() && steps.scope.outputs.run == 'true'
+        if: always() && (steps.scope.outputs.run == 'true' || steps.scope.outputs.readme == 'true')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trx-t1
