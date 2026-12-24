@@ -105,7 +105,7 @@ public static class ProtectedCopy
                 foreach (var entry in files.List(pending.Pop()))
                 {
                     if (entry.IsLink) { Skip(SkipReason.Link); continue; }
-                    if (PathRules.IsDeviceName(entry.Name)) { Skip(SkipReason.DeviceName); continue; }
+                    if (PathRules.ReachesDevice(entry.FullPath)) { Skip(SkipReason.DeviceName); continue; }
                     if (entry.IsDirectory && IsHistoryOrSettingsFolder(entry.Name)) { Skip(SkipReason.HistoryOrSettingsFolder); continue; }
                     if (NameIsSensitive(entry.Name)) { Skip(SkipReason.SensitiveName); continue; }
                     if (entry.IsDirectory) { pending.Push(entry.FullPath); continue; }

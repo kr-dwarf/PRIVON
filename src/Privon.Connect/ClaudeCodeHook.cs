@@ -249,7 +249,7 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
             if (local.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase)) continue;   // a volume of this computer
             // written the long way, only a drive is followed; Windows may also report such a target without its prefix
             if (device ? !(local.Length > 1 && local[1] == ':') : TwoSeparators.IsMatch(local)) return true;
-            if (new[] { @"UNC\", @"GLOBALROOT\", @"Device\" }.Any(name => local.StartsWith(name, StringComparison.OrdinalIgnoreCase))) return true;
+            if (new[] { @"UNC\", @"GLOBALROOT\", @"Global\" }.Any(name => local.StartsWith(name, StringComparison.OrdinalIgnoreCase))) return true;
             var rest = Path.GetRelativePath(part, path);
             var next = Path.Combine(Path.GetDirectoryName(part)!, local, rest == "." ? "" : rest);
             return LeadsToShare(PathRules.Full(next), followed + 1);
@@ -313,7 +313,7 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
             foreach (var entry in files.List(pending.Pop()))
             {
                 // a real file with a device's name may hold anything, and a search tool can read it; PRIVON's ordinary path cannot
-                if (entry.IsLink || PathRules.IsDeviceName(entry.Name)) { unverifiable = true; continue; }
+                if (entry.IsLink || PathRules.ReachesDevice(entry.FullPath)) { unverifiable = true; continue; }
                 if (entry.IsDirectory)
                 {
                     if (!entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase)) pending.Push(entry.FullPath);

@@ -62,7 +62,7 @@ public static class ProtectedExport
             {
                 foreach (var entry in files.List(pending.Pop()).OrderBy(e => e.FullPath, StringComparer.OrdinalIgnoreCase))
                 {
-                    if (entry.IsLink || PathRules.IsDeviceName(entry.Name) || (entry.IsDirectory && ProtectedCopy.IsHistoryOrSettingsFolder(entry.Name))) { skipped++; continue; }
+                    if (entry.IsLink || PathRules.ReachesDevice(entry.FullPath) || (entry.IsDirectory && ProtectedCopy.IsHistoryOrSettingsFolder(entry.Name))) { skipped++; continue; }
                     if (entry.IsDirectory) { pending.Push(entry.FullPath); continue; }
                     // the same limits as a copy, so what is read into memory stays bounded
                     if (++count > ProtectedCopy.MaxFiles || (total += entry.Length) > ProtectedCopy.MaxTotalBytes) return Abort(ExportFailure.TooManyFiles);

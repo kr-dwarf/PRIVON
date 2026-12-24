@@ -210,6 +210,7 @@ public sealed class ReviewFindingTests
     [InlineData(@"\??\GLOBALROOT\Device\LanmanRedirector\host\share")]
     [InlineData(@"GLOBALROOT\Device\Mup\host\share")]
     [InlineData(@"UNC\host\share")]
+    [InlineData(@"Global\UNC\host\share")]
     public void A_link_to_a_device_path_is_refused_without_being_opened(string target)
     {
         const string link = @"C:\work\original\shared";
@@ -275,9 +276,37 @@ public sealed class LinkOrderAndDeviceNameTests
     }
 
     [Theory]
+    [InlineData("aux")]
+    [InlineData("con")]
+    public void A_name_is_left_out_only_where_Windows_reads_it_as_a_device(string name)
+    {
+        var files = new TestWorkspace();
+        files.Add(Project + @"\" + name + @"\a.txt", "plain");
+
+        var result = ProtectedCopy.Create(files, Project, @"C:\work\copy", TestWorkspace.Scan, Privon.Detection.ReplacementLanguage.ContractDefault, "BCDFGH", "id-1");
+
+        // Windows versions differ: what an ordinary path reaches is what decides
+        var device = Path.GetFullPath(Project + @"\" + name).StartsWith(@"\\.\", StringComparison.Ordinal);
+        Assert.Equal(device ? 0 : 1, result.FilesCopied);
+    }
+
+    [Fact]
+    public void A_relative_link_into_a_folder_called_Device_is_an_ordinary_link()
+    {
+        var files = new TestWorkspace();
+        files.Add(Project + @"\latest\a.txt", "nothing here");
+        files.Links.Add(Project + @"\latest");
+        files.LinkTargets[Project + @"\latest"] = @"Device\v2";
+        files.Add(Project + @"\Device\v2\a.txt", "nothing here");
+
+        var answer = Run(files, "Read", new System.Text.Json.Nodes.JsonObject { ["file_path"] = "latest/a.txt" });
+
+        Assert.Equal("", answer.Stdout + answer.Stderr);
+    }
+
+    [Theory]
     [InlineData("nul")]
-    [InlineData("CON")]
-    [InlineData("com1")]
+    [InlineData("NUL")]
     public void A_file_with_a_device_name_is_left_out_of_a_copy_instead_of_failing_it(string name)
     {
         var files = new TestWorkspace();
