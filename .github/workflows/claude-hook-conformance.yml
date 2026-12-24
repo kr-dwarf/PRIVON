@@ -37,7 +37,12 @@ jobs:
         run: dotnet build tools/ClaudeHookConformance -c Release --nologo -o "${{ runner.temp }}/hook"
       - name: Install Claude Code ${{ matrix.version }}
         shell: pwsh
-        run: npm install -g "@anthropic-ai/claude-code@${{ matrix.version }}"; claude --version
+        run: |
+          npm install -g "@anthropic-ai/claude-code@${{ matrix.version }}"
+          if ($LASTEXITCODE -ne 0) { throw 'Claude Code was not installed.' }
+          $installed = (claude --version) -split ' ' | Select-Object -First 1
+          Write-Host "installed $installed"
+          if ('${{ matrix.version }}' -ne 'latest' -and $installed -ne '${{ matrix.version }}') { throw "Another version would be tested: $installed" }
       - name: Run the scenarios
         shell: pwsh
         run: node tools/ClaudeHookConformance/run.mjs claude "${{ runner.temp }}/hook/PRIVON.exe" "${{ runner.temp }}/report-${{ matrix.version }}.json"

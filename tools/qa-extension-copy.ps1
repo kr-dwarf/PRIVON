@@ -31,9 +31,13 @@ foreach ($part in 'manifest.json', 'src', 'paste', 'options', 'icons') {
 $utf8 = New-Object Text.UTF8Encoding($false)
 $manifestPath = Join-Path $Out 'manifest.json'
 $manifest = [IO.File]::ReadAllText($manifestPath)
-$manifest = $manifest.Replace('"manifest_version": 3,', "`"manifest_version`": 3,`n  `"key`": `"$key`",")
+$withKey = $manifest.Replace('"manifest_version": 3,', "`"manifest_version`": 3,`n  `"key`": `"$key`",")
+if ($withKey -eq $manifest) { throw 'The manifest line for the key was not found.' }
+$manifest = $withKey
 if ($LocalTestPage) {
-    $manifest = $manifest.Replace('"https://chat.deepseek.com/*"', "`"https://chat.deepseek.com/*`",`n    `"http://localhost/*`"")
+    $withLocal = $manifest.Replace('"https://chat.deepseek.com/*"', "`"https://chat.deepseek.com/*`",`n    `"http://localhost/*`"")
+    if ($withLocal -eq $manifest) { throw 'The manifest host line was not found.' }
+    $manifest = $withLocal
     $registration = Join-Path $Out 'src\pasteRegistration.js'
     $code = [IO.File]::ReadAllText($registration)
     $changed = $code.Replace('matches: SUPPORTED_ORIGINS.map((origin) => `${origin}/*`),', 'matches: [...SUPPORTED_ORIGINS.map((origin) => `${origin}/*`), "http://localhost/*"],')

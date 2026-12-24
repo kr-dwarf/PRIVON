@@ -591,7 +591,11 @@ internal sealed class PrivonAppComposition : IDisposable
     {
         var stamp = new System.Text.StringBuilder().Append(_sessionVault?.UserValueCount ?? 0);
         foreach (var path in Directory.EnumerateFiles(_storageRootPath, "*.bin").Order(StringComparer.OrdinalIgnoreCase))
-            stamp.Append('|').Append(Path.GetFileName(path)).Append(':').Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))));
+        {
+            // shared so that a save replacing the file while it is being read is never made to fail
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            stamp.Append('|').Append(Path.GetFileName(path)).Append(':').Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)));
+        }
         return stamp.ToString();
     }
 

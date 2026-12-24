@@ -74,6 +74,9 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
             var candidates = match.Groups["q"].Success ? [match.Groups["q"].Value] : Beginnings(match.Groups["p"].Value);
             foreach (var written in candidates)
             {
+                // Claude Code may read "@///people.csv" as a file at the drive root: a mention that starts with two separators is not attachable
+                // by anything PRIVON can check. (The looser rule below is only for search text in commands.)
+                if (TwoSeparators.IsMatch(written)) return BlockPrompt(texts.UnverifiableFile);
                 var (kind, path) = Resolve(written, cwd);
                 if (kind == PathKind.Refused) return BlockPrompt(texts.UnverifiableFile);
                 if (kind == PathKind.NotAPath) continue;

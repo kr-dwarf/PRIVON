@@ -62,6 +62,8 @@ public sealed class ClaudeHookTests
     [InlineData("see @readme.md and ping @someone", null)]
     [InlineData("@people.csv- 요약", "file")]
     [InlineData("@people.csv-요약", "file")]
+    [InlineData("@///people.csv", "unverifiable")]
+    [InlineData("@//people.csv", "unverifiable")]
     [InlineData("@\\/srv\\share\\x.csv", "unverifiable")]
     [InlineData("@people.csv를 요약해 줘", "file")]
     [InlineData("@people.csv의 내용", "file")]

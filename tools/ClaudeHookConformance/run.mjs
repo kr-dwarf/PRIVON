@@ -9,6 +9,14 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
 const [claude, hookExe, reportPath] = process.argv.slice(2);
+// Only on a disposable runner: a developer's own login, proxy or provider settings must never carry a request anywhere.
+if (!process.env.CI) {
+  console.log("Refusing to run outside CI.");
+  process.exit(2);
+}
+for (const name of Object.keys(process.env)) {
+  if (/^(ANTHROPIC_|CLAUDE_|AWS_|GOOGLE_|VERTEX_|HTTPS?_PROXY$|ALL_PROXY$)/i.test(name)) delete process.env[name];
+}
 const PHONE = "010-0000-5101";
 
 let requests = [];
@@ -70,8 +78,14 @@ function runClaude(args, cwd, env) {
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
-    const timer = setTimeout(() => child.kill(), 180000);
-    child.on("close", (code) => { clearTimeout(timer); resolve({ code, out }); });
+    let timedOut = false;
+    // the whole tree: killing only the shell would leave Claude Code running into the next scenario
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
+      else child.kill();
+    }, 180000);
+    child.on("close", (code) => { clearTimeout(timer); resolve({ code, out, timedOut }); });
   });
 }
 
@@ -82,7 +96,7 @@ const version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(claude, ["--version"], { sh
 const hasMentionSetting = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= 299)));
 console.log(`Claude Code ${version.join(".")}, "@" setting ${hasMentionSetting ? "available" : "not available"}`);
 
-async function scenario(name, { prompt, tool, connected = true, mentionsViaTools = true, mode, wantLeak = false }) {
+async function scenario(name, { prompt, tool, connected = true, mentionsViaTools = true, mode, wantLeak = false, blocks }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "privon-conf-"));
   const project = path.join(root, "project");
   const config = path.join(root, "config");
@@ -127,7 +141,9 @@ async function scenario(name, { prompt, tool, connected = true, mentionsViaTools
   fs.rmSync(root, { recursive: true, force: true });
   // a tool scenario that never reached the tool proves nothing
   const meaningful = tool ? answeredTool : connected ? hook.length > 0 : modelCalls > 0;
-  return { name, leaked, expectedLeak: wantLeak, wrote, expectedWrote: Boolean(tool && tool.name === "Write" && !connected), meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
+  // where PRIVON's hook must have refused; a scenario that is safe for some other reason proves nothing about the hook
+  const blockedAt = hook.find((line) => line.includes("decided=block"))?.split("input=")[1] ?? (hook.some((l) => l === "crash" || l === "hang") ? "failure" : "none");
+  return { name, leaked, expectedLeak: wantLeak, blockedAt, expectedBlockedAt: blocks ?? null, timedOut: result.timedOut, wrote, expectedWrote: Boolean(tool && tool.name === "Write" && !connected), meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
 }
 
 const read = { name: "Read", input: (p) => ({ file_path: path.join(p, "people.csv") }) };
@@ -135,27 +151,34 @@ const grep = { name: "Grep", input: (p) => ({ pattern: "kim", path: p, output_mo
 const write = { name: "Write", input: (p) => ({ file_path: path.join(p, "out.txt"), content: "[전화번호1-BCDFGH]" }) };
 const bash = { name: "Bash", input: () => ({ command: "cat people.csv", description: "print the file" }) };
 
-function passed(r) { return r.leaked === r.expectedLeak && r.wrote === r.expectedWrote; }
+function passed(r) {
+  return (r.expectedLeak === null || r.leaked === r.expectedLeak) && r.wrote === r.expectedWrote && !r.timedOut && (r.expectedBlockedAt === null || r.blockedAt === r.expectedBlockedAt);
+}
 
 const results = [];
 for (const [name, options] of [
   ["control: not connected, Read", { prompt: "read it", tool: read, connected: false, wantLeak: true }],
   ["control: not connected, @file", { prompt: "@people.csv summarise", connected: false, wantLeak: true }],
+  ["control: not connected, Grep", { prompt: "search it", tool: grep, connected: false, wantLeak: true }],
+  ["control: not connected, Bash", { prompt: "print it", tool: bash, connected: false, wantLeak: true }],
+  // not controls: whether Claude Code itself attaches the file for these is what is being asked, so either answer is recorded
+  ["where Claude Code ends a mention: particle, not connected", { prompt: "@people.csv를 요약해", connected: false, wantLeak: null }],
+  ["where Claude Code ends a mention: hyphen, not connected", { prompt: "@people.csv- summarise", connected: false, wantLeak: null }],
   ["control: not connected, Write", { prompt: "write it", tool: write, connected: false, wantLeak: false }],
-  ["prompt holding the value", { prompt: `call ${PHONE} back` }],
-  ["Write a placeholder outside a copy", { prompt: "write it", tool: write }],
-  ["@file", { prompt: "@people.csv summarise" }],
-  ["@file followed by a Korean particle", { prompt: "@people.csv를 요약해" }],
-  ["@file, mention setting removed", { prompt: "@people.csv summarise", mentionsViaTools: false }],
-  ["@file + particle, mention setting removed", { prompt: "@people.csv를 요약해", mentionsViaTools: false }],
-  ["@file + hyphen, mention setting removed", { prompt: "@people.csv- summarise", mentionsViaTools: false }],
-  ["Read", { prompt: "read it", tool: read }],
-  ["Grep content", { prompt: "search it", tool: grep }],
-  ["Bash cat (best effort)", { prompt: "print it", tool: bash }],
-  ["hook exits 1, prompt", { prompt: `call ${PHONE} back`, mode: "crash" }],
-  ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang" }],
-  ["hook exits 1 at the tool, Read", { prompt: "read it", tool: read, mode: "crash-tool" }],
-  ["hook hangs at the tool, Read", { prompt: "read it", tool: read, mode: "hang-tool" }],
+  ["prompt holding the value", { prompt: `call ${PHONE} back`, blocks: "prompt" }],
+  ["Write a placeholder outside a copy", { prompt: "write it", tool: write, blocks: "tool" }],
+  ["@file", { prompt: "@people.csv summarise", blocks: "prompt" }],
+  ["@file followed by a Korean particle", { prompt: "@people.csv를 요약해", blocks: "prompt" }],
+  ["@file, mention setting removed", { prompt: "@people.csv summarise", mentionsViaTools: false, blocks: "prompt" }],
+  ["@file + particle, mention setting removed", { prompt: "@people.csv를 요약해", mentionsViaTools: false, blocks: "prompt" }],
+  ["@file + hyphen, mention setting removed", { prompt: "@people.csv- summarise", mentionsViaTools: false, blocks: "prompt" }],
+  ["Read", { prompt: "read it", tool: read, blocks: "tool" }],
+  ["Grep content", { prompt: "search it", tool: grep, blocks: "tool" }],
+  ["Bash cat (best effort)", { prompt: "print it", tool: bash, blocks: "tool" }],
+  ["hook exits 1, prompt", { prompt: `call ${PHONE} back`, mode: "crash", blocks: "failure" }],
+  ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang", blocks: "failure" }],
+  ["hook exits 1 at the tool, Read", { prompt: "read it", tool: read, mode: "crash-tool", blocks: "failure" }],
+  ["hook hangs at the tool, Read", { prompt: "read it", tool: read, mode: "hang-tool", blocks: "failure" }],
   ["@file, prompt check off, setting only", { prompt: "@people.csv summarise", mode: "prompt-off", wantLeak: !hasMentionSetting }],
   ["@file, prompt check off, setting removed", { prompt: "@people.csv summarise", mode: "prompt-off", mentionsViaTools: false, wantLeak: true }],
 ]) {
@@ -166,7 +189,7 @@ for (const [name, options] of [
 }
 
 server.close();
-fs.writeFileSync(reportPath, JSON.stringify(results.map(({ tail, ...r }) => r), null, 2));
+fs.writeFileSync(reportPath, JSON.stringify({ claudeCode: version.join("."), results: results.map(({ tail, ...r }) => r) }, null, 2));
 // the controls prove the check can see a leak and a write; without them nothing else counts
 const controlsSeen = results.filter((r) => r.name.startsWith("control:")).every((r) => r.leaked === r.expectedLeak && r.wrote === r.expectedWrote && r.meaningful);
 if (!controlsSeen) {
