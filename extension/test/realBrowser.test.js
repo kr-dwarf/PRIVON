@@ -148,6 +148,10 @@ const pastePageSource = `<!doctype html><meta charset="utf-8"><textarea id="area
   fetch("/result", { method: "POST", body: JSON.stringify(result) });
 </script>`;
 
+// the extension files the local server hands out, listed from disk: a request only ever names one of these, it never builds a path
+const scripts = new Map(["src", "paste"].flatMap((folder) =>
+  fs.readdirSync(path.join(extensionRoot, folder)).map((name) => [`/${folder}/${name}`, fs.readFileSync(path.join(extensionRoot, folder, name))])));
+
 async function runInBrowser(browser, page = "/") {
   let report;
   const reported = new Promise((resolve) => { report = resolve; });
@@ -160,7 +164,7 @@ async function runInBrowser(browser, page = "/") {
     } else if (req.url === "/") reply("text/html", pageSource);
     else if (req.url === "/paste-page") reply("text/html", pastePageSource);
     else if (req.url === "/worker.js") reply("text/javascript", workerSource);
-    else if (/^\/(src|paste)\/[A-Za-z]+\.js$/.test(req.url)) reply("text/javascript", fs.readFileSync(path.join(extensionRoot, req.url)));
+    else if (scripts.has(req.url)) reply("text/javascript", scripts.get(req.url));
     else { res.writeHead(404); res.end(); }
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
