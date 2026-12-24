@@ -1,0 +1,51 @@
+# What a real Claude Code would send to the model with PRIVON's hooks connected (docs/app-connections.md §4). The model is a stand-in on the
+# runner itself: no account, no secret, synthetic data only. Not a required check; the report is the evidence.
+name: Claude Code hook conformance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/ClaudeHookConformance/**'
+      - 'src/Privon.Connect/**'
+      - '.github/workflows/claude-hook-conformance.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    name: Claude Code ${{ matrix.version }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['2.1.295', '2.1.298', '2.1.299', 'latest']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the hook program
+        run: dotnet build tools/ClaudeHookConformance -c Release --nologo -o "${{ runner.temp }}/hook"
+      - name: Install Claude Code ${{ matrix.version }}
+        shell: pwsh
+        run: npm install -g "@anthropic-ai/claude-code@${{ matrix.version }}"; claude --version
+      - name: Run the scenarios
+        shell: pwsh
+        run: node tools/ClaudeHookConformance/run.mjs claude "${{ runner.temp }}/hook/PRIVON.exe" "${{ runner.temp }}/report-${{ matrix.version }}.json"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-${{ matrix.version }}
+          path: ${{ runner.temp }}/report-${{ matrix.version }}.json
+          retention-days: 30
+          if-no-files-found: warn

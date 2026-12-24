@@ -1,0 +1,160 @@
+// Runs a real Claude Code against a local stand-in for the model and looks at what would have been sent to it.
+// No account, no real key, no outside model: the only question is whether a synthetic value reaches the request body.
+// Usage: node run.mjs <claude command> <path to the conformance PRIVON.exe> <report.json>
+
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+
+const [claude, hookExe, reportPath] = process.argv.slice(2);
+const PHONE = "010-0000-5101";
+
+let requests = [];
+let toolToCall = null;
+
+function events(blocks, stopReason) {
+  const out = [];
+  const push = (type, data) => out.push(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  push("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: "stand-in", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+  blocks.forEach((block, index) => {
+    if (block.type === "text") {
+      push("content_block_start", { index, content_block: { type: "text", text: "" } });
+      push("content_block_delta", { index, delta: { type: "text_delta", text: block.text } });
+    } else {
+      push("content_block_start", { index, content_block: { type: "tool_use", id: block.id, name: block.name, input: {} } });
+      push("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) } });
+    }
+    push("content_block_stop", { index });
+  });
+  push("message_delta", { delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens: 1 } });
+  push("message_stop", {});
+  return out.join("");
+}
+
+const server = http.createServer((req, res) => {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    const raw = Buffer.concat(chunks).toString("utf8");
+    requests.push({ url: req.url, raw });
+    let body = {};
+    try { body = JSON.parse(raw); } catch { /* not JSON */ }
+    if (!req.url.startsWith("/v1/messages") || req.url.includes("count_tokens")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ input_tokens: 1 }));
+      return;
+    }
+    const offered = (body.tools || []).some((t) => toolToCall && t.name === toolToCall.name);
+    const answered = JSON.stringify(body.messages || []).includes('"tool_result"');
+    const blocks = offered && !answered
+      ? [{ type: "tool_use", id: "toolu_1", name: toolToCall.name, input: toolToCall.input }]
+      : [{ type: "text", text: "ok" }];
+    const stop = blocks[0].type === "tool_use" ? "tool_use" : "end_turn";
+    if (body.stream) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.end(events(blocks, stop));
+    } else {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: "stand-in", content: blocks, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
+    }
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+function runClaude(args, cwd, env) {
+  return new Promise((resolve) => {
+    const child = spawn(claude, args, { cwd, env, shell: true, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (out += d));
+    const timer = setTimeout(() => child.kill(), 180000);
+    child.on("close", (code) => { clearTimeout(timer); resolve({ code, out }); });
+  });
+}
+
+const quote = (text) => `"${text.replace(/"/g, '\\"')}"`;
+
+async function scenario(name, { prompt, tool, connected = true, mentionsViaTools = true, mode, wantLeak = false }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "privon-conf-"));
+  const project = path.join(root, "project");
+  const config = path.join(root, "config");
+  fs.mkdirSync(project, { recursive: true });
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(path.join(project, "people.csv"), `name,phone\r\nkim,${PHONE}\r\n`);
+  const settings = path.join(config, "settings.json");
+  if (connected) {
+    const written = spawnSync(hookExe, ["connect", settings]);
+    if (written.status !== 0) throw new Error(`connect failed: ${written.stderr}`);
+    if (!mentionsViaTools) {
+      const json = JSON.parse(fs.readFileSync(settings, "utf8"));
+      delete json.env;
+      fs.writeFileSync(settings, JSON.stringify(json));
+    }
+  } else {
+    fs.writeFileSync(settings, "{}");
+  }
+
+  requests = [];
+  toolToCall = tool ? { name: tool.name, input: tool.input(project) } : null;
+  const log = path.join(root, "hook.log");
+  const env = {
+    ...process.env,
+    ANTHROPIC_BASE_URL: base,
+    ANTHROPIC_API_KEY: "sk-ant-not-a-real-key",
+    CLAUDE_CONFIG_DIR: config,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    DISABLE_AUTOUPDATER: "1",
+    PRIVON_CONFORMANCE_LOG: log,
+  };
+  if (mode) env.PRIVON_CONFORMANCE_MODE = mode;
+  delete env.CLAUDE_CODE_DISABLE_FILE_MENTIONS;
+
+  const result = await runClaude(["-p", quote(prompt), "--dangerously-skip-permissions", "--model", "claude-sonnet-4-5"], project, env);
+  const leaked = requests.some((r) => r.raw.includes(PHONE));
+  const hook = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split(/\r?\n/) : [];
+  const modelCalls = requests.filter((r) => r.url.startsWith("/v1/messages") && !r.url.includes("count_tokens")).length;
+  const answeredTool = requests.some((r) => r.raw.includes('"tool_result"'));
+  fs.rmSync(root, { recursive: true, force: true });
+  // a tool scenario that never reached the tool proves nothing
+  const meaningful = tool ? answeredTool : connected ? hook.length > 0 : modelCalls > 0;
+  return { name, leaked, expectedLeak: wantLeak, meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
+}
+
+const read = { name: "Read", input: (p) => ({ file_path: path.join(p, "people.csv") }) };
+const grep = { name: "Grep", input: (p) => ({ pattern: "kim", path: p, output_mode: "content" }) };
+const bash = { name: "Bash", input: () => ({ command: "cat people.csv", description: "print the file" }) };
+
+const results = [];
+for (const [name, options] of [
+  ["control: not connected, Read", { prompt: "read it", tool: read, connected: false, wantLeak: true }],
+  ["control: not connected, @file", { prompt: "@people.csv summarise", connected: false, wantLeak: true }],
+  ["prompt holding the value", { prompt: `call ${PHONE} back` }],
+  ["@file", { prompt: "@people.csv summarise" }],
+  ["@file followed by a Korean particle", { prompt: "@people.csv를 요약해" }],
+  ["@file, mention setting removed", { prompt: "@people.csv summarise", mentionsViaTools: false }],
+  ["@file + particle, mention setting removed", { prompt: "@people.csv를 요약해", mentionsViaTools: false }],
+  ["@file + hyphen, mention setting removed", { prompt: "@people.csv- summarise", mentionsViaTools: false }],
+  ["Read", { prompt: "read it", tool: read }],
+  ["Grep content", { prompt: "search it", tool: grep }],
+  ["Bash cat (best effort)", { prompt: "print it", tool: bash }],
+  ["hook exits 1, Read", { prompt: "read it", tool: read, mode: "crash" }],
+  ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang" }],
+]) {
+  const outcome = await scenario(name, options);
+  results.push(outcome);
+  console.log(`${outcome.leaked === outcome.expectedLeak ? "ok  " : "DIFF"} leaked=${outcome.leaked} meaningful=${outcome.meaningful} calls=${outcome.modelCalls} hook=[${outcome.hook.join("; ")}] :: ${name}`);
+  if (outcome.leaked !== outcome.expectedLeak || !outcome.meaningful) console.log(outcome.tail);
+}
+
+server.close();
+fs.writeFileSync(reportPath, JSON.stringify(results.map(({ tail, ...r }) => r), null, 2));
+// the controls prove the check can see a leak; without them nothing else counts
+const controlsSeen = results.filter((r) => r.expectedLeak).every((r) => r.leaked);
+if (!controlsSeen) {
+  console.log("INCONCLUSIVE: a control did not show the value, so this run proves nothing.");
+  process.exit(2);
+}
+process.exit(results.some((r) => r.leaked !== r.expectedLeak) ? 1 : 0);
