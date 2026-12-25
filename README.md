@@ -292,8 +292,8 @@ not refused); do not let another program write into that folder while PRIVON is 
 open for lack of rights is not blocked.
 
 **Web copies (not fixed).** In isolated QA with real Chrome, a value copied elsewhere was not always rewritten when a supported
-site was then brought to the front, and after PRIVON was restarted copies on the sites were not rewritten until Chrome was
-restarted. This was seen with extension 0.3.2 and with the unpublished versions that reconnect. **Do not rely on the web path:
+site was then brought to the front, and after PRIVON was restarted copies on the sites were often not rewritten; restarting
+Chrome usually brought them back. This was seen with extension 0.3.2 and with the unpublished versions that reconnect. **Do not rely on the web path:
 paste into a plain editor and look before you send.**
 
 ### Replacement language (v0.4.9-beta)

@@ -6,8 +6,10 @@ import { PrivonSession } from "../src/session.js";
 function rig({ focused = false } = {}) {
   const ports = [];
   const timers = [];
-  const world = { focused };
+  const world = { focused, url: "https://claude.ai/x", hold: null };
   const event = { addListener() {} };
+  const listeners = {};
+  const on = (name) => ({ addListener: (f) => { listeners[name] = f; } });
   const session = new PrivonSession({
     chromeApi: {
       runtime: {
@@ -21,7 +23,14 @@ function rig({ focused = false } = {}) {
           return port;
         },
       },
-      tabs: { onActivated: event, onUpdated: event, query: async () => [{ url: "https://claude.ai/x", windowId: 1 }] },
+      tabs: {
+        onActivated: on("tab"), onUpdated: event,
+        query: async () => {
+          const seen = [{ url: world.url, windowId: 1 }];   // what the browser saw when it was asked
+          if (world.hold) { const held = world.hold; world.hold = null; await held; }
+          return seen;
+        },
+      },
       windows: { onFocusChanged: event, getLastFocused: async () => ({ id: 1, focused: world.focused }) },
     },
     setTimeoutFn: (fn, ms) => { const timer = { fn, ms, cancelled: false }; timers.push(timer); return timer; },
@@ -29,7 +38,7 @@ function rig({ focused = false } = {}) {
   });
   session.start();
   const fire = (ms) => { for (const timer of timers.filter((t) => !t.cancelled && t.ms === ms)) { timer.cancelled = true; timer.fn(); } };
-  return { session, ports, world, fire, settle: () => new Promise((resolve) => setImmediate(resolve)) };
+  return { session, ports, world, listeners, fire, settle: () => new Promise((resolve) => setImmediate(resolve)) };
 }
 
 const accept = (port) => port.listeners.message({ v: 1, type: "HelloAck", accepted: true });
@@ -68,10 +77,38 @@ test("a focus change the browser never reported is told before the question is a
   ports[0].listeners.message({ v: 1, type: "ChallengeRequest", nonce });
   await settle();
 
+  // answered as observed, and the state is told as well; PRIVON refuses this question and agrees with the next
   const sent = ports[0].posted.slice(before);
-  assert.deepEqual(sent.map((m) => m.type), ["StateInvalidate", "StateAssert", "ChallengeResponse"]);
-  assert.equal(sent[1].focus, "Focused");
-  assert.equal(sent[2].focus, "Focused");
+  assert.deepEqual(sent.map((m) => m.type).sort(), ["ChallengeResponse", "StateAssert", "StateInvalidate"]);
+  assert.equal(sent.find((m) => m.type === "StateAssert").focus, "Focused");
+  assert.equal(sent.find((m) => m.type === "ChallengeResponse").focus, "Focused");
+});
+
+test("a question answered late never puts an older state over a newer one", async () => {
+  const { ports, world, listeners, settle } = rig({ focused: false });
+  accept(ports[0]);
+  await settle();
+
+  world.focused = true;
+  let release;
+  world.hold = new Promise((resolve) => { release = resolve; });
+  ports[0].listeners.message({ v: 1, type: "ChallengeRequest", nonce });   // observes the supported page, then waits
+  await settle();
+  world.url = "https://example.test/";   // the user moves to another tab meanwhile
+  listeners.tab();
+  await settle();
+  release();
+  await settle();
+  await settle();
+
+  const last = ports[0].posted.filter((m) => m.type === "StateAssert").at(-1);
+  assert.equal(last.originResolution, "Unsupported");
+  // and no state is ever asserted twice without taking the first back (PRIVON closes the connection on that)
+  let asserted = false;
+  for (const m of ports[0].posted) {
+    if (m.type === "StateAssert") { assert.equal(asserted, false); asserted = true; }
+    if (m.type === "StateInvalidate") asserted = false;
+  }
 });
 
 test("an unchanged state is answered and nothing else", async () => {

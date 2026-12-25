@@ -256,13 +256,12 @@ export class PrivonSession {
     if (observedToken !== this._stateMachine.channelToken) return; // superseded -- do not answer.
     if (result === null) return; // no valid observation available -- do not fabricate a response.
 
-    // PRIVON believes an answer only when it matches the state it was last told. A browser does not report every focus change, so what differs
-    // is told first, by the same two messages as any other change -- PRIVON refuses this question and agrees with the next one.
+    // PRIVON believes an answer only when it matches the state it was last told. A browser does not report every focus change, so a difference
+    // starts the ordinary recompute: it observes again, after this question was asked, and tells PRIVON. This question is refused, the next
+    // one agrees. The observation above is never stated itself -- it can be older than one already being made.
     const told = this._asserted;
     if (told === null || told.focus !== result.focus || told.originResolution !== result.originResolution || told.origin !== (result.origin ?? null)) {
-      if (told !== null) this._sendInvalidate();
-      this._sendAssert(result.focus, result.originResolution, result.origin);
-      this._stateMachine.adopted();
+      this._stateMachine.requestRecompute();
     }
 
     const response = buildChallengeResponse(nonce, result.focus, result.originResolution, result.origin);

@@ -59,13 +59,6 @@ export class LocalStateMachine {
     this._rerunRequested = false;
   }
 
-  /** The caller has just stated a newer observation itself: whatever is still being computed is older and discards itself, and the state counts
-   * as asserted. */
-  adopted() {
-    this._channelToken += 1;
-    this._localState = "Asserted";
-  }
-
   /** E) Single-flight entry point for every recompute trigger (tab change, focus change, initial
    * connect, etc.). */
   requestRecompute() {
