@@ -658,7 +658,13 @@ public sealed class JapanReadinessSourceStructureTests
     public void SettingsCoordinator_FailureEvent_IsRaisedOncePerHandler_AfterTheRedraw_AndTheRedrawHelperTouchesNoStoreOrPipeline()
     {
         string s = AppSource("SettingsCoordinator.cs");
-        Assert.Equal(7, CountOf(s, "RaiseCountryChoiceSaveFailed();"));   // one per handler (United States, Japan; 0.4.2: United Kingdom; 0.4.3: Brazil; 0.4.4: India; 0.4.5: Canada; 0.4.6: Australia)
+        // PRE06-07: one save path, and each country's handler (United States, Japan; 0.4.2: United Kingdom; 0.4.3: Brazil; 0.4.4: India; 0.4.5: Canada; 0.4.6: Australia)
+        // goes through it with its own write, so each still announces a failed save once, after the redraw.
+        Assert.Equal(1, CountOf(s, "RaiseCountryChoiceSaveFailed();"));
+        string save = Body(s, "private void SaveCountry");
+        Assert.InRange(save.IndexOf("RaiseCountryChoiceSaveFailed();", StringComparison.Ordinal), save.IndexOf("RenderAfterCountrySave(", StringComparison.Ordinal) + 1, save.Length);
+        foreach (var setter in new[] { "SetUnitedStates", "SetJapan", "SetUk", "SetBr", "SetIn", "SetCa", "SetAu" })
+            Assert.Equal(1, CountOf(s, $"=> SaveCountry(surface, choices => choices.{setter}(desired));"));
         string helper = Body(s, "private void RenderAfterCountrySave");
         foreach (var forbidden in new[] { "SetUnitedStates", "SetJapan", "SetUk", "SetBr", "SetIn", "SetCa", "SetAu", "Save", "_pipeline", "Detect(" })
             Assert.DoesNotContain(forbidden, helper, StringComparison.Ordinal);

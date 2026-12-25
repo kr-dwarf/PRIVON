@@ -38,8 +38,23 @@ export function startPasteCheck(chromeApi, session) {
     if (area === "local" && "pasteCheck" in changes) void sync();
   });
 
+  // an update clears registered scripts, so they are put back without waiting for the next reason to start the worker
+  chromeApi.runtime.onInstalled?.addListener(() => void sync());
+  chromeApi.runtime.onStartup?.addListener(() => void sync());
+
   chromeApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type !== "privon-paste-check" || sender?.id !== chromeApi.runtime.id) return false;
+    if (sender?.id !== chromeApi.runtime.id) return false;
+    // the options page asks what is really in place, which is not always what was switched
+    if (message?.type === "privon-paste-state") {
+      sync()
+        .then(async () => ({
+          wanted: (await chromeApi.storage.local.get("pasteCheck")).pasteCheck === true,
+          registered: (await chromeApi.scripting.getRegisteredContentScripts({ ids: [PASTE_SCRIPT_ID] })).length > 0,
+        }))
+        .then(sendResponse, () => sendResponse(null));
+      return true;
+    }
+    if (message?.type !== "privon-paste-check") return false;
     session.checkPaste(message.hash).then(
       (allowed) => sendResponse({ allowed }),
       () => sendResponse({ allowed: false }),

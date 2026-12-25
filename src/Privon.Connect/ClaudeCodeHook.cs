@@ -26,11 +26,14 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
     // only an ASCII letter, digit, dot or underscore before "@" makes it part of an address; Korean text before it does not
     private static readonly Regex Mention = new(@"(?<![A-Za-z0-9._])@(?:""(?<q>[^""\r\n]+)""|(?<p>[^\s""<>|]+))", RegexOptions.Compiled);
     private static readonly Regex CommandWord = new(@"""(?<q>[^""\r\n]*)""|'(?<s>[^'\r\n]*)'|(?<p>[^\s""';|&<>()]+)", RegexOptions.Compiled);
-    private static readonly Regex AnyToken = new(@"\[[^\[\]\r\n]{1,24}?\d{1,5}-[BCDFGHJKLMNPQRSTVWXZ]{6}\]", RegexOptions.Compiled);
+    private static readonly Regex AnyToken = new(@"\[[^\[\]\r\n]{1,24}?\d{1,9}-[BCDFGHJKLMNPQRSTVWXZ]{6}\]", RegexOptions.Compiled);
     private static readonly Regex TwoSeparators = new(@"^[\\/]{2}", RegexOptions.Compiled);
     // a server name has no space or angle bracket, so a search for "/// <summary>" or "//.*TODO" is not taken for one
     private static readonly Regex ShareOrDevice = new(@"^[\\/]{2,}[^\\/ <>*|""]+[\\/]", RegexOptions.Compiled);
     private const int MaxMentionLength = 512;
+    // Windows takes these names, alone, for a device in any folder: a command that sends its output to one names no file
+    private static readonly Regex DeviceName = new(@"^(?:NUL|CON|PRN|AUX|COM[0-9]|LPT[0-9]):?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private const int MaxLinks = 8;
     private static readonly Regex GitBashDrive = new(@"^/(?:cygdrive/|mnt/)?(?<drive>[A-Za-z])(?=/|$)", RegexOptions.Compiled);
     private const char EscapedSpace = '\u0001';
 
@@ -216,7 +219,7 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
                 var (kind, path) = Resolve(candidate, cwd);
                 if (kind == PathKind.Refused) return Deny(texts.CannotCheck);
                 if (kind == PathKind.Local && IsInSettingsFolder(path)) return Deny(texts.SettingsChange);
-                if (kind == PathKind.Local && files.FileExists(path) && Check(path) == FileState.Sensitive) return Deny(texts.SensitiveFile);
+                if (kind == PathKind.Local && files.State(path) == PathState.File && Check(path) == FileState.Sensitive) return Deny(texts.SensitiveFile);
             }
         }
 
@@ -224,9 +227,40 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
     }
 
     // The ways a path is written in a prompt or a shell, brought to one local full path. Nothing is opened here.
-    private static (PathKind Kind, string Path) Resolve(string written, string cwd)
+    private (PathKind Kind, string Path) Resolve(string written, string cwd)
     {
-        if (written.Length == 0 || written.IndexOfAny(['\0', '\r', '\n']) >= 0) return (PathKind.NotAPath, "");
+        var (kind, path) = Written(written, cwd);
+        // a link in the project can point at a share, and opening it would reach the network before the user has approved anything
+        return kind == PathKind.Local && LeadsToShare(path, 0) ? (PathKind.Refused, "") : (kind, path);
+    }
+
+    private bool LeadsToShare(string path, int followed)
+    {
+        var parts = new Stack<string>();
+        for (var current = path; Path.GetDirectoryName(current) is { } above; current = above) parts.Push(current);
+
+        // from the drive outward: asking anything behind a link would already follow it, so each link is judged before what is past it
+        foreach (var part in parts)
+        {
+            if (files.LinkTarget(part) is not { } target) continue;
+            if (followed >= MaxLinks) return true;
+            bool device = target.StartsWith(@"\\?\", StringComparison.Ordinal) || target.StartsWith(@"\??\", StringComparison.Ordinal);
+            var local = device ? target[4..] : target;
+            if (local.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase)) continue;   // a volume of this computer
+            // written the long way, only a drive is followed; Windows may also report such a target without its prefix
+            if (device ? !(local.Length > 1 && local[1] == ':') : TwoSeparators.IsMatch(local)) return true;
+            if (new[] { @"UNC\", @"GLOBALROOT\", @"Global\" }.Any(name => local.StartsWith(name, StringComparison.OrdinalIgnoreCase))) return true;
+            var rest = Path.GetRelativePath(part, path);
+            var next = Path.Combine(Path.GetDirectoryName(part)!, local, rest == "." ? "" : rest);
+            return LeadsToShare(PathRules.Full(next), followed + 1);
+        }
+
+        return false;
+    }
+
+    private static (PathKind Kind, string Path) Written(string written, string cwd)
+    {
+        if (written.Length == 0 || written.IndexOfAny(['\0', '\r', '\n']) >= 0 || DeviceName.IsMatch(written)) return (PathKind.NotAPath, "");
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         foreach (var name in new[] { "~", "$HOME", "${HOME}", "%USERPROFILE%", "$env:USERPROFILE" })
         {
@@ -259,7 +293,8 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
 
     private FileState Check(string path)
     {
-        if (!files.FileExists(path)) return files.DirectoryExists(path) ? FileState.Unverifiable : FileState.Missing;
+        var there = files.State(path);   // throws when it cannot be told, which blocks
+        if (there != PathState.File) return there == PathState.Directory ? FileState.Unverifiable : FileState.Missing;
         if (files.FileLength(path) > TextFiles.MaxBytes) return FileState.Unverifiable;
         var bytes = files.ReadAllBytes(path);
         if (!TextFiles.TryDecode(bytes, out var text, out _)) return FileState.Unverifiable;
@@ -277,7 +312,8 @@ public sealed class ClaudeCodeHook(IWorkspaceFiles files, SensitiveScanner scan,
         {
             foreach (var entry in files.List(pending.Pop()))
             {
-                if (entry.IsLink) { unverifiable = true; continue; }
+                // a real file with a device's name may hold anything, and a search tool can read it; PRIVON's ordinary path cannot
+                if (entry.IsLink || PathRules.ReachesDevice(entry.FullPath)) { unverifiable = true; continue; }
                 if (entry.IsDirectory)
                 {
                     if (!entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase)) pending.Push(entry.FullPath);

@@ -38,15 +38,7 @@ internal sealed class ConnectionService(
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
             {
                 // without its record the copy could never be exported: it is not left behind looking usable
-                int left = 0;
-                foreach (var path in result.Written)
-                {
-                    try { files.DeleteFile(path); }
-                    catch (IOException) { left++; }
-                    catch (UnauthorizedAccessException) { left++; }
-                }
-
-                return new CopyResult(CopyFailure.WriteFailed, null, 0, 0, result.Skipped) { NotRemoved = left };
+                return new CopyResult(CopyFailure.WriteFailed, null, 0, 0, result.Skipped) { NotRemoved = ProtectedCopy.Remove(files, result.Written) };
             }
         }
 
@@ -73,8 +65,9 @@ internal sealed class ConnectionService(
     {
         try
         {
-            if (change(claude.Read()) is not { } json) return false;
-            claude.Write(json);
+            var read = claude.Read();
+            if (change(read) is not { } json) return false;
+            claude.Write(json, read);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

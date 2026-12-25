@@ -26,6 +26,10 @@ export const PASTE_CHECK_TIMEOUT_MS = 1500;
 // freeze arbitrary production timing constants unless needed for correctness" -- these are a
 // reasonable, non-frozen starting ladder, easily retuned later without touching the mechanics).
 const RECONNECT_DELAYS_MS = Object.freeze([1000, 2000, 5000, 10000, 30000]);
+// A tab or window switch may ask for the connection before its turn, but no more often than this.
+const EARLY_RECONNECT_MS = 5000;
+// A greeting PRIVON has not answered in this long will not be: the connection is made again. Longer than the host waits for PRIVON to appear.
+const HANDSHAKE_TIMEOUT_MS = 10000;
 
 export class PrivonSession {
   /**
@@ -35,17 +39,23 @@ export class PrivonSession {
    *   windows.onFocusChanged.addListener, windows.getLastFocused(options).
    * @param {(fn:()=>void, ms:number) => any} [deps.setTimeoutFn]
    * @param {(handle:any) => void} [deps.clearTimeoutFn]
+   * @param {() => number} [deps.nowFn]
    */
   // The timers are wrapped, never stored as they are: a browser refuses them with any "this" but its global object ("Illegal invocation"), and
   // this class calls them as its own members.
-  constructor({ chromeApi, setTimeoutFn = (fn, ms) => setTimeout(fn, ms), clearTimeoutFn = (handle) => clearTimeout(handle) }) {
+  constructor({ chromeApi, setTimeoutFn = (fn, ms) => setTimeout(fn, ms), clearTimeoutFn = (handle) => clearTimeout(handle), nowFn = () => Date.now() }) {
     this._chrome = chromeApi;
     this._setTimeout = setTimeoutFn;
     this._clearTimeout = clearTimeoutFn;
+    this._now = nowFn;
+    this._lastConnect = 0;
 
     this._port = null;
     this._handshakeAccepted = false;
     this._pasteChecks = new Map();
+    this._handshakeWaiters = new Set();
+    this._handshakeTimer = null;
+    this._asserted = null;   // what PRIVON holds for this connection: the last state sent, or null once invalidated
     this._pasteSequence = 0;
     this._reconnectAttempt = 0;
     this._reconnectHandle = null;
@@ -53,18 +63,18 @@ export class PrivonSession {
 
     this._stateMachine = new LocalStateMachine({
       computeState: () => this._computeState(),
-      sendInvalidate: () => this._sendToPort(buildStateInvalidate()),
-      sendAssert: (focus, originResolution, origin) => this._sendToPort(buildStateAssert(focus, originResolution, origin)),
+      sendInvalidate: () => this._sendInvalidate(),
+      sendAssert: (focus, originResolution, origin) => this._sendAssert(focus, originResolution, origin),
     });
 
-    this._onTabActivated = () => this._stateMachine.requestRecompute();
+    this._onTabActivated = () => this._recompute();
     this._onTabUpdated = (_tabId, changeInfo) => {
       // Recompute only on a mechanically relevant change -- never on every property tick.
       if (changeInfo.url !== undefined || changeInfo.status === "complete") {
-        this._stateMachine.requestRecompute();
+        this._recompute();
       }
     };
-    this._onWindowFocusChanged = () => this._stateMachine.requestRecompute();
+    this._onWindowFocusChanged = () => this._recompute();
   }
 
   get localState() {
@@ -93,9 +103,10 @@ export class PrivonSession {
     this._disconnectPort();
   }
 
-  /** Resolves true only when the running PRIVON says this text was checked. No connection, a bad hash, no answer: false. */
+  /** Resolves true only when the running PRIVON says this text was checked. No connection, a bad hash, no answer: false. A connection that is
+   * being made (the worker just started, or a retry is waiting its turn) is waited for, inside the same time limit. */
   checkPaste(hash) {
-    if (!this.isConnected) return Promise.resolve(false);
+    if (this._stopped) return Promise.resolve(false);
     this._pasteSequence += 1;
     const id = `p${this._pasteSequence}`;
     let message;
@@ -108,8 +119,37 @@ export class PrivonSession {
     return new Promise((resolve) => {
       const timer = this._setTimeout(() => this._settlePaste(id, false), PASTE_CHECK_TIMEOUT_MS);
       this._pasteChecks.set(id, { resolve, timer });
-      this._sendToPort(message);
+      if (this.isConnected) {
+        this._sendToPort(message);
+        return;
+      }
+
+      this._handshakeWaiters.add(() => {
+        if (this._pasteChecks.has(id)) this._sendToPort(message);
+      });
+      if (this._port === null) this._connectNow();
     });
+  }
+
+  // The user is looking at something again: if the connection was lost (PRIVON restarted), copies made now should not have to wait out the
+  // retry delay.
+  _recompute() {
+    if (this._port === null && this._now() - this._lastConnect >= EARLY_RECONNECT_MS) this._connectNow();
+    this._stateMachine.requestRecompute();
+  }
+
+  _connectNow() {
+    if (this._reconnectHandle !== null) {
+      this._clearTimeout(this._reconnectHandle);
+      this._reconnectHandle = null;
+    }
+    this._connect();
+  }
+
+  _sendWaitingPastes() {
+    const waiting = [...this._handshakeWaiters];
+    this._handshakeWaiters.clear();
+    for (const send of waiting) send();
   }
 
   _settlePaste(id, allowed) {
@@ -121,13 +161,17 @@ export class PrivonSession {
   }
 
   _refusePendingPastes() {
+    this._handshakeWaiters.clear();
     for (const id of [...this._pasteChecks.keys()]) this._settlePaste(id, false);
   }
 
   _connect() {
     if (this._stopped) return;
 
+    this._lastConnect = this._now();
     this._handshakeAccepted = false;
+    this._asserted = null;
+    this._endHandshakeWait();
     this._stateMachine.resetForNewChannel(); // D) new channel resets local state to Unresolved.
 
     let port;
@@ -143,6 +187,28 @@ export class PrivonSession {
     port.onDisconnect.addListener(() => this._onPortDisconnect(port));
 
     this._sendToPort(buildHello(), port);
+    this._handshakeTimer = this._setTimeout(() => {
+      this._handshakeTimer = null;
+      if (port !== this._port || this._handshakeAccepted) return;
+      this._disconnectPort();
+      this._scheduleReconnect();
+    }, HANDSHAKE_TIMEOUT_MS);
+  }
+
+  _endHandshakeWait() {
+    if (this._handshakeTimer === null) return;
+    this._clearTimeout(this._handshakeTimer);
+    this._handshakeTimer = null;
+  }
+
+  _sendInvalidate() {
+    this._asserted = null;
+    this._sendToPort(buildStateInvalidate());
+  }
+
+  _sendAssert(focus, originResolution, origin) {
+    this._asserted = { focus, originResolution, origin: origin ?? null };
+    this._sendToPort(buildStateAssert(focus, originResolution, origin));
   }
 
   _onPortMessage(port, message) {
@@ -160,8 +226,10 @@ export class PrivonSession {
       }
 
       this._handshakeAccepted = true;
+      this._endHandshakeWait();
       this._reconnectAttempt = 0;
       this._stateMachine.requestRecompute(); // A) fresh Unresolved -> compute -> assert directly.
+      this._sendWaitingPastes();
       return;
     }
 
@@ -188,12 +256,21 @@ export class PrivonSession {
     if (observedToken !== this._stateMachine.channelToken) return; // superseded -- do not answer.
     if (result === null) return; // no valid observation available -- do not fabricate a response.
 
+    // PRIVON believes an answer only when it matches the state it was last told. A browser does not report every focus change, so a difference
+    // starts the ordinary recompute: it observes again, after this question was asked, and tells PRIVON. This question is refused, the next
+    // one agrees. The observation above is never stated itself -- it can be older than one already being made.
+    const told = this._asserted;
+    if (told === null || told.focus !== result.focus || told.originResolution !== result.originResolution || told.origin !== (result.origin ?? null)) {
+      this._stateMachine.requestRecompute();
+    }
+
     const response = buildChallengeResponse(nonce, result.focus, result.originResolution, result.origin);
     this._sendToPort(response, port);
   }
 
   _onPortDisconnect(port) {
     if (port !== this._port) return;
+    this._endHandshakeWait();
 
     this._port = null;
     this._handshakeAccepted = false;
@@ -206,6 +283,7 @@ export class PrivonSession {
   }
 
   _disconnectPort() {
+    this._endHandshakeWait();
     this._refusePendingPastes();
     if (this._port !== null) {
       try {

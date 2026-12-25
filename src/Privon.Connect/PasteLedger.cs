@@ -10,15 +10,18 @@ public sealed class PasteLedger(Func<DateTimeOffset> clock, Func<string>? policy
 {
     public const int Capacity = 64;
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ClockSlack = TimeSpan.FromSeconds(5);
 
     private readonly object _gate = new();
     private readonly LinkedList<(string Hash, DateTimeOffset At, string Policy)> _entries = [];
 
     /// <summary>The settings in force now. Taken before a text is checked, so a change during the check is not missed. Unreadable settings match nothing.</summary>
-    public string Policy()
+    public string Policy() => Readable() ?? Guid.NewGuid().ToString("N");
+
+    private string? Readable()
     {
         try { return policy?.Invoke() ?? ""; }
-        catch (Exception) { return Guid.NewGuid().ToString("N"); }
+        catch (Exception) { return null; }
     }
 
     public static string HashOf(string text)
@@ -49,11 +52,21 @@ public sealed class PasteLedger(Func<DateTimeOffset> clock, Func<string>? policy
 
     public bool IsAllowed(string hash)
     {
-        var current = Policy();
+        // settings that cannot be read right now (a save in progress) refuse this question and say nothing about the entries
+        if (Readable() is not { } current) return false;
         lock (_gate)
         {
             var now = clock();
-            return _entries.Any(e => e.Hash == hash && now - e.At <= Lifetime && e.Policy == current);
+            // what no longer holds is dropped, so it cannot come back when the settings or the clock are put back
+            for (var node = _entries.First; node is not null;)
+            {
+                var next = node.Next;
+                var age = now - node.Value.At;
+                if (node.Value.Policy != current || age > Lifetime || age < -ClockSlack) _entries.Remove(node);
+                node = next;
+            }
+
+            return _entries.Any(e => e.Hash == hash);
         }
     }
 

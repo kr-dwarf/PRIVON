@@ -8,7 +8,14 @@ on:
     paths:
       - 'tools/ClaudeHookConformance/**'
       - 'src/Privon.Connect/**'
+      # the hook program judges with the shared detection chain, so a change there changes what these runs show. The app's own hook entry and
+      # pipe are not part of this program; they are covered by the managed tests.
+      - 'src/Privon.Core/**'
+      - 'src/Privon.Detection/**'
       - '.github/workflows/claude-hook-conformance.yml'
+
+  # on demand, to look at the supported versions again without an account
+  workflow_dispatch:
 
 permissions:
   contents: read

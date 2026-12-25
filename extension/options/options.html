@@ -5,7 +5,9 @@
 <label><input type="checkbox" id="pasteCheck"> Check pasted text on supported AI sites (experimental) / 지원 AI 사이트에서 붙여넣기 확인 (실험적)</label>
 <p><strong>Not verified in a real browser yet. Do not rely on it as protection.<br>아직 실제 브라우저에서 확인하지 않았습니다. 보호 수단으로 믿지 마세요.</strong></p>
 <p>Off by default. When on, a paste is allowed only if the running PRIVON has checked that text; only a fingerprint of it is sent to
-PRIVON on this computer. Typing, files, images and drag-and-drop are not checked. Reload open tabs after changing this.</p>
+PRIVON on this computer. Typing, files, images and drag-and-drop are not checked. Tabs that were already open are checked only after you
+reload them. Needs PRIVON 0.5.1 or later: with an older PRIVON every paste is blocked and the connection drops.</p>
 <p>기본은 꺼짐입니다. 켜면 실행 중인 PRIVON이 확인한 글만 붙여 넣을 수 있고, 이 컴퓨터의 PRIVON에는 글의 지문만 보냅니다. 직접 입력,
-파일, 이미지, 끌어다 놓기는 확인하지 않습니다. 바꾼 뒤에는 열린 탭을 새로 고치세요.</p>
+파일, 이미지, 끌어다 놓기는 확인하지 않습니다. 이미 열려 있던 탭은 새로 고친 뒤부터 확인합니다. PRIVON 0.5.1 이상이 필요합니다. 이전 PRIVON에서 켜면 붙여넣기가 모두 막히고 연결이 끊깁니다.</p>
+<p id="state" role="status"></p>
 <script src="options.js"></script>

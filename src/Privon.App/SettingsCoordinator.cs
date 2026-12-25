@@ -288,7 +288,10 @@ internal sealed class SettingsCoordinator : IDisposable
     // (a rapid ON, OFF, ON is stored as ON, OFF, ON and ends as the last), a repeated identical request writes nothing, and the surface is ALWAYS
     // re-rendered from what the store reads back, with a message when the save failed. A failure part-way can leave one of the two records changed, so the
     // control shows what could be read back, not necessarily the state before the attempt.
-    private void HandleCountryToggle(ISettingsSurface surface, bool desired)
+    private void HandleCountryToggle(ISettingsSurface surface, bool desired) => SaveCountry(surface, choices => choices.SetUnitedStates(desired));
+
+    // The one path from a user's country ON/OFF input to the store, the same for every country (only the write differs).
+    private void SaveCountry(ISettingsSurface surface, Action<CountryChoiceService> save)
     {
         if (_disposed || _countryChoices is null) return;
 
@@ -296,7 +299,7 @@ internal sealed class SettingsCoordinator : IDisposable
         bool stored = false;
         try
         {
-            _countryChoices.SetUnitedStates(desired);
+            save(_countryChoices);
             stored = true;
         }
         catch
@@ -355,34 +358,7 @@ internal sealed class SettingsCoordinator : IDisposable
     // PRIVON 0.4.2 -- the ONE path from a user's United Kingdom ON/OFF input to the store; the same discipline as HandleJapanToggle (synchronous, ordered, re-rendered
     // from what the store reads back, with a message when the save failed). It never writes another country's entry, but a save over a missing, damaged or stale
     // shared file replaces that file as a whole.
-    private void HandleUkToggle(ISettingsSurface surface, bool desired)
-    {
-        if (_disposed || _countryChoices is null) return;
-
-        string? statusMessage = null;
-        bool stored = false;
-        try
-        {
-            _countryChoices.SetUk(desired);
-            stored = true;
-        }
-        catch
-        {
-            statusMessage = CountryChoiceFailureMessage;
-        }
-
-        // Same discipline as HandleJapanToggle: the failure is announced once, after the redraw, and the failure path never throws.
-        if (!stored)
-        {
-            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
-            RaiseCountryChoiceSaveFailed();
-            return;
-        }
-
-        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
-        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
-        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
-    }
+    private void HandleUkToggle(ISettingsSurface surface, bool desired) => SaveCountry(surface, choices => choices.SetUk(desired));
 
     private static readonly BrChoiceView UnreadableBrView = new(
         Enabled: false, Basis: Privon.Storage.CountryChoiceState.Unauthenticated, Editable: false, Gate: Privon.BrProductIntegration.BrOptInGate.Unverifiable);
@@ -390,34 +366,7 @@ internal sealed class SettingsCoordinator : IDisposable
     // PRIVON 0.4.3 -- the ONE path from a user's Brazil ON/OFF input to the store; the same discipline as HandleJapanToggle (synchronous, ordered, re-rendered
     // from what the store reads back, with a message when the save failed). It never writes another country's entry, but a save over a missing, damaged or stale
     // shared file replaces that file as a whole.
-    private void HandleBrToggle(ISettingsSurface surface, bool desired)
-    {
-        if (_disposed || _countryChoices is null) return;
-
-        string? statusMessage = null;
-        bool stored = false;
-        try
-        {
-            _countryChoices.SetBr(desired);
-            stored = true;
-        }
-        catch
-        {
-            statusMessage = CountryChoiceFailureMessage;
-        }
-
-        // Same discipline as HandleJapanToggle: the failure is announced once, after the redraw, and the failure path never throws.
-        if (!stored)
-        {
-            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
-            RaiseCountryChoiceSaveFailed();
-            return;
-        }
-
-        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
-        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
-        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
-    }
+    private void HandleBrToggle(ISettingsSurface surface, bool desired) => SaveCountry(surface, choices => choices.SetBr(desired));
 
     private static readonly CaChoiceView UnreadableCaView = new(
         Enabled: false, Basis: Privon.Storage.CountryChoiceState.Unauthenticated, Editable: false, Gate: Privon.CaProductIntegration.CaOptInGate.Unverifiable);
@@ -425,33 +374,7 @@ internal sealed class SettingsCoordinator : IDisposable
     // PRIVON 0.4.5 -- the ONE path from a user's Canada ON/OFF input to the store; the same discipline as HandleInToggle (synchronous, ordered, re-rendered
     // from what the store reads back, with a message when the save failed). It never writes another country's entry, but a save over a missing, damaged or stale
     // shared file replaces that file as a whole.
-    private void HandleCaToggle(ISettingsSurface surface, bool desired)
-    {
-        if (_disposed || _countryChoices is null) return;
-
-        string? statusMessage = null;
-        bool stored = false;
-        try
-        {
-            _countryChoices.SetCa(desired);
-            stored = true;
-        }
-        catch
-        {
-            statusMessage = CountryChoiceFailureMessage;
-        }
-
-        if (!stored)
-        {
-            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
-            RaiseCountryChoiceSaveFailed();
-            return;
-        }
-
-        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
-        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
-        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
-    }
+    private void HandleCaToggle(ISettingsSurface surface, bool desired) => SaveCountry(surface, choices => choices.SetCa(desired));
 
     private static readonly AuChoiceView UnreadableAuView = new(
         Enabled: false, Basis: Privon.Storage.CountryChoiceState.Unauthenticated, Editable: false, Gate: Privon.AuProductIntegration.AuOptInGate.Unverifiable);
@@ -459,33 +382,7 @@ internal sealed class SettingsCoordinator : IDisposable
     // PRIVON 0.4.6 -- the ONE path from a user's Australia ON/OFF input to the store; the same discipline as HandleInToggle (synchronous, ordered, re-rendered
     // from what the store reads back, with a message when the save failed). It never writes another country's entry, but a save over a missing, damaged or stale
     // shared file replaces that file as a whole.
-    private void HandleAuToggle(ISettingsSurface surface, bool desired)
-    {
-        if (_disposed || _countryChoices is null) return;
-
-        string? statusMessage = null;
-        bool stored = false;
-        try
-        {
-            _countryChoices.SetAu(desired);
-            stored = true;
-        }
-        catch
-        {
-            statusMessage = CountryChoiceFailureMessage;
-        }
-
-        if (!stored)
-        {
-            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
-            RaiseCountryChoiceSaveFailed();
-            return;
-        }
-
-        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
-        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
-        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
-    }
+    private void HandleAuToggle(ISettingsSurface surface, bool desired) => SaveCountry(surface, choices => choices.SetAu(desired));
 
     private static readonly InChoiceView UnreadableInView = new(
         Enabled: false, Basis: Privon.Storage.CountryChoiceState.Unauthenticated, Editable: false, Gate: Privon.InProductIntegration.InOptInGate.Unverifiable);
@@ -493,66 +390,12 @@ internal sealed class SettingsCoordinator : IDisposable
     // PRIVON 0.4.4 -- the ONE path from a user's India ON/OFF input to the store; the same discipline as HandleJapanToggle (synchronous, ordered, re-rendered
     // from what the store reads back, with a message when the save failed). It never writes another country's entry, but a save over a missing, damaged or stale
     // shared file replaces that file as a whole.
-    private void HandleInToggle(ISettingsSurface surface, bool desired)
-    {
-        if (_disposed || _countryChoices is null) return;
-
-        string? statusMessage = null;
-        bool stored = false;
-        try
-        {
-            _countryChoices.SetIn(desired);
-            stored = true;
-        }
-        catch
-        {
-            statusMessage = CountryChoiceFailureMessage;
-        }
-
-        // Same discipline as HandleJapanToggle: the failure is announced once, after the redraw, and the failure path never throws.
-        if (!stored)
-        {
-            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
-            RaiseCountryChoiceSaveFailed();
-            return;
-        }
-
-        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
-        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
-        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
-    }
+    private void HandleInToggle(ISettingsSurface surface, bool desired) => SaveCountry(surface, choices => choices.SetIn(desired));
 
     // PRIVON 0.4.1 -- the ONE path from a user's Japan ON/OFF input to the store; the same discipline as HandleCountryToggle (synchronous, ordered,
     // re-rendered from what the store reads back, with a message when the save failed). It never writes the United States entry, but a save over a missing,
     // damaged or stale shared file replaces that file as a whole.
-    private void HandleJapanToggle(ISettingsSurface surface, bool desired)
-    {
-        if (_disposed || _countryChoices is null) return;
-
-        string? statusMessage = null;
-        bool stored = false;
-        try
-        {
-            _countryChoices.SetJapan(desired);
-            stored = true;
-        }
-        catch
-        {
-            statusMessage = CountryChoiceFailureMessage;
-        }
-
-        // Same discipline as HandleCountryToggle: the failure is announced once, after the redraw, and the failure path never throws.
-        if (!stored)
-        {
-            RenderAfterCountrySave(surface, statusMessage, CountrySettingsUnreadableMessage);
-            RaiseCountryChoiceSaveFailed();
-            return;
-        }
-
-        RenderAfterCountrySave(surface, statusMessage, CountrySavedUnreadableMessage);
-        try { CountryChoiceChanged?.Invoke(this, EventArgs.Empty); }
-        catch { /* a subscriber's failure must never undo or hide a stored choice */ }
-    }
+    private void HandleJapanToggle(ISettingsSurface surface, bool desired) => SaveCountry(surface, choices => choices.SetJapan(desired));
 
     // COMMANDER CORRECTION (Gate E5G.1C) -- FAILED_ACTION_MUST_SURFACE: unlike every other mutation
     // above, an explicit Chrome Provision/Repair click cannot use the generic HandleMutation +
