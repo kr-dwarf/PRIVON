@@ -57,8 +57,9 @@ test("a disconnected session reconnects with the browser's own timers", async ()
     session.start();
     ports[0].listeners.disconnect();
 
-    assert.equal(scheduled.length, 1);
-    scheduled[0].fn();
+    // the greeting's time limit and, after the drop, the retry
+    assert.deepEqual(scheduled.map((t) => t.ms), [10000, 1000]);
+    scheduled[1].fn();
     assert.equal(ports.length, 2);
     session.stop();
   });
@@ -75,7 +76,7 @@ test("a paste check is sent, answered and timed out with the browser's own timer
     assert.equal(sent.type, "PasteCheck");
     ports[0].listeners.message({ v: 1, type: "PasteVerdict", id: sent.id, allowed: true });
     assert.equal(await answered, true);
-    assert.equal(cleared.length, 1);
+    assert.equal(cleared.length, 2);   // the greeting's limit and the answered check's
 
     const unanswered = session.checkPaste("b".repeat(64));
     scheduled.at(-1).fn();
@@ -91,6 +92,6 @@ test("stopping while a reconnect is waiting cancels it", async () => {
     ports[0].listeners.disconnect();
     session.stop();
 
-    assert.equal(cleared.length, 1);
+    assert.equal(cleared.length, 2);   // the greeting's limit when the port dropped, the retry when stopped
   });
 });
