@@ -120,7 +120,7 @@ not the original phone number.
   with the U.S. pack on. The v0.5.0-beta candidate was observed in the MSIX form of Claude Desktop only (synthetic
   values, including restore and undo); the ChatGPT desktop app and non-packaged Claude Desktop were not observed for it.
   With a newly started PRIVON the first protection in front of the MSIX app took about 1 s in QA
-  (once 2.2 s); text pasted before it finishes is the original.
+  (once 2.2 s, and once more than 3 s on the first copy after a start); text pasted before it finishes is the original.
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
   `https://gemini.google.com`, `https://grok.com`, and `https://chat.deepseek.com`, through
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
@@ -290,6 +290,11 @@ v0.5.1-beta adds three ways to use PRIVON besides the clipboard, under
 choose a folder on this computer's own drives for a protected copy and for an export (a mapped network drive or a `subst` drive is
 not refused); do not let another program write into that folder while PRIVON is writing it; and a file Claude Code's hook cannot
 open for lack of rights is not blocked.
+
+**Web copies (not fixed).** In isolated QA with real Chrome, a value copied elsewhere was not always rewritten when a supported
+site was then brought to the front, and after PRIVON was restarted copies on the sites were not rewritten until Chrome was
+restarted. This was seen with extension 0.3.2 and with the unpublished versions that reconnect. **Do not rely on the web path:
+paste into a plain editor and look before you send.**
 
 ### Replacement language (v0.4.9-beta)
 
