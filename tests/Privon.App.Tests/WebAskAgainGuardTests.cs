@@ -163,7 +163,7 @@ public class WebAskAgainGuardTests
         rig.Coordinator.Stop();
 
         Assert.Equal(2, rig.Web.BrowserQuestions);
-        Assert.Equal(1, rig.Delays.CallCount);
+        Assert.Equal(100, rig.Delays.RequestedDurations.Sum(d => (int)d.TotalMilliseconds));
     }
 
     // A write retried because the clipboard was busy asks for a new decision each time; that one may be a moment early too.

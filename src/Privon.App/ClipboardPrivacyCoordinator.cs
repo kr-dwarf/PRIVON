@@ -878,10 +878,9 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// SHARED_TRIGGER_INTAKE (Phase 0.2D, STEP61): the only place this type ever branches on
     /// <see cref="ClipboardCoordinatorWorkItem.Kind"/> -- performs a fresh
     /// <see cref="IForegroundTargetCapture.Capture"/> (regardless of trigger kind; PRE06 adds further captures only when a web refusal is asked again, see
-    /// <see cref="WebAskAgainDelaysContractDefault"/> -- TARGET_TOKEN_FLOW,
-    /// unchanged: captured EXACTLY ONCE per attempt, that SAME snapshot is what
-    /// <see cref="TargetGate"/> evaluates and what the guarded read below eventually receives; no
-    /// second App-side capture is ever performed) and applies <see cref="TargetGate"/>. For a
+    /// <see cref="WebAskAgainDelaysContractDefault"/> -- TARGET_TOKEN_FLOW:
+    /// the snapshot of the authorized decision is what <see cref="TargetGate"/> evaluated and what the guarded read below receives; the
+    /// pipeline captures nothing again) and applies <see cref="TargetGate"/>. For a
     /// <see cref="ClipboardCoordinatorTriggerKind.ClipboardChanged"/> item the existing
     /// <see cref="ClipboardDiagnosticStage.TargetCaptured"/>/<see cref="ClipboardDiagnosticTerminalReason.UnauthorizedTarget"/>
     /// diagnostics (unchanged from before this STEP, keyed by the item's own already-known
