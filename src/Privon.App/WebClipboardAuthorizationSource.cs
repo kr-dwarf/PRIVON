@@ -26,7 +26,7 @@ namespace Privon.App;
 /// -- it only calls <see cref="WebChannelSession.ChallengeAsync"/>, which is itself the sole owner of the
 /// wire-level exchange.
 /// </summary>
-internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizationSource
+internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizationSource, IWebClipboardAuthorizationAttemptSource
 {
     /// <summary>Frozen E4 default (Gate 031F6L) -- NOT the E5 real-device final tuning value.</summary>
     public static readonly TimeSpan ChallengeTimeoutContractDefault = TimeSpan.FromSeconds(1);
@@ -65,46 +65,54 @@ internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizati
         _challengeTimeout = challengeTimeout;
     }
 
-    public async Task<WebClipboardAuthorization?> AuthorizeAsync(ForegroundTargetSnapshot foreground)
+    public async Task<WebClipboardAuthorization?> AuthorizeAsync(ForegroundTargetSnapshot foreground) =>
+        (await AttemptAsync(foreground).ConfigureAwait(false)).Authorization;
+
+    /// <summary>One whole decision -- a new question to the extension every time. PRE06: <c>MayAskAgain</c> is true for one kind of refusal only: the extension
+    /// answered that a supported page is focused, the session, process and foreground epoch are unchanged, and what PRIVON was last told does not yet agree
+    /// (it changed during the question, or is still the older state).</summary>
+    public async Task<WebClipboardAuthorizationAttempt> AttemptAsync(ForegroundTargetSnapshot foreground)
     {
+        WebClipboardAuthorizationAttempt declined = new(null, MayAskAgain: false);
+
         // 1. E1 -- read early per the frozen bracket ordering; VALIDATED later, alongside E2, so a
         // genuine challenge round trip is always attempted regardless of E1's eventual validity.
         long e1 = _epochSource.CurrentEpoch;
 
         // 2. supplied F1 must already be a resolved, identifiable process.
         if (!foreground.IsResolved || foreground.ProcessId == 0)
-            return null;
+            return declined;
 
         // 3/4. accepted-session lookup + identity/ChannelId for F1's PID.
         if (!_manager.TryGetAcceptedSession(foreground.ProcessId, out var session) || session is null)
-            return null;
+            return declined;
 
         long? channelId = session.ChannelId;
         if (channelId is null)
-            return null;
+            return declined;
 
         // 5. EV1 -- opening evidence for the same channel.
         if (!_registry.TryGetCurrentEvidence(channelId.Value, out var ev1))
-            return null;
+            return declined;
 
         // 6. structural sanity only -- the registry's own invariants already guarantee this, but never
         // trust evidence describing a different channel/process than the one just looked up.
         if (ev1.ChannelId != channelId.Value || ev1.BrowserProcessId != foreground.ProcessId)
-            return null;
+            return declined;
 
         // 7. the decision-time challenge itself -- session-owned, mechanical, no policy.
         var challengeResult = await session.ChallengeAsync(_challengeTimeout).ConfigureAwait(false);
 
         // 8. only a genuine Success carries mechanical facts worth evaluating.
         if (challengeResult.Outcome != WebChallengeOutcome.Success)
-            return null;
+            return declined;
 
         // 9. fresh F2, captured only AFTER the challenge -- never reused from step 2.
         var f2 = _foregroundCapture.Capture();
 
         // 10. EV2 -- closing evidence, re-read fresh from the same channel.
         if (!_registry.TryGetCurrentEvidence(channelId.Value, out var ev2))
-            return null;
+            return declined;
 
         // 11. E2 -- closing epoch read, independent of E1's own read.
         long e2 = _epochSource.CurrentEpoch;
@@ -113,24 +121,29 @@ internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizati
         // REPLACEMENT): a same-PID reconnect always allocates a brand-new session/ChannelId, and a
         // stale caller's own old session object must never authorize through it.
         if (!_manager.TryGetAcceptedSession(foreground.ProcessId, out var currentSession) || currentSession is null)
-            return null;
+            return declined;
         if (!ReferenceEquals(currentSession, session))
-            return null;
+            return declined;
 
         // 14. opening/closing consistency -- zero-identifier fail-closed BEFORE any equality comparison
         // is trusted (mirrors WebTargetGate's own ZERO_IDENTIFIER_FAIL_CLOSED discipline), then the
         // actual bracket equalities. A revision drift here means StateInvalidate or a fresh StateAssert
         // advanced the channel mid-challenge -- Outside, never a mix of old and new evidence.
         if (e1 == 0 || e2 == 0 || e1 != e2)
-            return null;
+            return declined;
         if (!f2.IsResolved || f2.ProcessId == 0)
-            return null;
+            return declined;
         if (f2.ProcessId != foreground.ProcessId || f2.ProcessId != session.BrowserProcessId)
-            return null;
+            return declined;
         if (ev2.ChannelId != channelId.Value || ev2.BrowserProcessId != foreground.ProcessId)
-            return null;
+            return declined;
+
+        // PRE06: everything about who is asking and what is in front has held. A refusal from here on is one of state only.
+        bool claimsSupportedPage = challengeResult.Focus == BrowserFocus.Focused
+            && challengeResult.OriginResolution == OriginResolution.Resolved
+            && WebTargetGate.IsSupportedOrigin(challengeResult.Origin);
         if (ev1.EvidenceRevision != ev2.EvidenceRevision)
-            return null;
+            return new WebClipboardAuthorizationAttempt(null, claimsSupportedPage);
 
         // ChallengeResponse mechanical facts must agree with the closing evidence -- never a mixed-time
         // proof built from what the browser claimed versus what the channel now actually reports.
@@ -138,7 +151,7 @@ internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizati
             || challengeResult.OriginResolution != ev2.OriginResolution
             || challengeResult.Origin != ev2.Origin)
         {
-            return null;
+            return new WebClipboardAuthorizationAttempt(null, claimsSupportedPage);
         }
 
         // 15. proof -- exactly the four frozen fields, bound to this decision's own closing facts.
@@ -153,11 +166,11 @@ internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizati
         // 17/18. the full, existing A-H formula -- never duplicated here.
         var target = WebTargetGate.Match(f2, evidenceForMatch, context);
         if (target is null)
-            return null;
+            return declined;
 
         // 19/20. freshness bound to the EXACT proof this decision produced -- never a later, independent
         // registry snapshot.
         var freshness = new WebClipboardAuthorizationFreshness(proof, _registry, _epochSource, _foregroundCapture);
-        return new WebClipboardAuthorization(target.Value, freshness);
+        return new WebClipboardAuthorizationAttempt(new WebClipboardAuthorization(target.Value, freshness), MayAskAgain: false);
     }
 }

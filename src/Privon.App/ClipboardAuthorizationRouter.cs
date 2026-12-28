@@ -42,21 +42,39 @@ namespace Privon.App;
 internal static class ClipboardAuthorizationRouter
 {
     public static async Task<ClipboardAuthorization> AuthorizeAsync(
+        ForegroundTargetSnapshot foreground, IWebClipboardAuthorizationSource? webSource) =>
+        (await AttemptAsync(foreground, webSource).ConfigureAwait(false)).Authorization;
+
+    /// <summary>PRE06: <see cref="AuthorizeAsync"/> with, for a web refusal, whether the source says asking again may be answered differently. Only the
+    /// clipboard coordinator asks again, and only for the same copy.</summary>
+    public static async Task<(ClipboardAuthorization Authorization, bool MayAskAgain)> AttemptAsync(
         ForegroundTargetSnapshot foreground, IWebClipboardAuthorizationSource? webSource)
     {
         if (TargetGate.Match(foreground) is { } windowsTarget)
-            return ClipboardAuthorization.ForWindows(windowsTarget);
+            return (ClipboardAuthorization.ForWindows(windowsTarget), false);
 
         if (webSource is null)
-            return ClipboardAuthorization.Outside;
+            return (ClipboardAuthorization.Outside, false);
 
-        WebClipboardAuthorization? result = await webSource.AuthorizeAsync(foreground).ConfigureAwait(false);
+        WebClipboardAuthorization? result;
+        bool mayAskAgain = false;
+        if (webSource is IWebClipboardAuthorizationAttemptSource attempts)
+        {
+            var attempt = await attempts.AttemptAsync(foreground).ConfigureAwait(false);
+            result = attempt.Authorization;
+            mayAskAgain = attempt.MayAskAgain;
+        }
+        else
+        {
+            result = await webSource.AuthorizeAsync(foreground).ConfigureAwait(false);
+        }
+
         if (result is null)
-            return ClipboardAuthorization.Outside;
+            return (ClipboardAuthorization.Outside, mayAskAgain);
 
         if (!Enum.IsDefined(result.Target) || result.Freshness is null)
-            return ClipboardAuthorization.Outside;
+            return (ClipboardAuthorization.Outside, false);
 
-        return ClipboardAuthorization.ForWeb(result.Target, result.Freshness);
+        return (ClipboardAuthorization.ForWeb(result.Target, result.Freshness), false);
     }
 }

@@ -61,6 +61,38 @@ public class WebFirstCopyRedTests
         Assert.Equal(ClipboardEvaluationState.NotEvaluated, rig.Lifecycle.EvaluationState);
     }
 
+    // The refusals that are not about the state being behind are answered once.
+    [Theory]
+    [InlineData("not focused")]
+    [InlineData("another page")]
+    [InlineData("unsupported")]
+    [InlineData("silent")]
+    public async Task ARefusalThatIsNotOfStateOnly_IsNotAskedAgain(string behaviour)
+    {
+        await using var rig = await Rig.CreateAsync(behaviour);
+        await rig.CopyElsewhereAsync();
+
+        await rig.BringBrowserToFrontAsync();
+
+        Assert.Equal(1, rig.Extension.Challenges);
+        Assert.Equal(0, rig.Delays.CallCount);
+        Assert.Equal(0, rig.Writes.CallCount);
+    }
+
+    [Fact]
+    public async Task ACopyLeftUnprotected_IsProtectedByALaterSwitch_OnceTheStateIsTold()
+    {
+        await using var rig = await Rig.CreateAsync("stale");
+        await rig.CopyElsewhereAsync();
+        await rig.BringBrowserToFrontAsync();
+
+        await rig.Extension.FocusEventArrivesAsync();
+        await rig.BringBrowserToFrontAsync();
+
+        Assert.Equal(1, rig.Writes.CallCount);
+        Assert.Equal(5, rig.Extension.Challenges);
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         public required ClipboardPrivacyCoordinator Coordinator { get; init; }
@@ -72,6 +104,7 @@ public class WebFirstCopyRedTests
         public required ClipboardOperationGate Gate { get; init; }
         public required Front Window { get; init; }
         public required Signal Trigger { get; init; }
+        public required WebChannelRegistry Registry { get; init; }
 
         public static async Task<Rig> CreateAsync(string behaviour)
         {
@@ -104,6 +137,7 @@ public class WebFirstCopyRedTests
 
             return new Rig
             {
+                Registry = registry,
                 Coordinator = coordinator, Extension = extension, Transport = transport, Writes = writes, Delays = delays,
                 Lifecycle = lifecycle, Gate = gate, Window = window, Trigger = trigger,
             };
@@ -228,6 +262,7 @@ public class WebFirstCopyRedTests
         private readonly Stream _toApp;
         private readonly WebChannelSession _session;
         private readonly string _behaviour;
+        private WebChannelRegistry _registry = null!;
         private Task _answering = Task.CompletedTask;
         private bool _toldFocused;
         private int _challenges;
@@ -249,7 +284,7 @@ public class WebFirstCopyRedTests
             var transport = new DuplexStream(inbound.Reader.AsStream(), outbound.Writer.AsStream());
             var lease = await new WebSessionAdmissionBudget(8).AcquireAsync();
             var session = new WebChannelSession(transport, new Binding(), registry, lease, manager);
-            var extension = new ScriptedExtension(behaviour, session, outbound.Reader.AsStream(), inbound.Writer.AsStream());
+            var extension = new ScriptedExtension(behaviour, session, outbound.Reader.AsStream(), inbound.Writer.AsStream()) { _registry = registry };
 
             session.Start();
             await extension.SendAsync("{\"v\":1,\"type\":\"Hello\"}");
@@ -279,6 +314,17 @@ public class WebFirstCopyRedTests
 
                 switch (_toldFocused ? "told" : _behaviour)
                 {
+                    case "silent":
+                        break;
+                    case "not focused":
+                        await SendAsync(response.Replace("\"Focused\"", "\"NotFocused\""));
+                        break;
+                    case "another page":
+                        await SendAsync(response.Replace(Origin, "https://example.com"));
+                        break;
+                    case "unsupported":
+                        await SendAsync($"{{\"v\":1,\"type\":\"ChallengeResponse\",\"nonce\":\"{message.Nonce}\",\"focus\":\"Focused\",\"originResolution\":\"Unsupported\"}}");
+                        break;
                     case "recovering":
                         await SendAsync("{\"v\":1,\"type\":\"StateInvalidate\"}");
                         await SendAsync(response);
@@ -298,6 +344,19 @@ public class WebFirstCopyRedTests
                         await SendAsync(response);
                         break;
                 }
+            }
+        }
+
+        public async Task FocusEventArrivesAsync()
+        {
+            await SendAsync("{\"v\":1,\"type\":\"StateInvalidate\"}");
+            await TellFocusedAsync();
+            long channel = _session.ChannelId!.Value;
+            var deadline = DateTime.UtcNow + WaitTimeout;
+            while (!(_registry.TryGetCurrentEvidence(channel, out var evidence) && evidence.BrowserFocus == BrowserFocus.Focused))
+            {
+                if (DateTime.UtcNow > deadline) throw new TimeoutException("The session did not take the new state.");
+                await Task.Delay(10);
             }
         }
 

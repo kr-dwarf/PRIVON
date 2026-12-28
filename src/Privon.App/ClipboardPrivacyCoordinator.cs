@@ -212,6 +212,16 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
 
     internal static readonly TimeSpan ForegroundRecoveryIntervalContractDefault = TimeSpan.FromMilliseconds(50);
 
+    /// <summary>
+    /// PRE06 (co4). The browser reports a window coming to the front about when the app does, and at times not until it is asked, so the first question for a copy
+    /// can be refused only because PRIVON was told the older state. For a refusal the web source marks that way, and only for the same copy, it is asked again
+    /// after these pauses: at most three new whole decisions, about 0.7 s in all. Each has every check of the first; none accepts a state PRIVON was not told.
+    /// </summary>
+    internal static readonly IReadOnlyList<TimeSpan> WebAskAgainDelaysContractDefault =
+    [
+        TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400),
+    ];
+
     // The (generation, clipboard sequence) the latest RELIABLE clipboard notification created. Replaced as a whole (immutable), so a reader never sees a generation
     // from one notification and a sequence from another. null when the latest notification carried no reliable sequence.
     private sealed record NotifiedSequence(long Generation, uint Sequence);
@@ -956,7 +966,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         // Gate 031F5C -- AUTHORIZATION_ROUTING: the single shared router decides Windows-vs-Web-vs-
         // Outside for this attempt. Evaluated BEFORE TryBeginEvaluation (so an unexpected exception
         // here can never orphan an in-flight evaluation) and NEVER inside lock (_gate) below.
-        var authorization = await ClipboardAuthorizationRouter.AuthorizeAsync(expectedTarget, _webAuthorizationSource).ConfigureAwait(false);
+        var (authorization, mayAskAgain) = await ClipboardAuthorizationRouter.AttemptAsync(expectedTarget, _webAuthorizationSource).ConfigureAwait(false);
         bool authorized = authorization.Kind != ClipboardAuthorizationKind.Outside;
         if (_intakeDiagnostics)
         {
@@ -967,6 +977,18 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
 
         long? recoveredGeneration = null;
         uint? requiredSequence = null;
+
+        if (mayAskAgain
+            && await TryAskWebAgainAsync(item, expectedTarget, item.Kind == ClipboardCoordinatorTriggerKind.ClipboardChanged
+                ? item.ClipboardGeneration
+                : _notificationLifecycle.CurrentGeneration).ConfigureAwait(false) is { } settled)
+        {
+            expectedTarget = settled.Target;
+            authorization = settled.Authorization;
+            authorized = true;
+            recoveredGeneration = settled.Generation;
+            requiredSequence = settled.Sequence;
+        }
 
         if (item.Kind == ClipboardCoordinatorTriggerKind.ClipboardChanged)
         {
@@ -1043,7 +1065,13 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             var freshTarget = _targetCapture.Capture();
             // Gate 031F5C -- a genuinely NEW authorization moment for this retry attempt, never a
             // reuse of the prior attempt's ClipboardAuthorization/Web verifier. Not inside lock (_gate).
-            var freshAuthorization = await ClipboardAuthorizationRouter.AuthorizeAsync(freshTarget, _webAuthorizationSource).ConfigureAwait(false);
+            var (freshAuthorization, askAgain) = await ClipboardAuthorizationRouter.AttemptAsync(freshTarget, _webAuthorizationSource).ConfigureAwait(false);
+            if (askAgain && await TryAskWebAgainAsync(item, freshTarget, claimedGeneration).ConfigureAwait(false) is { } later)
+            {
+                freshTarget = later.Target;
+                freshAuthorization = later.Authorization;
+            }
+
             if (freshAuthorization.Kind == ClipboardAuthorizationKind.Outside)
             {
                 if (_intakeDiagnostics)
@@ -1349,7 +1377,53 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         catch { return 0; }
     }
 
-    private sealed record RecoveredForeground(ForegroundTargetSnapshot Target, ClipboardAuthorization Authorization, long Generation, uint Sequence);
+    private sealed record RecoveredForeground(ForegroundTargetSnapshot Target, ClipboardAuthorization Authorization, long Generation, uint? Sequence);
+
+    /// <summary>
+    /// PRE06 (co4) -- see <see cref="WebAskAgainDelaysContractDefault"/>. Before each new question: the coordinator still runs and is not paused, the copy is still
+    /// the one this item was for and still unevaluated; after the pause a fresh capture must still be the same process. It stops at the first answer that is not
+    /// one of state only. A known clipboard sequence of that copy is required of the guarded read, as on the other re-evaluated path. Null: nothing changes for the
+    /// caller -- nothing was read, claimed or written, and nothing is reported as protected.
+    /// </summary>
+    private async Task<RecoveredForeground?> TryAskWebAgainAsync(ClipboardCoordinatorWorkItem item, ForegroundTargetSnapshot refused, long generation)
+    {
+        if (_notificationLifecycle.CurrentGeneration != generation)
+            return null;
+        if (_notificationLifecycle is IClipboardEvaluationStateProbe view && view.EvaluationState != ClipboardEvaluationState.NotEvaluated)
+            return null;
+
+        var notified = Volatile.Read(ref _lastNotified);
+        uint? sequence = notified is not null && notified.Generation == generation ? notified.Sequence : null;
+
+        foreach (var pause in WebAskAgainDelaysContractDefault)
+        {
+            await _retryDelay.DelayAsync(pause).ConfigureAwait(false);
+
+            if (!IsRunningNow() || _isPaused?.Invoke() == true || _notificationLifecycle.CurrentGeneration != generation)
+                return null;
+
+            ForegroundCaptureFailureStep step = ForegroundCaptureFailureStep.None;
+            var fresh = _intakeDiagnostics && _targetCapture is IForegroundTargetCaptureWithStep stepCapture
+                ? stepCapture.Capture(out step)
+                : _targetCapture.Capture();
+            if (!fresh.IsResolved || fresh.ProcessId != refused.ProcessId)
+                return null;
+
+            var (authorization, mayAskAgain) = await ClipboardAuthorizationRouter.AttemptAsync(fresh, _webAuthorizationSource).ConfigureAwait(false);
+            if (_intakeDiagnostics)
+            {
+                Diagnose(ClipboardDiagnosticEvent.IntakeCaptured(
+                    generation, item.Kind, item.ItemId, item.SignalId, fresh, step, authorization.Kind, TargetGateDiagnosis.Describe(fresh)));
+            }
+
+            if (authorization.Kind != ClipboardAuthorizationKind.Outside)
+                return _notificationLifecycle.CurrentGeneration == generation ? new RecoveredForeground(fresh, authorization, generation, sequence) : null;
+            if (!mayAskAgain)
+                return null;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// 041-JP-TRIGGER-08 -- the foreground re-evaluation. TRIGGER-05 recorded the hook announcing the ChatGPT window while the capture taken about 1 ms later still returned the

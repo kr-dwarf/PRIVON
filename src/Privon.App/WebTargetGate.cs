@@ -162,6 +162,9 @@ internal static class WebTargetGate
         return MatchOrigin(evidence.Origin);
     }
 
+    /// <summary>PRE06: whether an origin is one of the supported ones. Not an authorization: <see cref="Match"/> remains the only one.</summary>
+    internal static bool IsSupportedOrigin(string? origin) => origin is not null && MatchOrigin(origin) is not null;
+
     private static SupportedWebTarget? MatchOrigin(string origin)
     {
         if (string.Equals(origin, ChatGptOrigin, StringComparison.Ordinal))
