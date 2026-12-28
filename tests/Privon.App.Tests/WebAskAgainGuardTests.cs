@@ -29,7 +29,7 @@ public class WebAskAgainGuardTests
         await rig.BringBrowserAsync(untilDelayed: true);
 
         rig.Transport.RaiseChanged(Copy(297));
-        rig.Delays.ReleaseNext();
+        rig.ReleaseDelays();
         await WaitAsync(() => rig.Web.BrowserQuestions == 2);   // one for each copy
         await rig.QuiesceAsync();
         rig.Coordinator.Stop();
@@ -48,7 +48,7 @@ public class WebAskAgainGuardTests
         await rig.BringBrowserAsync(untilDelayed: true);
 
         rig.Window.Current = Notepad;
-        rig.Delays.ReleaseNext();
+        rig.ReleaseDelays();
         await rig.QuiesceAsync();
         rig.Coordinator.Stop();
 
@@ -65,7 +65,7 @@ public class WebAskAgainGuardTests
         await rig.BringBrowserAsync(untilDelayed: true);
 
         rig.Paused = true;
-        rig.Delays.ReleaseNext();
+        rig.ReleaseDelays();
         await rig.QuiesceAsync();
         rig.Coordinator.Stop();
 
@@ -82,11 +82,29 @@ public class WebAskAgainGuardTests
 
         var stop = Task.Run(rig.Coordinator.Stop);
         await WaitAsync(() => rig.Trigger.Stopped);
-        rig.Delays.ReleaseNext();
+        rig.ReleaseDelays();
         await stop.WaitAsync(WaitTimeout);
 
         Assert.Equal(1, rig.Web.BrowserQuestions);
         Assert.Equal(0, rig.Writes.CallCount);
+    }
+
+    // Whatever is waiting behind this item (another switch here) runs at once instead of after the pauses.
+    [Fact]
+    public async Task AnotherSignalWaiting_EndsTheAsking_SoThatItRunsAtOnce()
+    {
+        var rig = Rig.Create(blockDelays: true, Answer.NotYet, Answer.Yes);
+        await rig.CopyElsewhereAsync();
+        await rig.BringBrowserAsync(untilDelayed: true);
+
+        rig.Trigger.Raise();
+        rig.ReleaseDelays();
+        await WaitAsync(() => rig.Writes.CallCount == 1);
+        await rig.QuiesceAsync();
+        rig.Coordinator.Stop();
+
+        Assert.Equal(2, rig.Web.BrowserQuestions);   // the refused one and the waiting item's own
+        Assert.Equal(1, rig.Delays.CallCount);
     }
 
     [Fact]
@@ -218,6 +236,12 @@ public class WebAskAgainGuardTests
                 webAuthorizationSource: web, isPaused: () => rig.Paused);
             rig.Coordinator.Start();
             return rig;
+        }
+
+        public void ReleaseDelays()
+        {
+            Delays.BlockUntilReleased = false;
+            Delays.ReleaseAll();
         }
 
         public async Task CopyElsewhereAsync()

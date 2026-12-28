@@ -17,6 +17,7 @@ namespace Privon.App.Tests;
 //   racing     -- any version: the window-focus event arrives with the question: StateInvalidate, StateAssert, ChallengeResponse.
 //   late event -- published 0.3.2, 0.3.3, main's 0.5.1: the answer first, the focus event after it.
 //   stale      -- the same versions when no focus event comes: they answer and tell nothing.
+//   lagging    -- the question arrives before the browser counts itself focused: NotFocused answered, the focus event after it.
 public class WebFirstCopyRedTests
 {
     private const uint BrowserPid = 5100;
@@ -35,6 +36,7 @@ public class WebFirstCopyRedTests
     [InlineData("recovering")]
     [InlineData("racing")]
     [InlineData("late event")]
+    [InlineData("lagging")]
     public async Task TheCopyBroughtToTheSite_IsProtected_OnceTheStateHasSettled(string behaviour)
     {
         await using var rig = await Rig.CreateAsync(behaviour);
@@ -57,13 +59,34 @@ public class WebFirstCopyRedTests
         Assert.Equal(0, rig.Writes.CallCount);                 // never written without a state PRIVON was told
         Assert.Equal(0, rig.Transport.ReadCallCount);          // and the clipboard is not even read
         Assert.Equal(4, rig.Extension.Challenges);             // RED today: 1 -- the first question and three more
-        Assert.Equal([100, 200, 400], rig.Delays.RequestedDurations.Select(d => (int)d.TotalMilliseconds).ToArray());
+        AssertWaited(rig, 700);
         Assert.Equal(ClipboardEvaluationState.NotEvaluated, rig.Lifecycle.EvaluationState);
+    }
+
+    // A browser that goes on saying it is not focused (its own developer tools in front, say) is asked the same few times and no more.
+    [Fact]
+    public async Task AnAnswerThatStaysNotFocused_IsAskedAFewTimesOnly()
+    {
+        await using var rig = await Rig.CreateAsync("not focused");
+        await rig.CopyElsewhereAsync();
+
+        await rig.BringBrowserToFrontAsync();
+
+        Assert.Equal(4, rig.Extension.Challenges);
+        Assert.Equal(0, rig.Writes.CallCount);
+        AssertWaited(rig, 700);
+    }
+
+    // The pauses are taken in short slices, so a newer item is noticed without waiting one out.
+    private static void AssertWaited(Rig rig, int milliseconds)
+    {
+        var waits = rig.Delays.RequestedDurations.Select(d => (int)d.TotalMilliseconds).ToArray();
+        Assert.Equal(milliseconds, waits.Sum());
+        Assert.All(waits, wait => Assert.InRange(wait, 1, 50));
     }
 
     // The refusals that are not about the state being behind are answered once.
     [Theory]
-    [InlineData("not focused")]
     [InlineData("another page")]
     [InlineData("unsupported")]
     [InlineData("silent")]
@@ -75,7 +98,7 @@ public class WebFirstCopyRedTests
         await rig.BringBrowserToFrontAsync();
 
         Assert.Equal(1, rig.Extension.Challenges);
-        Assert.Equal(0, rig.Delays.CallCount);
+        Assert.Empty(rig.Delays.RequestedDurations);
         Assert.Equal(0, rig.Writes.CallCount);
     }
 
@@ -99,7 +122,7 @@ public class WebFirstCopyRedTests
         public required ScriptedExtension Extension { get; init; }
         public required FakeClipboardReadTransport Transport { get; init; }
         public required FakeClipboardWriteTransport Writes { get; init; }
-        public required FakeClipboardRetryDelay Delays { get; init; }
+        public required SettlingDelay Delays { get; init; }
         public required ClipboardDecisionScopeLifecycle Lifecycle { get; init; }
         public required ClipboardOperationGate Gate { get; init; }
         public required Front Window { get; init; }
@@ -124,7 +147,7 @@ public class WebFirstCopyRedTests
                 WritePlanToReturn = new ClipboardWritePlan("protected replacement"),
             };
             var writes = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(7) };
-            var delays = new FakeClipboardRetryDelay();
+            var delays = new SettlingDelay(extension);
             var lifecycle = new ClipboardDecisionScopeLifecycle();
             var gate = new ClipboardOperationGate();
             var trigger = new Signal();
@@ -180,6 +203,17 @@ public class WebFirstCopyRedTests
         {
             Coordinator.Stop();
             await Extension.DisposeAsync();
+        }
+    }
+
+    private sealed class SettlingDelay(ScriptedExtension extension) : IClipboardRetryDelay
+    {
+        public List<TimeSpan> RequestedDurations { get; } = [];
+
+        public Task DelayAsync(TimeSpan duration)
+        {
+            RequestedDurations.Add(duration);
+            return extension.SettledAsync();
         }
     }
 
@@ -314,6 +348,11 @@ public class WebFirstCopyRedTests
 
                 switch (_toldFocused ? "told" : _behaviour)
                 {
+                    case "lagging":
+                        await SendAsync(response.Replace("\"Focused\"", "\"NotFocused\""));
+                        await SendAsync("{\"v\":1,\"type\":\"StateInvalidate\"}");
+                        await TellFocusedAsync();
+                        break;
                     case "silent":
                         break;
                     case "not focused":
@@ -351,6 +390,13 @@ public class WebFirstCopyRedTests
         {
             await SendAsync("{\"v\":1,\"type\":\"StateInvalidate\"}");
             await TellFocusedAsync();
+            await SettledAsync();
+        }
+
+        // A pause stands for real time passing: by its end PRIVON has taken whatever this behaviour sends about the new state.
+        public async Task SettledAsync()
+        {
+            if (_behaviour is not ("recovering" or "racing" or "late event" or "lagging") && !_toldFocused) return;
             long channel = _session.ChannelId!.Value;
             var deadline = DateTime.UtcNow + WaitTimeout;
             while (!(_registry.TryGetCurrentEvidence(channel, out var evidence) && evidence.BrowserFocus == BrowserFocus.Focused))

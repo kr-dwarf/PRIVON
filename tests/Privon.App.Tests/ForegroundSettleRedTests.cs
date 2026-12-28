@@ -148,7 +148,7 @@ public class ForegroundSettleRedTests
 
     private static Rig CreateRig(
         Func<int, ForegroundTargetSnapshot> script, bool fakeLifecycle = false, bool blockDelays = false, bool withWebSource = false, TimeSpan? stopTimeout = null,
-        bool providesHint = true, bool providesOwners = true, bool intakeDiagnostics = false, bool withStatusTracker = false)
+        bool providesHint = true, bool providesOwners = true, bool intakeDiagnostics = false, bool withStatusTracker = false, Func<bool>? isPaused = null)
     {
         var transport = new FakeClipboardReadTransport
         {
@@ -190,7 +190,7 @@ public class ForegroundSettleRedTests
             transport, capture, processor, writes, notification, publisher, gate,
             new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
             stopTimeoutOverride: stopTimeout, diagnostics: (IClipboardDiagnosticRecorder?)tracker ?? diagnostics, foregroundTrigger: trigger, retryDelay: retry, webAuthorizationSource: web,
-            intakeDiagnostics: intakeDiagnostics);
+            intakeDiagnostics: intakeDiagnostics, isPaused: isPaused);
         coordinator.Start();
 
         return new Rig
@@ -420,6 +420,26 @@ public class ForegroundSettleRedTests
         Assert.Equal(0, rig.RetryDelay.CallCount);
         Assert.Equal(1, rig.Capture.Calls);
         Assert.Equal(0, rig.Transport.ReadCallCount);
+    }
+
+    // PRE06 review M-3: a pause the user asks for during a re-evaluation ends it; nothing is read or written while paused.
+    [Fact]
+    public async Task R6d_APauseDuringTheReEvaluation_ReadsAndWritesNothing()
+    {
+        bool paused = false;
+        var rig = CreateRig(i => i < 2 ? Notepad : ChatGpt, blockDelays: true, isPaused: () => Volatile.Read(ref paused));
+        await SeedPendingCopyAsync(rig);
+        rig.Trigger.Raise();
+        Assert.True(rig.RetryDelay.WaitUntilEntered(WaitTimeout));
+
+        Volatile.Write(ref paused, true);
+        rig.RetryDelay.BlockUntilReleased = false;
+        rig.RetryDelay.ReleaseAll();
+        await QuiesceAsync(rig);
+        rig.Coordinator.Stop();
+
+        Assert.Equal(0, rig.Transport.ReadCallCount);
+        Assert.Equal(0, rig.Writes.CallCount);
     }
 
     // Web authorization is not repeated per re-capture: for an always-unauthorized foreground the web source is asked once for the clipboard item and once for the
