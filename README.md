@@ -291,10 +291,12 @@ choose a folder on this computer's own drives for a protected copy and for an ex
 not refused); do not let another program write into that folder while PRIVON is writing it; and a file Claude Code's hook cannot
 open for lack of rights is not blocked.
 
-**Web copies (not fixed).** In isolated QA with real Chrome, a value copied elsewhere was not always rewritten when a supported
-site was then brought to the front, and after PRIVON was restarted copies on the sites were often not rewritten; restarting
-Chrome usually brought them back. This was seen with extension 0.3.2 and with the unpublished versions that reconnect. **Do not rely on the web path:
-paste into a plain editor and look before you send.**
+**Web copies (partly fixed, not released).** In isolated QA with real Chrome, a value copied elsewhere was not always rewritten when a
+supported site was then brought to the front, most reliably so for the first copy after Chrome or PRIVON was started. The source now
+asks the extension again for that same copy, and the extension in this source tells PRIVON a focus change the browser had not
+reported. The published extension 0.3.2 does not, so with it such a copy can still be left as it is (and it does not reconnect after
+PRIVON is restarted). Not yet confirmed on a real device. **Do not rely on the web path: paste into a plain editor and look before
+you send.**
 
 ### Replacement language (v0.4.9-beta)
 

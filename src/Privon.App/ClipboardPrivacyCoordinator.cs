@@ -215,12 +215,16 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// <summary>
     /// PRE06 (co4). The browser reports a window coming to the front about when the app does, and at times not until it is asked, so the first question for a copy
     /// can be refused only because PRIVON was told the older state. For a refusal the web source marks that way, and only for the same copy, it is asked again
-    /// after these pauses: at most three new whole decisions, about 0.7 s in all. Each has every check of the first; none accepts a state PRIVON was not told.
+    /// after these pauses: at most three new whole decisions, with 0.7 s of pauses in all (each question has its own time limit). Each has every check of the
+    /// first; none accepts a state PRIVON was not told. A pause is taken in slices of <see cref="WebAskAgainSliceContractDefault"/>, and the asking is given up
+    /// as soon as another item waits, so that item is not held behind it.
     /// </summary>
     internal static readonly IReadOnlyList<TimeSpan> WebAskAgainDelaysContractDefault =
     [
         TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400),
     ];
+
+    internal static readonly TimeSpan WebAskAgainSliceContractDefault = TimeSpan.FromMilliseconds(50);
 
     // The (generation, clipboard sequence) the latest RELIABLE clipboard notification created. Replaced as a whole (immutable), so a reader never sees a generation
     // from one notification and a sequence from another. null when the latest notification carried no reliable sequence.
@@ -873,7 +877,8 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// <summary>
     /// SHARED_TRIGGER_INTAKE (Phase 0.2D, STEP61): the only place this type ever branches on
     /// <see cref="ClipboardCoordinatorWorkItem.Kind"/> -- performs a fresh
-    /// <see cref="IForegroundTargetCapture.Capture"/> (regardless of trigger kind -- TARGET_TOKEN_FLOW,
+    /// <see cref="IForegroundTargetCapture.Capture"/> (regardless of trigger kind; PRE06 adds further captures only when a web refusal is asked again, see
+    /// <see cref="WebAskAgainDelaysContractDefault"/> -- TARGET_TOKEN_FLOW,
     /// unchanged: captured EXACTLY ONCE per attempt, that SAME snapshot is what
     /// <see cref="TargetGate"/> evaluates and what the guarded read below eventually receives; no
     /// second App-side capture is ever performed) and applies <see cref="TargetGate"/>. For a
@@ -1070,6 +1075,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             {
                 freshTarget = later.Target;
                 freshAuthorization = later.Authorization;
+                requiredSequence = later.Sequence ?? requiredSequence;
             }
 
             if (freshAuthorization.Kind == ClipboardAuthorizationKind.Outside)
@@ -1380,8 +1386,8 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     private sealed record RecoveredForeground(ForegroundTargetSnapshot Target, ClipboardAuthorization Authorization, long Generation, uint? Sequence);
 
     /// <summary>
-    /// PRE06 (co4) -- see <see cref="WebAskAgainDelaysContractDefault"/>. Before each new question: the coordinator still runs and is not paused, the copy is still
-    /// the one this item was for and still unevaluated; after the pause a fresh capture must still be the same process. It stops at the first answer that is not
+    /// PRE06 (co4) -- see <see cref="WebAskAgainDelaysContractDefault"/>. Before each new question: the coordinator still runs and is not paused, no other item
+    /// waits, the copy is still the one this item was for and still unevaluated; after the pause a fresh capture must still be the same process. It stops at the first answer that is not
     /// one of state only. A known clipboard sequence of that copy is required of the guarded read, as on the other re-evaluated path. Null: nothing changes for the
     /// caller -- nothing was read, claimed or written, and nothing is reported as protected.
     /// </summary>
@@ -1397,10 +1403,13 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
 
         foreach (var pause in WebAskAgainDelaysContractDefault)
         {
-            await _retryDelay.DelayAsync(pause).ConfigureAwait(false);
+            for (var waited = TimeSpan.Zero; waited < pause; waited += WebAskAgainSliceContractDefault)
+            {
+                await _retryDelay.DelayAsync(WebAskAgainSliceContractDefault).ConfigureAwait(false);
 
-            if (!IsRunningNow() || _isPaused?.Invoke() == true || _notificationLifecycle.CurrentGeneration != generation)
-                return null;
+                if (!IsRunningNow() || _isPaused?.Invoke() == true || MailboxPending() > 0 || _notificationLifecycle.CurrentGeneration != generation)
+                    return null;
+            }
 
             ForegroundCaptureFailureStep step = ForegroundCaptureFailureStep.None;
             var fresh = _intakeDiagnostics && _targetCapture is IForegroundTargetCaptureWithStep stepCapture
@@ -1477,6 +1486,8 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
 
             if (!running)
                 return (null, IntakeEndReason.RecoveryStoppedShutdown);
+            if (_isPaused?.Invoke() == true)
+                return (null, NotArmed);
             if (_notificationLifecycle.CurrentGeneration != generation)
                 return (null, IntakeEndReason.RecoveryStoppedGenerationMoved);
 

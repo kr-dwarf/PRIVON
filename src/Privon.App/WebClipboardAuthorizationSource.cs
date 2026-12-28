@@ -9,7 +9,7 @@ namespace Privon.App;
 /// is frozen -- E1 (epoch) read, F1 validated, an Accepted session located for F1's PID, opening evidence
 /// (EV1) read, a real decision-time challenge performed, THEN a fresh F2 capture, EV2, E2, a same-session
 /// identity re-check, and finally the full A-H <see cref="WebTargetGate.Match"/> formula. Every rejection
-/// point returns <see langword="null"/> (Outside) -- this type never throws for an ordinary decline, and
+/// point declines with no authorization (Outside; PRE06 adds only whether asking again may differ) -- this type never throws for an ordinary decline, and
 /// it never manufactures a <see cref="WebChallengeProof"/> except from a genuinely successful, internally
 /// consistent bracket.
 ///
@@ -69,8 +69,8 @@ internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizati
         (await AttemptAsync(foreground).ConfigureAwait(false)).Authorization;
 
     /// <summary>One whole decision -- a new question to the extension every time. PRE06: <c>MayAskAgain</c> is true for one kind of refusal only: the extension
-    /// answered that a supported page is focused, the session, process and foreground epoch are unchanged, and what PRIVON was last told does not yet agree
-    /// (it changed during the question, or is still the older state).</summary>
+    /// named a supported page, the session, process and foreground epoch are unchanged, and the browser is not yet counted as focused or what PRIVON was last
+    /// told does not yet agree with the answer (it changed during the question, or is still the older state).</summary>
     public async Task<WebClipboardAuthorizationAttempt> AttemptAsync(ForegroundTargetSnapshot foreground)
     {
         WebClipboardAuthorizationAttempt declined = new(null, MayAskAgain: false);
@@ -139,11 +139,11 @@ internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizati
             return declined;
 
         // PRE06: everything about who is asking and what is in front has held. A refusal from here on is one of state only.
-        bool claimsSupportedPage = challengeResult.Focus == BrowserFocus.Focused
-            && challengeResult.OriginResolution == OriginResolution.Resolved
+        // The browser can count itself focused a moment after the native foreground says it is in front, so its answer's focus is not part of this.
+        bool namesSupportedPage = challengeResult.OriginResolution == OriginResolution.Resolved
             && WebTargetGate.IsSupportedOrigin(challengeResult.Origin);
         if (ev1.EvidenceRevision != ev2.EvidenceRevision)
-            return new WebClipboardAuthorizationAttempt(null, claimsSupportedPage);
+            return new WebClipboardAuthorizationAttempt(null, namesSupportedPage);
 
         // ChallengeResponse mechanical facts must agree with the closing evidence -- never a mixed-time
         // proof built from what the browser claimed versus what the channel now actually reports.
@@ -151,7 +151,7 @@ internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizati
             || challengeResult.OriginResolution != ev2.OriginResolution
             || challengeResult.Origin != ev2.Origin)
         {
-            return new WebClipboardAuthorizationAttempt(null, claimsSupportedPage);
+            return new WebClipboardAuthorizationAttempt(null, namesSupportedPage);
         }
 
         // 15. proof -- exactly the four frozen fields, bound to this decision's own closing facts.
@@ -166,7 +166,7 @@ internal sealed class WebClipboardAuthorizationSource : IWebClipboardAuthorizati
         // 17/18. the full, existing A-H formula -- never duplicated here.
         var target = WebTargetGate.Match(f2, evidenceForMatch, context);
         if (target is null)
-            return declined;
+            return new WebClipboardAuthorizationAttempt(null, namesSupportedPage && challengeResult.Focus != BrowserFocus.Focused);
 
         // 19/20. freshness bound to the EXACT proof this decision produced -- never a later, independent
         // registry snapshot.
