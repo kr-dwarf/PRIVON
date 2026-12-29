@@ -603,7 +603,12 @@ internal sealed class PrivonAppComposition : IDisposable
             () => (_sessionLockNotification as SessionLockNotificationAdapter)?.CoversSuspend ?? true,
             copies.List,
             copies.Delete,
-            cleanup.ReplaceWithProtectedAsync,
+            async () =>
+            {
+                // PRIVON's own restored copy carries the leave-alone marks: it is taken back first, so that it is not reported as another program's.
+                if (restoration.HoldsCopy) await restoration.TakeBackAsync().ConfigureAwait(false);
+                return await cleanup.ReplaceWithProtectedAsync().ConfigureAwait(false);
+            },
             restoration.ForgetAll,
             () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:clipboard") { UseShellExecute = true })?.Dispose(),
             () => restoration.HoldsCopy);
@@ -883,7 +888,7 @@ internal sealed class PrivonAppComposition : IDisposable
             _sessionVault, _operationGate, _targetCapture, readTransport, new MonitorPrivateClipboard(_monitor), coordinator.NoteOwnClipboardWrite,
             copyLifetime: () => TimeSpan.FromSeconds(lifetimeSettings.Current.RestoreCopySeconds));
         _cleanup = new ClipboardCleanupAction(readTransport, writeTransport, _operationGate, _targetCapture, processor, coordinator.NoteOwnProtectedWrite,
-            coordinator.NoteOwnClipboardWrite, () => _monitor.IsCurrentContentMarkedToBeLeftAlone);
+            () => _monitor.IsCurrentContentMarkedToBeLeftAlone, _monitor.ReadTextSnapshotIfStillWantedAsync);
         _protectionPause.Resumed += (_, _) => coordinator.Reevaluate();
 
         _resolver = new ClipboardDecisionActionResolver(

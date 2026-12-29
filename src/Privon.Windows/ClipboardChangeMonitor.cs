@@ -283,6 +283,19 @@ public sealed class ClipboardChangeMonitor : IDisposable
         return EnqueueRead(expectedTarget, authorizationFreshness);
     }
 
+    /// <summary>0.6.0: the guarded read, made only while <paramref name="stillWanted"/> says so. It is asked where the authorization checks are made -- before
+    /// the clipboard is opened and again inside it, before any text is copied -- and can only refuse a read, never allow one.</summary>
+    public Task<ClipboardTextReadResult> ReadTextSnapshotIfStillWantedAsync(ForegroundTargetSnapshot expectedTarget, Func<bool> stillWanted)
+    {
+        ArgumentNullException.ThrowIfNull(stillWanted);
+        return ReadTextSnapshotAsync(expectedTarget, new StillWanted(stillWanted));
+    }
+
+    private sealed class StillWanted(Func<bool> wanted) : IClipboardAuthorizationFreshness
+    {
+        public bool IsStillCurrent() => wanted();
+    }
+
     /// <summary>0.6.0: the clipboard's current sequence number (0 when Windows does not say). Reads no content; callable from any thread.</summary>
     public uint CurrentSequenceNumber => _native.GetClipboardSequenceNumber();
 

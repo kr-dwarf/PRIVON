@@ -16,14 +16,23 @@ public sealed class ClipboardCleanupActionTests
         public readonly FakeClipboardReadTransport Read = new();
         public readonly FakeClipboardWriteTransport Write = new();
         public readonly List<uint> Noted = [];
-        public readonly List<uint> Unconfirmed = [];
         public bool Marked;
+        public readonly List<Func<bool>> WantedChecks = [];
+        public Action? BeforeRead;
         public readonly ClipboardCleanupAction Action;
 
         public Rig()
         {
             var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: Vault);
-            Action = new ClipboardCleanupAction(Read, Write, new ClipboardOperationGate(), Capture, processor, Noted.Add, Unconfirmed.Add, () => Marked, _ => Task.CompletedTask);
+            // as the monitor does: the check is asked again inside the open clipboard, before the text is copied
+            Action = new ClipboardCleanupAction(Read, Write, new ClipboardOperationGate(), Capture, processor, Noted.Add, () => Marked,
+                (target, stillWanted) =>
+                {
+                    WantedChecks.Add(stillWanted);
+                    BeforeRead?.Invoke();
+                    return stillWanted() ? Read.ReadTextSnapshotAsync(target) : Task.FromResult(ClipboardTextReadResult.Failure(ClipboardReadOutcome.TargetChanged));
+                },
+                _ => Task.CompletedTask);
             Write.NextResult = ClipboardWriteResult.Success(11);
         }
 
@@ -114,8 +123,7 @@ public sealed class ClipboardCleanupActionTests
 
         Assert.True(rig.Vault.TryGetLastProtection(out var original, out _));
         Assert.Equal("연락처 " + Phone, original);
-        Assert.Empty(rig.Noted);
-        Assert.Single(rig.Unconfirmed);
+        Assert.Empty(rig.Noted);   // announced by the monitor like any copy
     }
 
     [Fact]
@@ -134,6 +142,18 @@ public sealed class ClipboardCleanupActionTests
     {
         var rig = new Rig { Marked = true };
         rig.OnClipboard("연락처 " + Phone);
+
+        Assert.Equal(CleanupResult.MarkedToBeLeftAlone, await rig.Action.ReplaceWithProtectedAsync());
+        Assert.Equal(0, rig.Read.ReadCallCount);
+        Assert.Empty(rig.Write.ReceivedReplacementTexts);
+    }
+
+    [Fact]
+    public async Task AMarkThatArrivesJustBeforeTheReadStopsTheRead()
+    {
+        var rig = new Rig();
+        rig.OnClipboard("연락처 " + Phone);
+        rig.BeforeRead = () => rig.Marked = true;
 
         Assert.Equal(CleanupResult.MarkedToBeLeftAlone, await rig.Action.ReplaceWithProtectedAsync());
         Assert.Equal(0, rig.Read.ReadCallCount);
@@ -160,9 +180,9 @@ public sealed class ClipboardCleanupActionTests
 
         await rig.Action.HoldsPersonalInformationAsync(10, () => wanted);
 
-        var freshness = Assert.Single(rig.Read.ReceivedAuthorizationFreshness);
+        var check = Assert.Single(rig.WantedChecks);
         wanted = false;
-        Assert.False(freshness!.IsStillCurrent());   // the monitor asks this inside the open clipboard, before the text is copied
+        Assert.False(check());   // the monitor asks this inside the open clipboard, before the text is copied
     }
 
     [Fact]

@@ -151,9 +151,9 @@ internal sealed class CopyRecordStore(string directory)
         }
     }
 
-    /// <summary>Deletes records whose copy folder is gone and that have not changed for <see cref="AbandonedAfter"/>. Only for a folder on a fixed drive of
-    /// this computer: on a removable or network drive the same letter can be another disk, so nothing is concluded there. A folder that cannot be looked
-    /// at is not a folder that is gone.</summary>
+    /// <summary>Deletes records whose copy folder is gone and that have not changed for <see cref="AbandonedAfter"/>. Only for a folder on the drive Windows
+    /// is installed on: on any other drive the same letter can be another disk (an external disk often calls itself fixed), so nothing is concluded there.
+    /// A folder that cannot be looked at is not a folder that is gone.</summary>
     public int DeleteAbandoned(DateTime utcNow)
     {
         int removed = 0;
@@ -162,7 +162,7 @@ internal sealed class CopyRecordStore(string directory)
             try
             {
                 if (utcNow - File.GetLastWriteTimeUtc(path) < AbandonedAfter) continue;
-                if (!IsOnAFixedDrive(manifest.CopyRoot) || !IsGone(manifest.CopyRoot)) continue;
+                if (!IsOnTheSystemDrive(manifest.CopyRoot) || !IsGone(manifest.CopyRoot)) continue;
                 File.Delete(path);
                 removed++;
             }
@@ -174,13 +174,8 @@ internal sealed class CopyRecordStore(string directory)
         return removed;
     }
 
-    private static bool IsOnAFixedDrive(string folder)
-    {
-        var root = Path.GetPathRoot(folder);
-        if (root is not { Length: 3 } || root[1] != ':') return false;
-        var drive = new DriveInfo(root);
-        return drive.DriveType == DriveType.Fixed && drive.IsReady;
-    }
+    private static bool IsOnTheSystemDrive(string folder) =>
+        Path.GetPathRoot(folder) is { Length: 3 } root && string.Equals(root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
 
     private static bool IsGone(string folder)
     {

@@ -38,13 +38,13 @@ internal sealed class ClipboardCleanupAction
     private readonly ClipboardPrivacyProcessor _processor;
     private readonly Action<uint> _noteOwnWrite;
     private readonly Func<TimeSpan, Task> _delay;
-    private readonly Action<uint>? _noteUnconfirmedWrite;
     private readonly Func<bool>? _isMarked;
+    private readonly Func<ForegroundTargetSnapshot, Func<bool>, Task<ClipboardTextReadResult>>? _readIfStillWanted;
 
     public ClipboardCleanupAction(
         IClipboardReadTransport read, IClipboardWriteTransport write, IClipboardOperationGate gate, IForegroundTargetCapture capture,
-        ClipboardPrivacyProcessor processor, Action<uint> noteOwnWrite, Action<uint>? noteUnconfirmedWrite = null, Func<bool>? isMarked = null,
-        Func<TimeSpan, Task>? delay = null)
+        ClipboardPrivacyProcessor processor, Action<uint> noteOwnWrite, Func<bool>? isMarked = null,
+        Func<ForegroundTargetSnapshot, Func<bool>, Task<ClipboardTextReadResult>>? readIfStillWanted = null, Func<TimeSpan, Task>? delay = null)
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(write);
@@ -58,8 +58,8 @@ internal sealed class ClipboardCleanupAction
         _capture = capture;
         _processor = processor;
         _noteOwnWrite = noteOwnWrite;
-        _noteUnconfirmedWrite = noteUnconfirmedWrite;
         _isMarked = isMarked;
+        _readIfStillWanted = readIfStillWanted;
         _delay = delay ?? Task.Delay;
     }
 
@@ -72,10 +72,11 @@ internal sealed class ClipboardCleanupAction
             for (int attempt = 1; ; attempt++)
             {
                 // A password manager's mark, among others: rewriting it would turn the content into an ordinary one.
-                if (_isMarked?.Invoke() == true) return CleanupResult.MarkedToBeLeftAlone;
+                if (IsMarked()) return CleanupResult.MarkedToBeLeftAlone;
 
                 var target = _capture.Capture();
-                if (await ReadAsync(target).ConfigureAwait(false) is not { } snapshot) return CleanupResult.ClipboardUnavailable;
+                if (await ReadAsync(target, () => !IsMarked()).ConfigureAwait(false) is not { } snapshot)
+                    return IsMarked() ? CleanupResult.MarkedToBeLeftAlone : CleanupResult.ClipboardUnavailable;
                 // What was cut may be nowhere else: it is replaced only when it can be kept for Undo.
                 if (snapshot.Text.Length > SessionVault.MaxUndoLength) return CleanupResult.TooLongToUndo;
                 if (_processor.ProtectEverything(target, snapshot) is not { } plan) return CleanupResult.NothingToProtect;
@@ -90,8 +91,9 @@ internal sealed class ClipboardCleanupAction
 
                 if (result.ClipboardMutated)
                 {
+                    // Nothing is noted as PRIVON's own: a write that was not read back is announced by the monitor like any copy, and noting it here
+                    // could make a newer copy stale.
                     plan.KeepForUndo?.Invoke();
-                    _noteUnconfirmedWrite?.Invoke(result.ResultSequence ?? 0);
                     return _processor.CanUndo(snapshot.Text, plan.ReplacementText) ? CleanupResult.Unconfirmed : CleanupResult.WriteFailed;
                 }
 
@@ -117,7 +119,7 @@ internal sealed class ClipboardCleanupAction
         try
         {
             if (!stillWanted()) return false;   // cancelled, switched off or replaced while waiting for the gate
-            return await ReadAsync(_capture.Capture(), new StillWanted(stillWanted)).ConfigureAwait(false) is { } snapshot
+            return await ReadAsync(_capture.Capture(), stillWanted).ConfigureAwait(false) is { } snapshot
                 && snapshot.SequenceNumber == sequence
                 && _processor.FindSensitive(snapshot.Text).Count > 0;
         }
@@ -131,15 +133,14 @@ internal sealed class ClipboardCleanupAction
         }
     }
 
-    private sealed class StillWanted(Func<bool> wanted) : IClipboardAuthorizationFreshness
-    {
-        public bool IsStillCurrent() => wanted();
-    }
+    private bool IsMarked() => _isMarked?.Invoke() == true;
 
-    private async Task<ClipboardTextSnapshot?> ReadAsync(ForegroundTargetSnapshot target, IClipboardAuthorizationFreshness? freshness = null)
+    private async Task<ClipboardTextSnapshot?> ReadAsync(ForegroundTargetSnapshot target, Func<bool> stillWanted)
     {
-        if (!target.IsResolved) return null;
-        var read = await _read.ReadTextSnapshotAsync(target, freshness).ConfigureAwait(false);
+        if (!target.IsResolved || !stillWanted()) return null;
+        var read = _readIfStillWanted is { } guarded
+            ? await guarded(target, stillWanted).ConfigureAwait(false)
+            : await _read.ReadTextSnapshotAsync(target).ConfigureAwait(false);
         return read.Outcome == ClipboardReadOutcome.Success && read.Snapshot is { HasReliableSequence: true } snapshot ? snapshot : null;
     }
 }
