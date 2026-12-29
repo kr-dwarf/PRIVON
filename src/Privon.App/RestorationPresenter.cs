@@ -31,6 +31,7 @@ internal static class RestorationPresenter
     {
         RestoreItemStatus.Restored => $"{item.Token} → {item.Value}",
         RestoreItemStatus.OtherSession => $"{item.Token} — " + Ui.T("another session: left as written", "다른 세션: 그대로 둠"),
+        RestoreItemStatus.NotKept => $"{item.Token} — " + Ui.T("over this session's limit, not kept: left as written", "이번 세션의 한도를 넘어 보관하지 않음: 그대로 둠"),
         RestoreItemStatus.Unknown => $"{item.Token} — " + Ui.T("not one PRIVON made: left as written", "PRIVON이 만든 표시가 아님: 그대로 둠"),
         RestoreItemStatus.Legacy => $"{item.Token} — " + Ui.T("made by an earlier version: never restored", "이전 버전의 표시: 복원하지 않음"),
         RestoreItemStatus.Malformed => $"{item.Token} — " + Ui.T("looks changed: left as written", "모양이 바뀐 표시: 그대로 둠"),

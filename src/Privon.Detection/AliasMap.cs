@@ -25,6 +25,7 @@ public sealed class AliasMap
     private readonly AliasNumbering _numbering;
     private readonly ReplacementLanguage _language;
     private readonly string? _session;
+    private readonly Dictionary<CanonicalValue, int> _inThisOperation = [];
 
     /// <summary>PRIVON 0.4.9: <paramref name="language"/> changes only the text written; identity and numbering do not depend on it.</summary>
     public AliasMap(ReplacementLanguage language = ReplacementLanguage.ContractDefault) : this(new AliasNumbering(), language, null) { }
@@ -58,14 +59,15 @@ public sealed class AliasMap
     {
         var family = AliasFamilyTable.FamilyOf(value.PiiType); // throws first -- see doc above
         LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(family, 1), _language); // an unsupported language also throws before any state changes
-        int number = _numbering.NumberFor(value);
+        // one operation gives one value one number, also when the session no longer remembers values (its limit is reached)
+        if (!_inThisOperation.TryGetValue(value, out int number)) _inThisOperation[value] = number = _numbering.NumberFor(value);
         var text = LocalizedAliasTokenRenderer.Instance.Render(new AliasIdentity(family, number), _language, _session);
         return new AliasToken(value.PiiType, number, text, _session);
     }
 }
 
 /// <summary>The value-to-number table. Thread-safe: a session's table is used by the clipboard worker, the decision resolver and the user's own actions.</summary>
-internal sealed class AliasNumbering
+internal sealed class AliasNumbering(int remembered = int.MaxValue)
 {
     private readonly object _gate = new();
     private readonly Dictionary<CanonicalValue, int> _assigned = [];
@@ -78,7 +80,7 @@ internal sealed class AliasNumbering
             if (_assigned.TryGetValue(value, out var existing)) return existing;
             int number = _last.GetValueOrDefault(value.PiiType, 0) + 1;
             _last[value.PiiType] = number;
-            _assigned[value] = number;
+            if (_assigned.Count < remembered) _assigned[value] = number;   // numbers stay distinct; past the limit the value itself is not kept
             return number;
         }
     }

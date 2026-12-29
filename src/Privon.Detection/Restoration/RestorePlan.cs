@@ -19,6 +19,8 @@ public enum RestoreItemStatus
     InLink,
     InCode,
     Level3Held,
+    /// <summary>A token of this session whose value was not kept because the session had reached a limit (docs/lifetime.md §3).</summary>
+    NotKept,
 }
 
 /// <summary>One occurrence in the text. <see cref="Value"/> is personal information: it is shown to the user and written to the clipboard, never logged.</summary>
