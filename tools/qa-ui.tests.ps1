@@ -246,3 +246,5 @@ Test-Case 'setting up the condition again starts its wait again; a wait never st
 
 if ($script:failures -gt 0) { Write-Host "$($script:failures) failed"; exit 1 }
 Write-Host 'all passed'
+# the child processes of the errors-off test end with 1 by design (a refusal stops them): say what this run itself found
+exit 0
