@@ -106,3 +106,6 @@ jobs:
       - name: Run extension tests (zero dependencies)
         working-directory: extension
         run: npm test
+      - name: Run the 0.3.x hotfix line's tests (the published extension's lineage)
+        working-directory: extension-0.3
+        run: npm test
