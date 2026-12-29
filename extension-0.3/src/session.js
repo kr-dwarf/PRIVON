@@ -25,7 +25,7 @@ export const NATIVE_HOST_NAME = "com.privon.host";
 // freeze arbitrary production timing constants unless needed for correctness" -- these are a
 // reasonable, non-frozen starting ladder, easily retuned later without touching the mechanics).
 const RECONNECT_DELAYS_MS = Object.freeze([1000, 2000, 5000, 10000, 30000]);
-// A tab or window switch may ask for the connection before its turn, but no more often than this.
+// A tab or window event (a switch, a page finishing loading) may ask for the connection before its turn, but no more often than this.
 const EARLY_RECONNECT_MS = 5000;
 // A greeting PRIVON has not answered in this long will not be: the connection is made again. Longer than the host waits for PRIVON to appear.
 const HANDSHAKE_TIMEOUT_MS = 10000;

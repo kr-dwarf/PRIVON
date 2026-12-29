@@ -10,7 +10,7 @@ Two files differ: `manifest.json` (version only) and `src/session.js`. The other
 
 - The browser timers are called as free functions, so a lost connection is retried (0.3.2 fails with "Illegal invocation").
 - A greeting PRIVON does not answer within 10 s is given up and the connection is made again.
-- A tab or window switch asks for a lost connection at once (at most every 5 s).
+- A tab or window event (a switch, or a page finishing loading) asks for a lost connection at once (at most every 5 s).
 - When a question's answer differs from the state PRIVON was last told, the state is told again.
 
 No new permission, no protocol change.
@@ -18,8 +18,12 @@ No new permission, no protocol change.
 ## What an extension update cannot fix
 
 With the published app v0.5.1-beta, the **first** copy brought to a supported site right after Chrome or PRIVON is started can still be
-left as it is: the app refuses that question and does not ask again for the same copy. The next copy is processed. An app that asks
-again is on `main` and not released. A connection that is not made yet when the site comes to the front is not waited for either.
+left as it is: the app refuses that question and does not ask again for the same copy; the copy after a refused question is processed.
+An app that asks again is on `main` and not released.
+
+A copy brought to a site before the connection exists is not asked about at all, with either app, so more than one can be left. That
+includes the time after PRIVON was off for some minutes: Chrome stops an idle worker and its retry timer with it, and the connection
+is then made on the next tab, page or window event.
 
 ## Package
 

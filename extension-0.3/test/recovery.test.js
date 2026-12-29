@@ -160,3 +160,38 @@ test("switching tabs or windows asks for a lost connection now, not at the end o
   handlers.tab();
   assert.equal(connects, 3);
 });
+
+test("an early reconnect takes over from the waiting retry: the old timer opens nothing more", () => {
+  const handlers = {};
+  const on = (name) => ({ addListener: (f) => { handlers[name] = f; } });
+  const ports = [];
+  const timers = [];
+  let now = 100000;
+  const session = new PrivonSession({
+    chromeApi: {
+      runtime: { connectNative: () => {
+        const port = { listeners: {}, postMessage() {}, disconnect() {} };
+        port.onMessage = { addListener: (f) => { port.listeners.message = f; } };
+        port.onDisconnect = { addListener: (f) => { port.listeners.disconnect = f; } };
+        ports.push(port);
+        return port;
+      } },
+      tabs: { onActivated: on("tab"), onUpdated: on("updated"), query: async () => [] },
+      windows: { onFocusChanged: on("window"), getLastFocused: async () => null },
+    },
+    setTimeoutFn: (fn, ms) => { const timer = { fn, ms, cancelled: false }; timers.push(timer); return timer; },
+    clearTimeoutFn: (timer) => { timer.cancelled = true; },
+    nowFn: () => now,
+  });
+  session.start();
+  ports[0].listeners.disconnect();
+  now += 5000;
+  handlers.tab();
+  assert.equal(ports.length, 2);
+
+  for (const timer of timers.filter((t) => !t.cancelled && t.ms === 1000)) timer.fn();
+
+  assert.equal(ports.length, 2);
+  session.stop();
+});
+

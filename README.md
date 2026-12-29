@@ -294,12 +294,15 @@ open for lack of rights is not blocked.
 **Web copies in the published releases: protection can fail** (v0.5.1-beta with the store extension 0.3.2; found in isolated QA with
 real Chrome after the release). Right after Chrome or PRIVON starts, a value copied elsewhere and brought to a supported site can be
 left as it is: the original stays on the clipboard, and PRIVON does not show it as protected. With 0.3.2 this can affect more than the
-first copy, until the browser reports a change such as a tab switch. After PRIVON is restarted, 0.3.2 does not reconnect at all until
-Chrome is restarted or the extension is turned off and on in `chrome://extensions`.
+first copy, until the browser reports a change such as a tab switch. After PRIVON is restarted, 0.3.2 does not retry by itself: it can
+stay disconnected for minutes, until Chrome restarts the extension's worker; restarting Chrome, or turning the extension off and on in
+`chrome://extensions`, forces it.
 
-Extension 0.3.3 (`extension-0.3/`, **not published**) reconnects and reports a focus change the browser did not report. With
-v0.5.1-beta it does not fix the first copy: that also needs a change in PRIVON that is on `main` and not released. Until both are
-released, **do not rely on the web path: paste into a plain editor and look before you send.**
+Extension 0.3.3 (`extension-0.3/`, **not published**) retries while its worker is running, and otherwise connects again on the next
+tab, page or window event; it also reports a focus change the browser did not report. With v0.5.1-beta it does not fix the first copy:
+that also needs a change in PRIVON that is on `main` and not released. Even with both, a value brought to a site before the connection
+exists (for example after PRIVON was off for some minutes) is not protected. **Do not rely on the web path: paste into a plain editor
+and look before you send.**
 
 ### Replacement language (v0.4.9-beta)
 
