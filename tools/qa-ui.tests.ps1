@@ -7,6 +7,7 @@ $script:failures = 0
 function Test-Case([string]$Name, [scriptblock]$Body) {
     Reset-World
     try { & $Body; Write-Host "ok    $Name" } catch { $script:failures++; Write-Host "FAIL  $Name -- $_" }
+    finally { foreach ($r in $script:opened) { try { Close-QaRun $r } catch {} } }
 }
 function Assert-That($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Assert-Refused([scriptblock]$Body) {
@@ -18,136 +19,205 @@ function New-FakeWindow([long]$Handle, [int]$ProcessId, [string]$ProcessName, [s
     [pscustomobject]@{ Handle = $Handle; ProcessId = $ProcessId; ProcessName = $ProcessName; ProcessStart = $Start; Title = $Title; ClassName = $ClassName }
 }
 
-# The window system: the QA agent's terminal, the script's own parents, a Notepad file of the QA run and the shell.
+# The window system. Each protected window is protected by ONE rule only, so that no rule can hide another's absence:
+#   12 by its process name, 13 by its title, 14 by its window class, 11 by being one of the script's own parents, 15 by an unknown identity.
 function Reset-World {
     $script:windows = @{}
     foreach ($w in @(
-            (New-FakeWindow 10 100 'WindowsTerminal' 'Claude Code' 'CASCADIA_HOSTING_WINDOW_CLASS'),
             (New-FakeWindow 11 111 'agenthost' 'agent' 'Host'),
+            (New-FakeWindow 12 120 'WindowsTerminal' 'shell' 'Frame'),
+            (New-FakeWindow 13 130 'node' 'Claude Code' 'Frame'),
+            (New-FakeWindow 14 140 'python' 'script' 'ConsoleWindowClass'),
+            (New-FakeWindow 15 150 '' 'unknown' 'Frame' ''),
             (New-FakeWindow 20 200 'Notepad' 'R1.txt - Notepad' 'Notepad'),
-            (New-FakeWindow 30 300 'explorer' 'Taskbar' 'Shell_TrayWnd'))) { $script:windows[[long]$w.Handle] = $w }
+            (New-FakeWindow 30 300 'explorer' '' 'Shell_TrayWnd'),
+            (New-FakeWindow 31 300 'explorer' 'Downloads' 'CabinetWClass'))) { $script:windows[[long]$w.Handle] = $w }
     $script:front = 20
     $script:pointOwner = 20
     $script:sent = New-Object Collections.ArrayList
+    $script:sentTo = New-Object Collections.ArrayList
     $script:clicks = New-Object Collections.ArrayList
-    $script:clock = [DateTime]'2026-01-01T00:00:00Z'
+    $script:clock = [DateTime]::SpecifyKind([DateTime]'2026-01-01T00:00:00', 'Utc')
     $script:slept = 0
+    $script:opened = New-Object Collections.ArrayList
     $script:QaBackend = @{
         Foreground   = { $script:windows[[long]$script:front] }
         Describe     = { param($handle) $script:windows[[long]$handle] }
         RootAt       = { param($x, $y) $script:windows[[long]$script:pointOwner] }
-        Send         = { param($events) [void]$script:sent.Add(@($events)) }
-        Click        = { param($x, $y, $double) [void]$script:clicks.Add("$x,$y") }
-        Ancestors    = { @(111, 100) }
+        Windows      = { @($script:windows.Values) }
+        Send         = { param($events, $handle) [void]$script:sent.Add(@($events)); [void]$script:sentTo.Add($handle) }
+        Click        = { param($x, $y, $double, $handle) [void]$script:clicks.Add("$x,$y@$handle") }
+        Ancestors    = { @(111) }
         Now          = { $script:clock }
         Sleep        = { param($ms) $script:clock = $script:clock.AddMilliseconds($ms); $script:slept += $ms }
         FreeMemoryMB = { 1234 }
     }
 }
 function Pad { New-QaTarget -Window $script:windows[[long]20] -TitlePattern 'R1\.txt' }
+function Identity([long]$h) { $w = $script:windows[$h]; [pscustomobject]@{ Handle = $w.Handle; ProcessId = $w.ProcessId; ProcessStart = $w.ProcessStart; ClassName = $w.ClassName; ProcessName = $w.ProcessName; TitlePattern = '' } }
 function New-RunFolder { $d = Join-Path ([IO.Path]::GetTempPath()) ('qa-ui-test-' + [Guid]::NewGuid().ToString('N')); [void](New-Item -ItemType Directory -Path $d); $d }
+function Open-Run([string]$Directory) { $r = Open-QaRun -Directory $Directory; [void]$script:opened.Add($r); $r }
 
-Test-Case 'no key is sent while the agent terminal is in front (the recorded interruption: Esc)' {
+# ---- input ------------------------------------------------------------------------------------------------------------------------
+Test-Case 'no key is sent while another window is in front (the recorded interruption: Esc to the terminal)' {
     $pad = Pad
-    $script:front = 10
+    $script:front = 12
     Assert-Refused { Send-QaKeys -Target $pad -Keys 'esc' }
     Assert-That ($script:sent.Count -eq 0) "something was sent: $($script:sent.Count) batch(es)"
 }
-Test-Case 'a terminal can never be a target' {
-    Assert-Refused { New-QaTarget -Window $script:windows[[long]10] }
+foreach ($case in @(@{ h = 12; why = 'process name' }, @{ h = 13; why = 'title' }, @{ h = 14; why = 'window class' }, @{ h = 11; why = 'being the script''s own parent' }, @{ h = 15; why = 'unknown identity' })) {
+    Test-Case "a window protected by $($case.why) is never a target and never receives" {
+        Assert-Refused { New-QaTarget -Window $script:windows[[long]$case.h] -ClassName $script:windows[[long]$case.h].ClassName }
+        $script:front = $case.h
+        Assert-Refused { Send-QaKeys -Target (Identity $case.h) -Keys 'esc' }
+        Assert-Refused { Send-QaShellKeys -Keys 'win+b' }
+        Assert-That ($script:sent.Count -eq 0) 'sent'
+    }
 }
-Test-Case 'a window of a process that started this script is never a target, whatever its name' {
-    Assert-Refused { New-QaTarget -Window $script:windows[[long]11] }
+# Without a try around it, "throw" under SilentlyContinue is skipped over: this needs a process of its own, with no try anywhere.
+Test-Case 'a refusal sends nothing even when the script has turned errors off' {
+    $child = Join-Path (New-RunFolder) 'child.ps1'
+    Set-Content -LiteralPath $child -Encoding UTF8 -Value @'
+param($Tool)
+. $Tool
+$w = [pscustomobject]@{ Handle = 12; ProcessId = 120; ProcessName = 'WindowsTerminal'; ProcessStart = 't1'; Title = 'shell'; ClassName = 'Frame' }
+$pad = [pscustomobject]@{ Handle = 20; ProcessId = 200; ProcessStart = 't1'; ClassName = 'Notepad'; ProcessName = 'Notepad'; TitlePattern = '' }
+$script:count = 0
+$script:QaBackend = @{ Foreground = { $w }; Describe = { param($h) $null }; RootAt = { param($x, $y) $w }; Windows = { @($w) }
+    Send = { param($events, $handle) $script:count++ }; Click = { param($x, $y, $double, $handle) $script:count++ }; Ancestors = { @() } }
+$ErrorActionPreference = 'SilentlyContinue'
+Send-QaKeys -Target $pad -Keys 'esc'
+Send-QaText -Target $pad -Text 'x'
+Send-QaShellKeys -Keys 'win+b'
+Invoke-QaClick -Target $pad -X 1 -Y 1
+"sent=$script:count"
+'@
+    $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $child -Tool (Join-Path $PSScriptRoot 'qa-ui.ps1'))
+    Assert-That (($out | Select-Object -Last 1) -eq 'sent=0') ($out -join ' | ')
 }
-Test-Case 'a chord goes in one batch: downs, then ups in reverse' {
+Test-Case 'a target needs something to expect of it' {
+    Assert-Refused { New-QaTarget -Window $script:windows[[long]20] }
+    Assert-Refused { New-QaTarget -Window $script:windows[[long]20] -ProcessName 'chrome' }
+}
+Test-Case 'a window is found only when exactly one matches' {
+    Assert-That ((Find-QaWindow -ProcessName 'Notepad' -TitlePattern 'R1\.txt').Handle -eq 20) 'not found'
+    Assert-Refused { Find-QaWindow -ProcessName 'explorer' }
+    Assert-Refused { Find-QaWindow -ProcessName 'chrome' }
+}
+Test-Case 'a chord goes in one batch, downs then ups, to the handle that was checked' {
     Send-QaKeys -Target (Pad) -Keys 'ctrl+c'
     Assert-That ($script:sent.Count -eq 1) "batches: $($script:sent.Count)"
     $seen = ($script:sent[0] | ForEach-Object { "$($_.Code):$(if ($_.Up) { 'up' } else { 'down' })" }) -join ' '
     Assert-That ($seen -eq '17:down 67:down 67:up 17:up') $seen
+    Assert-That ($script:sentTo[0] -eq 20) "expected handle: $($script:sentTo[0])"
 }
-Test-Case 'another process under the same window handle is refused' {
+Test-Case 'punctuation is not guessed into another key, and keys that move the focus are refused' {
+    $pad = Pad
+    foreach ($k in 'ctrl+-', 'ctrl+.', '[', 'alt+tab', 'alt+esc', 'ctrl+esc', 'ctrl+shift+esc', 'win+1', 'win+d') { Assert-Refused { Send-QaKeys -Target $pad -Keys $k } }
+    Assert-That ($script:sent.Count -eq 0) "sent $($script:sent.Count)"
+}
+Test-Case 'only Win+B and Win+D can be sent without a target' {
+    $script:front = 30
+    foreach ($k in 'esc', 'win+1', 'win+r', 'win') { Assert-Refused { Send-QaShellKeys -Keys $k } }
+    Assert-That ($script:sent.Count -eq 0) 'sent'
+    Send-QaShellKeys -Keys 'win+b'
+    Send-QaShellKeys -Keys 'win+d'
+    Assert-That ($script:sent.Count -eq 2) "sent $($script:sent.Count)"
+}
+Test-Case 'another process under the same window handle, a closed window and a changed title are refused' {
     $pad = Pad
     $script:windows[[long]20] = New-FakeWindow 20 200 'Notepad' 'R1.txt - Notepad' 'Notepad' 't2'
     Assert-Refused { Send-QaKeys -Target $pad -Keys 'enter' }
-    Assert-That ($script:sent.Count -eq 0) 'sent'
-}
-Test-Case 'a closed window is refused' {
-    $pad = Pad
+    $script:windows[[long]20] = New-FakeWindow 20 200 'Notepad' 'notes.txt - Notepad' 'Notepad'
+    Assert-Refused { Send-QaKeys -Target $pad -Keys 'enter' }
     $script:windows.Remove([long]20)
     Assert-Refused { Send-QaKeys -Target $pad -Keys 'enter' }
     Assert-That ($script:sent.Count -eq 0) 'sent'
 }
-Test-Case 'a window that now shows another file is refused' {
-    $pad = Pad
-    $script:windows[[long]20].Title = 'notes.txt - Notepad'
-    Assert-Refused { Send-QaText -Target $pad -Text 'x' }
-    Assert-That ($script:sent.Count -eq 0) 'sent'
+Test-Case 'a click is made only on the target window itself, not on another window of the same process' {
+    $folder = New-QaTarget -Window $script:windows[[long]31] -TitlePattern 'Downloads'
+    $script:pointOwner = 30
+    Assert-Refused { Invoke-QaClick -Target $folder -X 5 -Y 5 }
+    Assert-That ($script:clicks.Count -eq 0) 'clicked the taskbar'
+    $script:pointOwner = 31
+    Invoke-QaClick -Target $folder -X 5 -Y 6
+    Assert-That (($script:clicks -join ';') -eq '5,6@31') ($script:clicks -join ';')
 }
-Test-Case 'shell keys need the Windows key and a safe front: there is no untargeted Esc' {
-    Assert-Refused { Send-QaShellKeys -Keys 'esc' }
-    $script:front = 10
-    Assert-Refused { Send-QaShellKeys -Keys 'win+b' }
-    Assert-That ($script:sent.Count -eq 0) 'sent'
-    $script:front = 30
-    Send-QaShellKeys -Keys 'win+b'
-    Assert-That ($script:sent.Count -eq 1) 'not sent with the taskbar in front'
-}
-Test-Case 'a click whose point belongs to another window is refused' {
-    $pad = Pad
-    $script:pointOwner = 10
-    Assert-Refused { Invoke-QaClick -Target $pad -X 5 -Y 5 }
-    Assert-That ($script:clicks.Count -eq 0) 'clicked'
-    $script:pointOwner = 20
-    Invoke-QaClick -Target $pad -X 5 -Y 6
-    Assert-That (($script:clicks -join ';') -eq '5,6') ($script:clicks -join ';')
-}
-Test-Case 'a finished step is not run again' {
+
+# ---- steps and waits --------------------------------------------------------------------------------------------------------------
+Test-Case 'a finished step is not run again, and says so to the caller' {
     $dir = New-RunFolder
     $script:ran = 0
-    $run = Open-QaRun -Directory $dir
-    Invoke-QaStep -Run $run -Id 'S1' -Body { param($evidence) $script:ran++ }
-    $again = Open-QaRun -Directory $dir
-    Invoke-QaStep -Run $again -Id 'S1' -Body { param($evidence) $script:ran++ }
+    $run = Open-Run $dir
+    Assert-That ((Invoke-QaStep -Run $run -Id 'S1' -Body { $script:ran++; 'output' }) -eq 'done') 'first'
+    Close-QaRun $run
+    Assert-That ((Invoke-QaStep -Run (Open-Run $dir) -Id 'S1' -Body { $script:ran++ }) -eq 'done') 'second'
     Assert-That ($script:ran -eq 1) "ran $($script:ran) times"
+}
+Test-Case 'two drivers cannot hold the same run' {
+    $dir = New-RunFolder
+    $run = Open-Run $dir
+    Assert-Refused { Open-QaRun -Directory $dir }
 }
 Test-Case 'an interrupted step runs again as a new attempt and keeps what the first one left' {
     $dir = New-RunFolder
-    $run = Open-QaRun -Directory $dir
-    Start-QaStepRecord -Run $run -Id 'S2' | ForEach-Object { Set-Content -LiteralPath (Join-Path $_ 'partial.txt') -Value 'first' }   # the session died here
-    $resumed = Open-QaRun -Directory $dir
+    $run = Open-Run $dir
+    Set-Content -LiteralPath (Join-Path (Start-QaStepRecord -Run $run -Id 'S2') 'partial.txt') -Value 'first'   # the session dies here
+    Close-QaRun $run
+    $resumed = Open-Run $dir
     Assert-That ((Get-QaStepState -Run $resumed -Id 'S2').status -eq 'interrupted') (Get-QaStepState -Run $resumed -Id 'S2').status
-    Invoke-QaStep -Run $resumed -Id 'S2' -Body { param($evidence) Set-Content -LiteralPath (Join-Path $evidence 'result.txt') -Value 'second' }
+    [void](Invoke-QaStep -Run $resumed -Id 'S2' -Body { param($evidence) Set-Content -LiteralPath (Join-Path $evidence 'result.txt') -Value 'second' })
     Assert-That (Test-Path (Join-Path $dir 'steps\S2\attempt-1\partial.txt')) 'the first attempt is gone'
     Assert-That (Test-Path (Join-Path $dir 'steps\S2\attempt-2\result.txt')) 'no second attempt'
 }
-Test-Case 'a failed or refused step is kept and is not rerun unless asked' {
+Test-Case 'a lost state file never makes finished evidence be written over' {
     $dir = New-RunFolder
-    $run = Open-QaRun -Directory $dir
+    $run = Open-Run $dir
+    [void](Invoke-QaStep -Run $run -Id 'S4' -Body { param($evidence) Set-Content -LiteralPath (Join-Path $evidence 'e.txt') -Value 'first' })
+    Close-QaRun $run
+    Move-Item (Join-Path $dir 'run-state.json') (Join-Path $dir 'run-state.json.tmp')      # killed while saving
+    $again = Open-Run $dir
+    Assert-That ((Get-QaStepState -Run $again -Id 'S4').status -eq 'done') 'the leftover state was not recovered'
+    Close-QaRun $again
+    Remove-Item (Join-Path $dir 'run-state.json')
+    Assert-Refused { Open-QaRun -Directory $dir }                                          # evidence without any state: a person looks first
+    Assert-That ((Get-Content (Join-Path $dir 'steps\S4\attempt-1\e.txt')) -eq 'first') 'overwritten'
+}
+Test-Case 'a failed or refused step is kept, told to the caller, and rerun only when asked' {
+    $dir = New-RunFolder
+    $run = Open-Run $dir
     try { Invoke-QaStep -Run $run -Id 'S3' -Body { throw 'INVALID ATTEMPT: front is another window' } } catch {}
-    Assert-That ((Get-QaStepState -Run $run -Id 'S3').status -eq 'invalid') (Get-QaStepState -Run $run -Id 'S3').status
     $script:ran = 0
-    Invoke-QaStep -Run $run -Id 'S3' -Body { $script:ran++ }
+    Assert-That ((Invoke-QaStep -Run $run -Id 'S3' -Body { $script:ran++ }) -eq 'invalid') 'the caller was not told'
     Assert-That ($script:ran -eq 0) 'rerun without being asked'
-    Invoke-QaStep -Run $run -Id 'S3' -Body { $script:ran++ } -Retry
-    Assert-That ($script:ran -eq 1) 'not rerun when asked'
+    Assert-That ((Invoke-QaStep -Run $run -Id 'S3' -Body { $script:ran++ } -Retry) -eq 'done') 'not rerun when asked'
 }
-Test-Case 'a resumed long wait waits only what is left' {
-    $dir = New-RunFolder
-    $run = Open-QaRun -Directory $dir
-    Start-QaWaitRecord -Run $run -Name 'L1-off'
-    $script:clock = $script:clock.AddSeconds(500)   # the session stopped during the wait
-    $done = Wait-QaElapsed -Run (Open-QaRun -Directory $dir) -Name 'L1-off' -Seconds 720
-    Assert-That $done 'not done'
-    Assert-That ($script:slept -eq 220000) "slept $($script:slept) ms"
+Test-Case 'an error that would only be printed still fails the step' {
+    $run = Open-Run (New-RunFolder)
+    $ErrorActionPreference = 'Continue'
+    try { [void](Invoke-QaStep -Run $run -Id 'S5' -Body { Get-Item 'Z:\no-such-qa-file' }) } catch {}
+    $ErrorActionPreference = 'Stop'
+    Assert-That ((Get-QaStepState -Run $run -Id 'S5').status -eq 'failed') (Get-QaStepState -Run $run -Id 'S5').status
 }
-
-Test-Case 'a wait longer than one call returns in slices and finishes at the same moment' {
+Test-Case 'a resumed long wait waits only what is left, in slices if asked' {
     $dir = New-RunFolder
-    $run = Open-QaRun -Directory $dir
-    $first = Wait-QaElapsed -Run $run -Name 'L2-off' -Seconds 720 -SliceSeconds 480
+    $run = Open-Run $dir
+    Start-QaWait -Run $run -Name 'L1-off'
+    $first = Wait-QaElapsed -Run $run -Name 'L1-off' -Seconds 720 -SliceSeconds 480
     Assert-That ($first -eq $false -and $script:slept -eq 480000) "first: $first, slept $($script:slept)"
-    $second = Wait-QaElapsed -Run (Open-QaRun -Directory $dir) -Name 'L2-off' -Seconds 720 -SliceSeconds 480
-    Assert-That ($second -eq $true -and $script:slept -eq 720000) "second: $second, slept $($script:slept)"
+    Close-QaRun $run
+    $script:clock = $script:clock.AddSeconds(100)
+    $second = Wait-QaElapsed -Run (Open-Run $dir) -Name 'L1-off' -Seconds 720 -SliceSeconds 480
+    Assert-That ($second -eq $true -and $script:slept -eq 620000) "second: $second, slept $($script:slept)"
+}
+Test-Case 'setting up the condition again starts its wait again; a wait never started is refused' {
+    $run = Open-Run (New-RunFolder)
+    Assert-Refused { Wait-QaElapsed -Run $run -Name 'L1-off' -Seconds 720 }
+    Start-QaWait -Run $run -Name 'L1-off'
+    $script:clock = $script:clock.AddSeconds(800)
+    Start-QaWait -Run $run -Name 'L1-off'                      # the second attempt disconnects again
+    [void](Wait-QaElapsed -Run $run -Name 'L1-off' -Seconds 720)
+    Assert-That ($script:slept -eq 720000) "slept $($script:slept)"
 }
 
 if ($script:failures -gt 0) { Write-Host "$($script:failures) failed"; exit 1 }
