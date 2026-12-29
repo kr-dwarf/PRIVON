@@ -29,7 +29,8 @@ function Reset-World {
             (New-FakeWindow 13 130 'node' 'Claude Code' 'Frame'),
             (New-FakeWindow 14 140 'python' 'script' 'ConsoleWindowClass'),
             (New-FakeWindow 15 150 '' 'unknown' 'Frame' ''),
-            (New-FakeWindow 20 200 'Notepad' 'R1.txt - Notepad' 'Notepad'),
+            (New-FakeWindow 20 200 'editor' 'R1.txt - Editor' 'Editor'),
+            (New-FakeWindow 21 210 'Notepad' '*shopping.txt - Notepad' 'Notepad'),
             (New-FakeWindow 30 300 'explorer' '' 'Shell_TrayWnd'),
             (New-FakeWindow 31 300 'explorer' 'Downloads' 'CabinetWClass'),
             # a tray menu as Windows shows it: the invisible owner window is in front, the visible popup is the menu
@@ -37,6 +38,7 @@ function Reset-World {
             (New-FakeWindow 41 400 'PRIVON' '' 'WindowsForms10.Window.20808.app' 't1' $true $true),
             (New-FakeWindow 42 400 'PRIVON' '' 'SysShadow' 't1' $true $true),
             (New-FakeWindow 43 400 'PRIVON' 'PRIVON Settings' 'HwndWrapper'))) { $script:windows[[long]$w.Handle] = $w }
+    $script:QaNoteNames = @{}
     $script:front = 20
     $script:pointOwner = 20
     $script:sent = New-Object Collections.ArrayList
@@ -112,7 +114,7 @@ Test-Case 'a target needs something to expect of it' {
     Assert-Refused { New-QaTarget -Window $script:windows[[long]20] -ProcessName 'chrome' }
 }
 Test-Case 'a window is found only when exactly one matches' {
-    Assert-That ((Find-QaWindow -ProcessName 'Notepad' -TitlePattern 'R1\.txt').Handle -eq 20) 'not found'
+    Assert-That ((Find-QaWindow -ProcessName 'editor' -TitlePattern 'R1\.txt').Handle -eq 20) 'not found'
     Assert-Refused { Find-QaWindow -ProcessName 'explorer' }
     Assert-Refused { Find-QaWindow -ProcessName 'chrome' }
 }
@@ -138,9 +140,9 @@ Test-Case 'only Win+B and Win+D can be sent without a target' {
 }
 Test-Case 'another process under the same window handle, a closed window and a changed title are refused' {
     $pad = Pad
-    $script:windows[[long]20] = New-FakeWindow 20 200 'Notepad' 'R1.txt - Notepad' 'Notepad' 't2'
+    $script:windows[[long]20] = New-FakeWindow 20 200 'editor' 'R1.txt - Editor' 'Editor' 't2'
     Assert-Refused { Send-QaKeys -Target $pad -Keys 'enter' }
-    $script:windows[[long]20] = New-FakeWindow 20 200 'Notepad' 'notes.txt - Notepad' 'Notepad'
+    $script:windows[[long]20] = New-FakeWindow 20 200 'editor' 'notes.txt - Editor' 'Editor'
     Assert-Refused { Send-QaKeys -Target $pad -Keys 'enter' }
     $script:windows.Remove([long]20)
     Assert-Refused { Send-QaKeys -Target $pad -Keys 'enter' }
@@ -286,9 +288,11 @@ Test-Case 'F4 and Alt+F4 are sent to an ordinary window' {
     Assert-That (($script:sent[1] | ForEach-Object { $_.Code }) -join ',' -eq '18,115,115,18') (($script:sent[1] | ForEach-Object { $_.Code }) -join ',')
 }
 Test-Case 'Alt+F4 never closes the shell, a menu or Notepad with whatever tabs it holds' {
-    $pad = Pad
-    Assert-Refused { Send-QaKeys -Target $pad -Keys 'alt+f4' }
-    Assert-Refused { Send-QaKeys -Target $pad -Keys 'ctrl+shift+w' }
+    $script:windows[[long]22] = New-FakeWindow 22 220 'Notepad' 'a.txt - Notepad' 'Notepad'
+    $script:front = 22
+    $tab = New-QaTarget -Window $script:windows[[long]22] -ProcessName 'Notepad'
+    Assert-Refused { Send-QaKeys -Target $tab -Keys 'alt+f4' }
+    Assert-Refused { Send-QaKeys -Target $tab -Keys 'ctrl+shift+w' }
     $bar = New-QaTarget -Window $script:windows[[long]30] -ClassName 'Shell_TrayWnd'
     $script:front = 30
     Assert-Refused { Send-QaKeys -Target $bar -Keys 'alt+f4' }
@@ -297,29 +301,80 @@ Test-Case 'Alt+F4 never closes the shell, a menu or Notepad with whatever tabs i
     Assert-Refused { Send-QaKeys -Target $menu -Keys 'alt+f4' }
     Assert-That ($script:sent.Count -eq 0) "sent $($script:sent.Count)"
 }
-function Set-PadTitle([string]$Title) { $script:windows[[long]20] = New-FakeWindow 20 200 'Notepad' $Title 'Notepad' }
+function Set-PadTitle([string]$Title) { $script:windows[[long]21] = New-FakeWindow 21 210 'Notepad' $Title 'Notepad' }
 function Keys-Sent { ($script:sent | ForEach-Object { ($_ | Where-Object { -not $_.Up } | ForEach-Object { $_.Code }) -join '+' }) -join ' ' }
+function New-Note($Run, [string]$Name = 'u5') { if (-not $Run) { $Run = Open-Run (New-RunFolder) }; New-QaNoteFile -Run $Run -Folder $Run.Directory -Name $Name -Text 'a' }
+function Note-Target { $script:front = 21; $script:pointOwner = 21; New-QaTarget -Window $script:windows[[long]21] -ProcessName 'Notepad' }
+Test-Case 'a Notepad tab that this run did not make gets no key, no text, no click and is not closed' {
+    [void](New-Note)
+    foreach ($title in '*shopping.txt - Notepad', '*qa-note.txt - Notepad', 'qa-0a1b2c3d-u5.txt - Notepad') {
+        Set-PadTitle $title
+        $tab = Note-Target
+        foreach ($k in 'ctrl+s', 'ctrl+a', 'n', 'enter') { Assert-Refused { Send-QaKeys -Target $tab -Keys $k } }
+        Assert-Refused { Send-QaText -Target $tab -Text 'x' }
+        Assert-Refused { Invoke-QaClick -Target $tab -X 1 -Y 1 }
+        Assert-Refused { Close-QaNoteTab -Target $tab -FileName (($title -replace '^\*', '') -replace ' - .*$', '') }
+    }
+    Assert-That ($script:sent.Count -eq 0 -and $script:clicks.Count -eq 0) "sent $($script:sent.Count), clicked $($script:clicks.Count)"
+}
+Test-Case 'a tab this run made gets keys and text, but no menu, no closing chord and no click' {
+    $note = New-Note
+    Set-PadTitle "$($note.Name) - Notepad"
+    $tab = Note-Target
+    Send-QaKeys -Target $tab -Keys 'ctrl+c'
+    Send-QaText -Target $tab -Text 'x'
+    Assert-That ($script:sent.Count -eq 2) "sent $($script:sent.Count)"
+    foreach ($k in 'alt', 'alt+f', 'apps', 'f10', 'shift+f10', 'alt+f4', 'ctrl+w', 'ctrl+f4', 'ctrl+shift+w') { Assert-Refused { Send-QaKeys -Target $tab -Keys $k } }
+    Assert-Refused { Invoke-QaClick -Target $tab -X 1 -Y 1 }
+    Assert-That ($script:sent.Count -eq 2 -and $script:clicks.Count -eq 0) "sent $($script:sent.Count), clicked $($script:clicks.Count)"
+}
 Test-Case 'a QA tab is closed only after it is saved, and no other tab is' {
-    Set-PadTitle 'qa-note.txt - Notepad'
-    $tab = New-QaTarget -Window $script:windows[[long]20] -ProcessName 'Notepad'
-    Close-QaNoteTab -Target $tab -FileName 'qa-note.txt'
+    $note = New-Note
+    Set-PadTitle "$($note.Name) - Notepad"
+    $tab = Note-Target
+    Close-QaNoteTab -Target $tab -FileName $note.Name
     Assert-That ((Keys-Sent) -eq '17+87') (Keys-Sent)
     $script:sent.Clear()
-    Set-PadTitle '*qa-note.txt - Notepad'
-    $script:QaBackend.Send = { param($events, $handle) [void]$script:sent.Add(@($events)); Set-PadTitle 'qa-note.txt - Notepad' }      # saving clears the mark
-    Close-QaNoteTab -Target $tab -FileName 'qa-note.txt'
+    Set-PadTitle "*$($note.Name) - Notepad"
+    $script:saved = "$($note.Name) - Notepad"
+    $script:QaBackend.Send = { param($events, $handle) [void]$script:sent.Add(@($events)); Set-PadTitle $script:saved }      # saving clears the mark
+    Close-QaNoteTab -Target $tab -FileName $note.Name
     Assert-That ((Keys-Sent) -eq '17+83 17+87') (Keys-Sent)
 }
-Test-Case 'a tab that stays unsaved, and a tab that is not a QA file, are left alone' {
-    Set-PadTitle '*qa-note.txt - Notepad'
-    $tab = New-QaTarget -Window $script:windows[[long]20] -ProcessName 'Notepad'
-    Assert-Refused { Close-QaNoteTab -Target $tab -FileName 'qa-note.txt' }
+Test-Case 'a tab that stays unsaved is left open' {
+    $note = New-Note
+    Set-PadTitle "*$($note.Name) - Notepad"
+    Assert-Refused { Close-QaNoteTab -Target (Note-Target) -FileName $note.Name }
     Assert-That ((Keys-Sent) -eq '17+83') "after a save that did not take: $(Keys-Sent)"
-    $script:sent.Clear()
-    Set-PadTitle '*shopping.txt - Notepad'
-    Assert-Refused { Close-QaNoteTab -Target $tab -FileName 'qa-note.txt' }            # another tab is showing
-    Assert-Refused { Close-QaNoteTab -Target $tab -FileName 'shopping.txt' }           # not a QA file
+}
+Test-Case 'a tab switched after the saved check is not the one that gets Ctrl+W' {
+    $run = Open-Run (New-RunFolder)
+    $note = New-Note $run 'one'
+    $other = New-Note $run 'two'
+    Set-PadTitle "$($note.Name) - Notepad"
+    $tab = Note-Target
+    $script:looks = 0
+    $script:next = "$($other.Name) - Notepad"
+    $script:QaBackend.Describe = { param($handle) $w = $script:windows[[long]$handle]; $script:looks++; if ($script:looks -eq 1) { Set-PadTitle $script:next }; $w }
+    Assert-Refused { Close-QaNoteTab -Target $tab -FileName $note.Name }
     Assert-That ($script:sent.Count -eq 0) (Keys-Sent)
+}
+Test-Case 'a resumed run still knows the tabs it made' {
+    $run = Open-Run (New-RunFolder)
+    $note = New-Note $run
+    Close-QaRun $run
+    $script:QaNoteNames = @{}
+    [void](Open-Run $run.Directory)
+    Set-PadTitle "$($note.Name) - Notepad"
+    Send-QaKeys -Target (Note-Target) -Keys 'ctrl+c'
+    Assert-That ($script:sent.Count -eq 1) "sent $($script:sent.Count)"
+}
+Test-Case 'the menu allowance is for the PRIVON tray menu and nothing else' {
+    $script:windows[[long]60] = New-FakeWindow 60 300 'explorer' '' 'Shell_TrayWnd' 't1' $true $true
+    $script:windows[[long]61] = New-FakeWindow 61 400 'PRIVON' '' 'HwndWrapper' 't1' $true $true
+    Assert-Refused { Find-QaMenu -ProcessName 'explorer' }
+    Assert-Refused { New-QaMenuTarget -Window $script:windows[[long]60] -ProcessName 'explorer' }
+    Assert-Refused { New-QaMenuTarget -Window $script:windows[[long]61] -ProcessName 'PRIVON' }
 }
 Test-Case 'text read back is compared by lines, whatever the line ends' {
     Assert-That (((Get-QaLines "a`rb`r`nc`n") -join '|') -eq 'a|b|c') ((Get-QaLines "a`rb`r`nc`n") -join '|')
@@ -336,8 +391,7 @@ Test-Case 'a script with non-ASCII text and no byte order mark is refused' {
 }
 Test-Case 'a broken script, a refused input and a failed check are recorded as different things, and the first stays' {
     $run = Open-Run (New-RunFolder)
-    try { [void](Invoke-QaStep -Run $run -Id 'E' -Body { Get-Item 'Z:
-o-such' }) } catch {}
+    try { [void](Invoke-QaStep -Run $run -Id 'E' -Body { Get-Item 'Z:\no-such' }) } catch {}
     try { [void](Invoke-QaStep -Run $run -Id 'I' -Body { throw 'INVALID ATTEMPT: another window' }) } catch {}
     try { [void](Invoke-QaStep -Run $run -Id 'F' -Body { Assert-Qa $false 'the pasted line differs' }) } catch {}
     Assert-That ((Get-QaStepState $run 'E').status -eq 'error') (Get-QaStepState $run 'E').status
@@ -348,7 +402,23 @@ o-such' }) } catch {}
     $again = Open-Run $run.Directory
     $history = @((Get-QaStepState $again 'F').history)
     Assert-That ($history.Count -eq 2 -and $history[0] -match '^1 failed .*the pasted line differs' -and $history[1] -match '^2 done') ($history -join ' / ')
-    Assert-That ((Get-Content (Join-Path $run.Directory 'steps\F\attempt-1\outcome.txt') -Raw) -match 'failed') 'no outcome in the first attempt folder'
+    Assert-That ((Get-Content (Join-Path $run.Directory 'steps\F\attempt-1\qa-step-outcome.txt') -Raw) -match 'failed') 'no outcome in the first attempt folder'
+}
+
+Test-Case 'a window that is not there is recorded as absent, with what was already sent' {
+    $run = Open-Run (New-RunFolder)
+    $pad = Pad
+    try { [void](Invoke-QaStep -Run $run -Id 'A' -Body { Send-QaKeys -Target $pad -Keys 'enter'; [void](Find-QaWindow -ProcessName 'PRIVON' -TitlePattern 'no such') }) } catch {}
+    $state = Get-QaStepState $run 'A'
+    Assert-That ($state.status -eq 'absent' -and $state.inputs -eq 1) "$($state.status) inputs=$($state.inputs)"
+    Assert-That ((Invoke-QaStep -Run $run -Id 'A' -Body { }) -eq 'absent') 'rerun without being asked'
+    Close-QaRun $run
+    Assert-That ((Get-QaStepState (Open-Run $run.Directory) 'A').inputs -eq 1) 'the count was not kept'
+}
+Test-Case 'the outcome file does not write over what the step itself left' {
+    $run = Open-Run (New-RunFolder)
+    [void](Invoke-QaStep -Run $run -Id 'O' -Body { param($evidence) Set-Content -LiteralPath (Join-Path $evidence 'outcome.txt') -Value 'mine' })
+    Assert-That ((Get-Content -LiteralPath (Join-Path $run.Directory 'steps\O\attempt-1\outcome.txt')) -eq 'mine') 'overwritten'
 }
 
 if ($script:failures -gt 0) { Write-Host "$($script:failures) failed"; exit 1 }

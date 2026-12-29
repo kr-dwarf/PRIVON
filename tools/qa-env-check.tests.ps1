@@ -73,14 +73,60 @@ try {
         Assert-That ($result.Keep.Count -eq 1 -and ($result.Lines -join ' ') -match 'cannot be read') ($result.Lines -join ' | ')
     }
 
-    Test-Case 'with -Execute the recorded process is stopped, through the handle that was checked' {
+    Test-Case 'the registration file is written only with -Execute' {
+        . $tool -DefineOnly
+        $file = Join-Path ([IO.Path]::GetTempPath()) ('qa-env-reg-' + [Guid]::NewGuid().ToString('N') + '.csv')
+        New-GoneRecord | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $file
+        $before = (Get-FileHash -LiteralPath $file).Hash
+        Save-QaRegistry -Keep @() -Path $file -Execute $false
+        Assert-That ((Test-Path -LiteralPath $file) -and (Get-FileHash -LiteralPath $file).Hash -eq $before) 'a dry run wrote'
+        Save-QaRegistry -Keep @(New-GoneRecord) -Path $file -Execute $true
+        Assert-That (@(Import-Csv $file).Count -eq 1) 'not written'
+        Save-QaRegistry -Keep @() -Path $file -Execute $true
+        Assert-That (-not (Test-Path -LiteralPath $file)) 'an empty registration was left'
+    }
+
+    # A stand-in for the process object shows what is done to it and in which order.
+    function New-FakeProcess {
+        $fake = New-Object psobject
+        $fake | Add-Member -MemberType ScriptProperty -Name Handle -Value { [void]$script:log.Add('handle'); 1 }
+        $fake | Add-Member -MemberType ScriptMethod -Name CloseMainWindow -Value { [void]$script:log.Add('close'); $false }
+        $fake | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) $script:log.Contains('kill') }
+        $fake | Add-Member -MemberType ScriptMethod -Name Kill -Value { [void]$script:log.Add('kill') }
+        $fake
+    }
+    function Invoke-FakeCleanup([string]$Name) {
+        . $tool -DefineOnly
+        $script:log = New-Object Collections.ArrayList
+        $script:fake = New-FakeProcess
+        $script:record = New-GoneRecord
+        $script:record.Name = $Name; $script:record.Session = $mySession; $script:record.OwnerSid = $mySid
+        function Get-Process { param($Id, $ErrorAction) [void]$script:log.Add('get'); $script:fake }
+        function Stop-Process { [void]$script:log.Add('stop-by-pid') }
+        function Facts($p) { [void]$script:log.Add('facts'); [pscustomobject]@{ Pid = 999999; StartUtc = $script:record.StartUtc; Session = $mySession; OwnerSid = $mySid; Name = $script:record.Name; Path = $script:record.Path } }
+        Invoke-QaCleanup -Records @($script:record) -Execute $true
+    }
+    Test-Case 'the process is stopped through the object that was checked, its handle taken first' {
+        $result = Invoke-FakeCleanup 'PRIVON'
+        Assert-That (($script:log -join ',') -eq 'get,handle,facts,close,kill') ($script:log -join ',')
+        Assert-That ($result.Keep.Count -eq 0) "kept $($result.Keep.Count)"
+    }
+    Test-Case 'Notepad, or any other kind of process QA does not start, is never stopped even when every fact matches' {
+        foreach ($name in 'Notepad', 'explorer', 'chrome') {
+            $result = Invoke-FakeCleanup $name
+            Assert-That (($script:log -join ',') -notmatch 'close|kill') "${name}: $($script:log -join ',')"
+            Assert-That ($result.Keep.Count -eq 1 -and ($result.Lines -join ' ') -match 'REFUSED') ($result.Lines -join ' | ')
+        }
+        . $tool -DefineOnly
+        Assert-That ((Test-QaOwnProcessName 'PRIVON') -and (Test-QaOwnProcessName 'powershell') -and -not (Test-QaOwnProcessName 'Notepad')) 'the list is wrong'
+    }
+
+    Test-Case 'with -Execute a recorded process is really stopped' {
         . $tool -DefineOnly
         $child = New-Sleeper
         $result = Invoke-QaCleanup -Records @((New-Record $child), (New-GoneRecord)) -Execute $true
         Assert-That ($child.WaitForExit(15000)) 'still running'
         Assert-That ($result.Keep.Count -eq 0) "kept $($result.Keep.Count)"
-        $text = Get-Content -LiteralPath $tool -Raw
-        Assert-That ($text -notmatch 'Stop-Process') 'a process is still stopped by its number'
     }
 } finally {
     foreach ($p in $script:started) { try { if (-not $p.HasExited) { $p.Kill() } } catch {} }
