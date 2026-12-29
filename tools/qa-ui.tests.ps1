@@ -136,8 +136,18 @@ Test-Case 'a resumed long wait waits only what is left' {
     $run = Open-QaRun -Directory $dir
     Start-QaWaitRecord -Run $run -Name 'L1-off'
     $script:clock = $script:clock.AddSeconds(500)   # the session stopped during the wait
-    Wait-QaElapsed -Run (Open-QaRun -Directory $dir) -Name 'L1-off' -Seconds 720
+    $done = Wait-QaElapsed -Run (Open-QaRun -Directory $dir) -Name 'L1-off' -Seconds 720
+    Assert-That $done 'not done'
     Assert-That ($script:slept -eq 220000) "slept $($script:slept) ms"
+}
+
+Test-Case 'a wait longer than one call returns in slices and finishes at the same moment' {
+    $dir = New-RunFolder
+    $run = Open-QaRun -Directory $dir
+    $first = Wait-QaElapsed -Run $run -Name 'L2-off' -Seconds 720 -SliceSeconds 480
+    Assert-That ($first -eq $false -and $script:slept -eq 480000) "first: $first, slept $($script:slept)"
+    $second = Wait-QaElapsed -Run (Open-QaRun -Directory $dir) -Name 'L2-off' -Seconds 720 -SliceSeconds 480
+    Assert-That ($second -eq $true -and $script:slept -eq 720000) "second: $second, slept $($script:slept)"
 }
 
 if ($script:failures -gt 0) { Write-Host "$($script:failures) failed"; exit 1 }

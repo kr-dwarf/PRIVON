@@ -1,7 +1,7 @@
 # QA 환경 운영안
 
 PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영안이다. 새로운 하네스를 만들지 않는다. 기존 테스트, Windows 기본 기능,
-그리고 네 개의 작은 보조 스크립트(`tools/qa-stage.ps1` 전달, `tools/qa-verify.ps1` 전달물 검증, `tools/qa-env-check.ps1` 환경 점검·프로세스 등록/정리, `tools/qa-review.ps1` 돌아온 결과의 읽기 전용 대조)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
+그리고 작은 보조 스크립트(`tools/qa-stage.ps1` 전달, `tools/qa-verify.ps1` 전달물 검증, `tools/qa-env-check.ps1` 환경 점검·프로세스 등록/정리, `tools/qa-ui.ps1` 입력 가드·이어 하기, `tools/qa-ui-probe.ps1` 가드 확인, `tools/qa-review.ps1` 돌아온 결과의 읽기 전용 대조)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
 
 ## 1. 원칙
 
@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -Zi
 - **첨부는 문서만:** `-Handoff`·`-Attach`는 `.md`·`.txt`·`.csv`·`.json`만 받고, 진단 로그·링크·교환 폴더 안의 파일은 거부한다. 대문자 `INPUT:`이 있는 줄이나 `input:`으로 시작하는 줄이 정해진 형태가 아니면 중단한다.
 - **지시서와 그것이 쓰는 파일은 함께 반출한다.** 지시서는 [qa-handoff-template.md](qa-handoff-template.md)를 따르고, QA가 읽어야 하는 파일을 `INPUT: <파일 이름>` 줄로 선언한다. 선언한 파일이 반출 목록에 없으면 `qa-stage.ps1`이 폴더를 만들지 않고 중단한다. 지시서와 첨부는 `in\`에 들어가고 BASELINE에 해시가 남는다(따로 손으로 복사하지 않는다. 손으로 넣은 파일은 `qa-verify.ps1`이 거부한다).
 
-- 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `tools\qa-verify.ps1`, `tools\qa-env-check.ps1`, 참고용 `HASHES.txt`)와 `out\`.
+- 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `tools\qa-verify.ps1`·`qa-env-check.ps1`·`qa-ui.ps1`·`qa-ui-probe.ps1`, 참고용 `HASHES.txt`)와 `out\`.
 - 스크립트는 ZIP과 `.sha256`의 일치, ZIP 안 금지 파일(master.key, PDB, 테스트 바이너리, 진단 로그, `*.bin`)을 반출 전에 검사하고, 복사 후 모든 파일의 해시를 원본과 대조한다. 기존 `<label>` 폴더는 덮어쓰지 않는다.
 - **reparse point(junction/symlink) 차단:** 교환 폴더 경로의 어디든 reparse point이면 중단하고, 복사된 트리에 reparse point가 있어도 중단한다.
 - **접근 권한:** `in\`은 QA 계정에 읽기 전용(소유자·Administrators·SYSTEM만 전체 권한, 상속 제거), `out\`은 QA 계정에 수정 권한. 결과 ACL을 화면에 출력한다.
@@ -145,9 +145,27 @@ QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름�
 ## 7. UI 조작 안전 (트레이·오클릭 방지)
 
 - 클릭 전에 대상 창 제목과 요소 이름을 확인하고, 다르면 조작하지 않는다(UI Automation `Invoke`/`Toggle`도 같다).
-- 트레이 메뉴는 마우스 대신 키보드로 연다: `Win+B` → 방향키로 PRIVON 아이콘 → `Enter`(또는 메뉴 키/`Shift+F10`) → 방향키·`Enter`. 이 절차로 열 수 없으면 사람이 직접 열고 줄 문구를 기록한다.
+- 트레이 메뉴는 마우스 대신 키보드로 연다: `Win+B` → 방향키로 PRIVON 아이콘 → `Enter`(또는 메뉴 키/`Shift+F10`) → 방향키·`Enter`. 이 절차로 열 수 없으면 사람이 직접 열고 줄 문구를 기록한다. **시작하기 전에 `Esc`를 보내 "초기화"하지 않는다.**
 - 지원 앱(ChatGPT 등)에는 입력·붙여넣기·전송을 하지 않는다. 합성 문자열은 클립보드에만 둔다.
 - 설정 앱·브라우저는 필요한 화면만 열고 읽은 뒤 닫는다.
+
+### 7-1. 자동 입력은 가드를 거친다 (`tools/qa-ui.ps1`)
+
+QA AI의 터미널이 전경일 때 조작 스크립트가 보낸 `Esc`가 QA AI의 실행을 끊어, 회차가 사람이 알아챌 때까지 멈춘 일이 반복됐다(co5r, ext033co1). 그래서:
+
+- QA 스크립트는 `. in\tools\qa-ui.ps1`을 불러 **그 함수로만** 입력한다. `SendInput`을 직접 부르지 않는다.
+  - 키·글자: `New-QaTarget`으로 창의 신원(핸들·PID·프로세스 시작 시각·창 클래스·제목)을 잡고 `Send-QaKeys`/`Send-QaText`. 보내는 순간 그 창이 전경이 아니면 **아무것도 보내지 않고** `INVALID ATTEMPT`.
+  - Windows 자체가 받는 조합(`Win+B`, `Win+D`)만 `Send-QaShellKeys`. 터미널이 전경이면 거부한다(먼저 마우스로 바탕 화면·QA 창을 앞에 둔다).
+  - 클릭: `Invoke-QaClick`. 그 좌표의 창이 대상 프로세스의 것이 아니면 누르지 않는다.
+  - 터미널·셸·에이전트와 스크립트를 띄운 프로세스의 창은 대상이 될 수 없다.
+- 자동 입력을 시작하기 전에 한 번 `in\tools\qa-ui-probe.ps1 -Out out\evidence\ui-probe.txt`를 실행한다. `GUARD: PASS`가 아니면 자동 입력을 하지 않는다(`BLOCKED`).
+
+### 7-2. 중단과 이어 하기
+
+- 회차는 `Open-QaRun`·`Invoke-QaStep`으로 감싼다. 끝난 단계(`done`)는 다시 실행하지 않는다. 실행 중에 세션이 끊긴 단계는 다음 실행 때 `interrupted`로 남고 **새 시도 폴더**에서 다시 한다. 앞 시도가 남긴 것은 지우지 않는다. `failed`·`invalid`는 그대로 두며 다시 하려면 `-Retry`로 분명히 한다. 판정은 최초 결과로 한다.
+- 이어 하기 전에 `qa-env-check.ps1`로 남은 프로세스·저장소 상태를 확인한다.
+- 긴 대기는 `Wait-QaElapsed`(호출 제한보다 길면 `-SliceSeconds`)로 한다. 처음 시작한 시각부터 세므로 중간에 끊겨도 남은 시간만 기다린다.
+- 중단의 원인을 **도구(입력)**, **자원(메모리 부족 등 에이전트·OS가 작업을 끝냄)**, **사용자**, **제품**으로 나눠 적는다. 앞의 셋은 제품 결과(FAIL)가 아니다. 단계마다 남는 여유 메모리(`run-state.json`)를 함께 본다.
 
 ## 8. 성능 측정 (기존 방법 유지 — Controller 수용)
 
