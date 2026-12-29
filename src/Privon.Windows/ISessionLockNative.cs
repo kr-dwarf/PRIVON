@@ -32,11 +32,16 @@ internal interface ISessionLockNative
 
     bool PostShutdown(nint hwnd);
 
+    /// <summary>0.6.0: asks to be told when the computer is about to sleep or hibernate. <paramref name="suspending"/> is called on a system thread, before
+    /// the computer suspends.</summary>
+    bool RegisterSuspendNotification(Action suspending, out int win32Error);
+
+    void UnregisterSuspendNotification();
+
     /// <summary>Blocks until the next message the owner thread's window queue receives, already
     /// classified (see <see cref="SessionLockMessageKind"/>) -- <see cref="SessionLockMessageKind.Locked"/>
-    /// only for a <c>WM_WTSSESSION_CHANGE</c> message whose <c>wParam</c> is exactly
-    /// <c>WTS_SESSION_LOCK</c> (0x7); every other WTS reason code (including <c>WTS_SESSION_UNLOCK</c>,
-    /// 0x8) classifies as <see cref="SessionLockMessageKind.Other"/> and is silently ignored by the
-    /// caller.</summary>
+    /// for a <c>WM_WTSSESSION_CHANGE</c> that takes the session away from the user (lock, console or remote
+    /// disconnect, logoff); every other WTS reason code (including unlock and connect) classifies as
+    /// <see cref="SessionLockMessageKind.Other"/> and is silently ignored by the caller.</summary>
     SessionLockMessageKind WaitForNextMessage(nint hwnd);
 }

@@ -25,7 +25,12 @@ internal sealed class Win32SessionLockNative : ISessionLockNative
     private const uint ShutdownMessageId = WM_APP + 1;
     private const uint WM_WTSSESSION_CHANGE = 0x02B1;
     private const uint NOTIFY_FOR_THIS_SESSION = 0x0;
+    private const nint WTS_CONSOLE_DISCONNECT = 0x2;
+    private const nint WTS_REMOTE_DISCONNECT = 0x4;
+    private const nint WTS_SESSION_LOGOFF = 0x6;
     private const nint WTS_SESSION_LOCK = 0x7;
+    private const uint DEVICE_NOTIFY_CALLBACK = 2;
+    private const uint PBT_APMSUSPEND = 0x0004;
     private static readonly nint HwndMessage = new(-3);
 
     // Kept alive as an instance field for this object's entire lifetime -- a WNDPROC delegate
@@ -33,6 +38,9 @@ internal sealed class Win32SessionLockNative : ISessionLockNative
     // registered (same WndProc-delegate-lifetime finding Win32ClipboardMonitorNative already
     // documents).
     private readonly NativeMethods.WndProc _wndProc;
+    // kept alive for as long as the system may call it
+    private NativeMethods.DeviceNotifyCallbackRoutine? _powerCallback;
+    private nint _powerRegistration;
 
     public Win32SessionLockNative()
     {
@@ -114,9 +122,42 @@ internal sealed class Win32SessionLockNative : ISessionLockNative
         NativeMethods.TranslateMessage(ref msg);
         NativeMethods.DispatchMessageW(ref msg);
 
-        if (msg.message == ShutdownMessageId) return SessionLockMessageKind.Shutdown;
-        if (msg.message == WM_WTSSESSION_CHANGE && msg.wParam == WTS_SESSION_LOCK) return SessionLockMessageKind.Locked;
+        return Classify(msg.message, msg.wParam);
+    }
+
+    internal static SessionLockMessageKind Classify(uint message, nint wParam)
+    {
+        if (message == ShutdownMessageId) return SessionLockMessageKind.Shutdown;
+        if (message == WM_WTSSESSION_CHANGE && wParam is WTS_SESSION_LOCK or WTS_CONSOLE_DISCONNECT or WTS_REMOTE_DISCONNECT or WTS_SESSION_LOGOFF)
+            return SessionLockMessageKind.Locked;
         return SessionLockMessageKind.Other;
+    }
+
+    // A callback rather than a window message: a message-only window receives no power broadcast, and the callback runs before the computer suspends.
+    public bool RegisterSuspendNotification(Action suspending, out int win32Error)
+    {
+        _powerCallback = (_, type, _) =>
+        {
+            if (type == PBT_APMSUSPEND)
+            {
+                try { suspending(); }
+                catch { /* never let anything escape into the system's callback */ }
+            }
+
+            return 0;
+        };
+        var parameters = new NativeMethods.DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS { Callback = Marshal.GetFunctionPointerForDelegate(_powerCallback) };
+        uint error = NativeMethods.PowerRegisterSuspendResumeNotification(DEVICE_NOTIFY_CALLBACK, ref parameters, out _powerRegistration);
+        win32Error = unchecked((int)error);
+        if (error != 0) _powerRegistration = 0;
+        return error == 0;
+    }
+
+    public void UnregisterSuspendNotification()
+    {
+        if (_powerRegistration == 0) return;
+        NativeMethods.PowerUnregisterSuspendResumeNotification(_powerRegistration);
+        _powerRegistration = 0;
     }
 
     private static class NativeMethods
@@ -201,5 +242,21 @@ internal sealed class Win32SessionLockNative : ISessionLockNative
 
         [DllImport("Wtsapi32.dll", SetLastError = true)]
         public static extern bool WTSUnRegisterSessionNotification(nint hWnd);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        public delegate uint DeviceNotifyCallbackRoutine(nint context, uint type, nint setting);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS
+        {
+            public nint Callback;
+            public nint Context;
+        }
+
+        [DllImport("powrprof.dll")]
+        public static extern uint PowerRegisterSuspendResumeNotification(uint flags, ref DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS recipient, out nint registrationHandle);
+
+        [DllImport("powrprof.dll")]
+        public static extern uint PowerUnregisterSuspendResumeNotification(nint registrationHandle);
     }
 }
