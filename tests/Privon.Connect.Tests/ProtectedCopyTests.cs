@@ -92,16 +92,17 @@ public sealed class ProtectedCopyTests
     }
 
     [Fact]
-    public void F4_a_write_that_does_not_read_back_removes_the_copy()
+    public void F4_a_file_that_does_not_read_back_fails_the_copy()
     {
         var files = Sample();
         files.CorruptOnWrite = $@"{Copy}\sub\b.md";
 
         var result = Create(files);
 
-        Assert.Equal(CopyFailure.WriteFailed, result.Failure);
+        Assert.Equal((CopyFailure.WriteFailed, 1), (result.Failure, result.NotRemoved));
         Assert.Null(result.Manifest);
-        Assert.DoesNotContain(files.Files, f => f.StartsWith(Copy, StringComparison.OrdinalIgnoreCase));
+        // what PRIVON wrote is removed; the file that no longer holds it is left for the user to look at
+        Assert.Equal([$@"{Copy}\sub\b.md"], files.Files.Where(f => f.StartsWith(Copy, StringComparison.OrdinalIgnoreCase)));
     }
 
     [Fact]

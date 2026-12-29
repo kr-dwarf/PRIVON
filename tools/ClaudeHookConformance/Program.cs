@@ -64,6 +64,16 @@ internal sealed class Disk : IWorkspaceFiles
 
     public bool IsLink(string path) => (Directory.Exists(path) ? (FileSystemInfo)new DirectoryInfo(path) : new FileInfo(path)).LinkTarget is not null;
 
+    // as the product tells it: only "not found" and an impossible name are "nothing there"; anything else throws and blocks
+    public PathState State(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.Directory) != 0 ? PathState.Directory : PathState.File; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or ArgumentException or NotSupportedException or PathTooLongException) { return PathState.Missing; }
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 123 or 161 or 267) { return PathState.Missing; }
+    }
+
+    public string? LinkTarget(string path) => (Directory.Exists(path) ? (FileSystemInfo)new DirectoryInfo(path) : new FileInfo(path)).LinkTarget;
+
     public long FileLength(string path) => new FileInfo(path).Length;
 
     public IReadOnlyList<WorkspaceEntry> List(string directory) =>
@@ -74,7 +84,9 @@ internal sealed class Disk : IWorkspaceFiles
 
     public void CreateDirectory(string path) => throw new NotSupportedException();
 
-    public void WriteNewFile(string path, byte[] content) => throw new NotSupportedException();
+    public string? WriteNewFile(string path, byte[] content) => throw new NotSupportedException();
 
-    public void DeleteFile(string path) => throw new NotSupportedException();
+    public string PhysicalPath(string path) => throw new NotSupportedException();
+
+    public bool DeleteWrittenFile(WrittenFile file) => throw new NotSupportedException();
 }

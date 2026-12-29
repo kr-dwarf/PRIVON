@@ -12,12 +12,14 @@
     return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  // Every path that does not end in a clear "allowed" leaves the paste blocked.
-  function createPasteHandler({ hash, ask, insert, notify, isTrusted = (event) => event.isTrusted }) {
+  // Every path that does not end in a clear "allowed" leaves the paste blocked. Switched off, the page is left to itself: a script already in
+  // an open page stays there after it is unregistered. "place" notes where the paste was aimed; the answer comes later, and by then the user or
+  // the page may have moved on.
+  function createPasteHandler({ hash, ask, insert, notify, isTrusted = (event) => event.isTrusted, isOn = () => true, place = () => () => true }) {
     let busy = false;
 
     return async function onPaste(event) {
-      if (!isTrusted(event)) return;
+      if (!isTrusted(event) || !isOn()) return;
       const data = event.clipboardData;
       const text = data ? data.getData("text/plain") : "";
       // a copied picture can carry markup too: with a file on the clipboard and no plain text, it is left to the page
@@ -34,6 +36,7 @@
       }
       if (busy) return;
       busy = true;
+      const stillThere = place(target);
       try {
         let allowed = false;
         try {
@@ -43,6 +46,7 @@
         }
 
         if (!allowed) notify("blocked");
+        else if (!stillThere()) notify("moved");
         else if (!insert(target, text)) notify("failed");
       } finally {
         busy = false;

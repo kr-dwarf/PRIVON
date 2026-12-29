@@ -3,8 +3,10 @@ using System.Text.Json.Nodes;
 
 namespace Privon.Connect;
 
-/// <summary>NeedsRepair: PRIVON's hooks are there but point to another copy or were changed. HooksDisabled: the file switches every hook off.</summary>
-public enum ClaudeConnection { NotConnected, Connected, NeedsRepair, HooksDisabled, Unreadable }
+/// <summary>What the user settings file says, which is all PRIVON can see: not whether Claude Code runs the hooks. NeedsRepair: PRIVON's hooks
+/// are there but point to another copy or were changed. HooksDisabled: the file switches every hook off. FileMentionsKept: the hooks are as
+/// written, and the user's own value leaves "@" files to the prompt check alone.</summary>
+public enum ClaudeConnection { NotConnected, Connected, NeedsRepair, HooksDisabled, Unreadable, FileMentionsKept }
 
 /// <summary>Adds and removes PRIVON's two hooks in a Claude Code user settings file, leaving everything else as it was. A file that is not plain
 /// JSON is never rewritten.</summary>
@@ -48,7 +50,8 @@ public static class ClaudeSettings
             if (matcher != (name == "PreToolUse" ? ToolMatcher : null)) return ClaudeConnection.NeedsRepair;
         }
 
-        return ClaudeConnection.Connected;
+        if (root["env"] is not JsonObject env || env[FileMentionsSetting] is not { } mentions) return ClaudeConnection.NeedsRepair;
+        return mentions is JsonValue value && value.TryGetValue<string>(out var set) && set == "1" ? ClaudeConnection.Connected : ClaudeConnection.FileMentionsKept;
     }
 
     private static JsonObject Handler(string executablePath) => new()

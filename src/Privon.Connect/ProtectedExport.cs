@@ -38,7 +38,7 @@ public static class ProtectedExport
         if (manifest.Version != CopyManifest.CurrentVersion || !files.DirectoryExists(manifest.CopyRoot)) return ExportResult.Failed(ExportFailure.CopyMissing);
         if (!PathRules.IsPlainLocal(files, destination) || !PathRules.IsPlainLocal(files, manifest.CopyRoot)) return ExportResult.Failed(ExportFailure.FolderNotAllowed);
         foreach (var root in knownRoots.Append(manifest.CopyRoot).Append(manifest.SourceRoot))
-            if (PathRules.Overlap(destination, root)) return ExportResult.Failed(ExportFailure.FolderNotAllowed);
+            if (PathRules.Overlap(files, destination, root)) return ExportResult.Failed(ExportFailure.FolderNotAllowed);
         if (files.FileExists(destination) || (files.DirectoryExists(destination) && files.List(destination).Count > 0))
             return ExportResult.Failed(ExportFailure.DestinationNotEmpty);
 
@@ -49,8 +49,9 @@ public static class ProtectedExport
         var pattern = ProtectedCopy.TokenPattern(manifest.Letters);
         var target = PathRules.Full(destination);
         var copy = PathRules.Full(manifest.CopyRoot);
-        var written = new List<string>();
-        int restored = 0, level3 = 0, inLinks = 0, changed = 0, unknown = 0, skipped = 0, count = 0;
+        var written = new List<WrittenFile>();
+        int restored = 0, level3 = 0, inLinks = 0, changed = 0, unknown = 0, skipped = 0, count = 0, leftPartial = 0;
+        long total = 0;
 
         try
         {
@@ -61,11 +62,13 @@ public static class ProtectedExport
             {
                 foreach (var entry in files.List(pending.Pop()).OrderBy(e => e.FullPath, StringComparer.OrdinalIgnoreCase))
                 {
-                    if (entry.IsLink || (entry.IsDirectory && ProtectedCopy.IsHistoryOrSettingsFolder(entry.Name))) { skipped++; continue; }
+                    if (entry.IsLink || PathRules.ReachesDevice(entry.FullPath) || (entry.IsDirectory && ProtectedCopy.IsHistoryOrSettingsFolder(entry.Name))) { skipped++; continue; }
                     if (entry.IsDirectory) { pending.Push(entry.FullPath); continue; }
-                    if (++count > ProtectedCopy.MaxFiles || entry.Length > ProtectedCopy.MaxTotalBytes) return Abort(ExportFailure.TooManyFiles);
+                    // the same limits as a copy, so what is read into memory stays bounded
+                    if (++count > ProtectedCopy.MaxFiles || (total += entry.Length) > ProtectedCopy.MaxTotalBytes) return Abort(ExportFailure.TooManyFiles);
 
                     var bytes = files.ReadAllBytes(entry.FullPath);
+                    if ((total += Math.Max(0, bytes.LongLength - entry.Length)) > ProtectedCopy.MaxTotalBytes) return Abort(ExportFailure.TooManyFiles);
                     var output = bytes;
                     if (bytes.LongLength <= TextFiles.MaxBytes && TextFiles.TryDecode(bytes, out var text, out var kind))
                     {
@@ -88,13 +91,20 @@ public static class ProtectedExport
                     }
 
                     var path = Path.Combine(target, Path.GetRelativePath(copy, entry.FullPath));
-                    files.CreateDirectory(Path.GetDirectoryName(path)!);
-                    if (files.FileExists(path)) return Abort(ExportFailure.WriteFailed);
-                    written.Add(path);   // before the write: a write that fails part-way is removed too
-                    files.WriteNewFile(path, output);
+                    var folder = Path.GetDirectoryName(path)!;
+                    files.CreateDirectory(folder);
+                    // a link put on the way after the run started would send the values somewhere else
+                    if (!PathRules.IsPlainLocal(files, folder) || files.FileExists(path)) return Abort(ExportFailure.WriteFailed);
+                    var owner = files.WriteNewFile(path, output);   // a failed write removes its own part; a file already there is not ours
+                    written.Add(new WrittenFile(path, TextFiles.Sha256(output), owner));
                     if (!files.ReadAllBytes(path).AsSpan().SequenceEqual(output)) return Abort(ExportFailure.WriteFailed);
                 }
             }
+        }
+        catch (PartialFileLeftException)
+        {
+            leftPartial = 1;
+            return Abort(ExportFailure.WriteFailed);
         }
         catch (Exception)
         {
@@ -105,7 +115,7 @@ public static class ProtectedExport
 
         ExportResult Abort(ExportFailure failure)
         {
-            return ExportResult.Failed(failure) with { NotRemoved = ProtectedCopy.Remove(files, written) };
+            return ExportResult.Failed(failure) with { NotRemoved = leftPartial + ProtectedCopy.Remove(files, written) };
         }
     }
 

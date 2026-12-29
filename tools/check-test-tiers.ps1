@@ -146,6 +146,12 @@ if ($t1 -contains 'Privon.App.Tests') {
     }
 }
 
+# A class a workflow picks by name must exist: a filter that matches nothing runs no test.
+foreach ($m in [regex]::Matches($managed, 'FullyQualifiedName~([A-Za-z0-9_]+)')) {
+    $class = $m.Groups[1].Value
+    if (-not ($allClasses['Privon.App.Tests'] -contains $class)) { Add-Problem "windows-managed-tests.yml selects tests of '$class', which is no test class" }
+}
+
 # 6. regression guards exist and are not excluded
 foreach ($guard in $guards) {
     $runs = if ($guard.Tier -eq 'T0') { $t0 } else { $t1 }

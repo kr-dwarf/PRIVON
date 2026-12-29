@@ -9,6 +9,9 @@ public delegate IReadOnlyList<CandidatePolicyDecision> SensitiveScanner(string t
 
 public sealed record WorkspaceEntry(string Name, string FullPath, bool IsDirectory, bool IsLink, long Length);
 
+/// <summary>What is at a path. "Cannot be told" is not one of these: it is an exception, never "nothing there".</summary>
+public enum PathState { Missing, File, Directory }
+
 /// <summary>The files a connection works on. The app implements it over the disk; tests implement it in memory.</summary>
 public interface IWorkspaceFiles
 {
@@ -19,6 +22,13 @@ public interface IWorkspaceFiles
     /// <summary>True for a symbolic link, junction or other reparse point.</summary>
     bool IsLink(string path);
 
+    /// <summary>What is there, throwing when that cannot be told (the yes/no questions above answer "no" then). A name Windows would never
+    /// accept is <see cref="PathState.Missing"/>: nothing can be there.</summary>
+    PathState State(string path);
+
+    /// <summary>Where a link points, as stored in it, without following it. Null when the path is no link.</summary>
+    string? LinkTarget(string path);
+
     long FileLength(string path);
 
     /// <summary>The immediate children of a directory.</summary>
@@ -28,11 +38,26 @@ public interface IWorkspaceFiles
 
     void CreateDirectory(string path);
 
-    /// <summary>Writes a file that must not exist yet. Throws when it does.</summary>
-    void WriteNewFile(string path, byte[] content);
+    /// <summary>Where a path really is: substituted and mapped drives followed, so a network folder starts with two separators. Parts that do
+    /// not exist yet are kept as written. Throws when Windows cannot tell.</summary>
+    string PhysicalPath(string path);
 
-    void DeleteFile(string path);
+    /// <summary>Writes a file that must not exist yet, at the place the path names, and reads it back before letting go of it. Throws when the
+    /// file exists, would be created elsewhere or does not read back. A call that fails removes what it created and nothing else;
+    /// <see cref="PartialFileLeftException"/> when even that could not be removed. Returns the mark that tells this file from any other, or
+    /// null where the file system gives none: such a file is never removed again, because it cannot be shown to be this one.</summary>
+    string? WriteNewFile(string path, byte[] content);
+
+    /// <summary>Removes the file only when it is shown to be the one this run created -- its mark -- and still holds what was written. The same
+    /// content at the same path is not proof. False when it stays: ownership cannot be told, or it could not be removed.</summary>
+    bool DeleteWrittenFile(WrittenFile file);
 }
+
+/// <summary>A write failed and the part it had stored could not be removed again.</summary>
+public sealed class PartialFileLeftException(string message) : IOException(message);
+
+/// <summary>A file a run created, with what it takes to know it again, so that a later cleanup never removes something else.</summary>
+public sealed record WrittenFile(string Path, string Sha256, string? Owner);
 
 public enum TextKind { Utf8, Utf8Bom, Utf16Little, Utf16Big }
 
@@ -95,11 +120,13 @@ public static class PathRules
     /// <summary>True when either folder is the other or contains it.</summary>
     public static bool Overlap(string left, string right) => IsSameOrInside(left, right) || IsSameOrInside(right, left);
 
-    /// <summary>A local, fully qualified path with no link anywhere on the way to it. Network and device paths are refused.</summary>
+    /// <summary>A local, fully qualified path with no link anywhere on the way to it. Network and device paths are refused, also when a drive
+    /// letter stands for one.</summary>
     public static bool IsPlainLocal(IWorkspaceFiles files, string path)
     {
         ArgumentNullException.ThrowIfNull(files);
-        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal)) return false;
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || IsShare(path)) return false;
+        if (Physical(files, path) is not { } real || IsShare(real)) return false;
         for (var current = Full(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
         {
             if ((files.DirectoryExists(current) || files.FileExists(current)) && files.IsLink(current) && Path.GetDirectoryName(current) is not null) return false;
@@ -107,4 +134,29 @@ public static class PathRules
 
         return true;
     }
+
+    /// <summary>True when an ordinary path to this place reaches a device and not the file. A file can still carry such a name (Git Bash and
+    /// others can make one), and then what it holds cannot be checked or copied this way. Which names are devices differs between Windows
+    /// versions, so Windows is asked.</summary>
+    public static bool ReachesDevice(string fullPath) => Path.GetFullPath(fullPath).StartsWith(@"\\.\", StringComparison.Ordinal);
+
+    private static bool IsShare(string path) => path.Length > 1 && path[0] is '\\' or '/' && path[1] is '\\' or '/';
+
+    /// <summary>Null when the real place cannot be told.</summary>
+    public static string? Physical(IWorkspaceFiles files, string path)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        try
+        {
+            return files.PhysicalPath(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary><see cref="Overlap(string, string)"/> as written and where the folders really are.</summary>
+    public static bool Overlap(IWorkspaceFiles files, string left, string right) =>
+        Overlap(left, right) || (Physical(files, left) is { } a && Physical(files, right) is { } b && Overlap(a, b));
 }

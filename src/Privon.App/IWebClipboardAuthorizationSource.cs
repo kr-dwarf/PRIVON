@@ -35,3 +35,14 @@ internal interface IWebClipboardAuthorizationSource
 {
     Task<WebClipboardAuthorization?> AuthorizeAsync(ForegroundTargetSnapshot foreground);
 }
+
+/// <summary>PRE06: one decision, and -- for a refusal -- whether it came from a state that was still changing, so that asking again shortly may be answered
+/// differently. <see cref="MayAskAgain"/> is never an authorization.</summary>
+internal readonly record struct WebClipboardAuthorizationAttempt(WebClipboardAuthorization? Authorization, bool MayAskAgain);
+
+/// <summary>PRE06: implemented beside <see cref="IWebClipboardAuthorizationSource"/> by a source that can tell the two refusals apart. A source without it is
+/// never asked again.</summary>
+internal interface IWebClipboardAuthorizationAttemptSource
+{
+    Task<WebClipboardAuthorizationAttempt> AttemptAsync(ForegroundTargetSnapshot foreground);
+}
