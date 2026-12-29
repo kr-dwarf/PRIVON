@@ -17,8 +17,10 @@ Rules it enforces:
     window of the same process in front and hands it the keys. That window counts only if it is invisible and of the same process.
   - Alt+F4 is not sent to the shell, a menu or Notepad.
   - Notepad gets input only while it shows a file this run made with New-QaNoteFile (the name carries a random part, so an older tab
-    cannot pass for it): no key, text or click otherwise, no menu or closing chord ever, and nothing in it is clicked. Such a tab is
-    closed only with Close-QaNoteTab, once saved. Tabs that were already there are not typed into, saved or closed.
+    cannot pass for it): no key, text or click otherwise, and of keys only the editing ones below - nothing that opens a menu, closes
+    or changes the tab - and nothing in it is clicked. Such a tab is closed only with Close-QaNoteTab, once saved; its name is given up
+    before Ctrl+W goes, because Notepad's title follows a moment after the key. Tabs that were already there are not typed into, saved
+    or closed.
   - A click is made only when the point belongs to the target window itself.
   - A step that finished is never run again. A step that was running when the session ended is marked "interrupted" and runs as a new
     attempt; what the earlier attempt left stays where it is. One driver at a time holds a run.
@@ -37,7 +39,7 @@ $script:QaExtendedVk = @(0x5B, 0x24, 0x23, 0x25, 0x26, 0x27, 0x28, 0x5D)
 # closing one of these closes the desktop, the taskbar or a menu's host (Alt+F4 on the desktop asks to shut Windows down)
 $script:QaShellClasses = @('Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Progman', 'WorkerW', 'TopLevelWindowForOverflowXamlIsland', 'Xaml_WindowedPopupClass')
 $script:QaMenuOwners = @('PRIVON', 'Privon.App')          # the one menu that needs the allowance: PRIVON's tray menu (a WinForms popup)
-$script:QaNoteNames = @{}          # the files New-QaNoteFile made: the only tabs of Notepad that get input
+$script:QaNoteNames = @{}          # the files New-QaNoteFile made: the only tabs of Notepad that get input ($false: closed, given up)
 $script:QaInputs = 0               # inputs delivered so far
 
 # ---- what touches Windows: replaced by the tests, and compiled only when first used -------------------------------------------------
@@ -222,7 +224,7 @@ function New-QaMenuTarget {
 }
 
 function Test-QaOwnNoteTitle([string]$Title) {
-    return $Title -match '^\*?(?<file>qa-[0-9a-f]{8}-[A-Za-z0-9-]+\.txt) - ' -and $script:QaNoteNames.ContainsKey($Matches['file'])
+    return $Title -match '^\*?(?<file>qa-[0-9a-f]{8}-[A-Za-z0-9-]+\.txt) - ' -and [bool]$script:QaNoteNames[$Matches['file']]
 }
 
 function Get-QaTargetRefusal($Target) {
@@ -261,6 +263,16 @@ function ConvertTo-QaChord([string]$Keys) {
     $events
 }
 
+# Editing keys only: moving and selecting, Enter, Esc, Tab, Space, and Ctrl with A C V X Z S.
+function Test-QaNoteChord([string[]]$Parts) {
+    $key = $Parts[$Parts.Count - 1]
+    $mods = @(if ($Parts.Count -gt 1) { $Parts[0..($Parts.Count - 2)] })
+    if (@($mods | Where-Object { @('ctrl', 'shift') -notcontains $_ }).Count) { return $false }
+    if (@('home', 'end', 'up', 'down', 'left', 'right') -contains $key) { return $true }
+    if ($mods -contains 'ctrl') { return $mods.Count -eq 1 -and @('a', 'c', 'v', 'x', 'z', 's') -contains $key }
+    return @('enter', 'esc', 'tab', 'space') -contains $key
+}
+
 function Send-QaKeys($Target, [string]$Keys) {
     $ErrorActionPreference = 'Stop'
     $parts = @($Keys.ToLowerInvariant().Split('+'))
@@ -269,11 +281,8 @@ function Send-QaKeys($Target, [string]$Keys) {
     if ($parts -contains 'alt' -and $parts -contains 'f4' -and ($Target.Menu -or $Target.ProcessName -eq 'Notepad' -or $script:QaShellClasses -contains $Target.ClassName)) {
         Stop-QaInput "'$Keys' is not sent to the shell, a menu or Notepad"; return
     }
-    if ($Target.ProcessName -eq 'Notepad' -and $parts -contains 'ctrl' -and ($parts -contains 'w' -or $parts -contains 'f4')) {
-        Stop-QaInput "'$Keys' closes Notepad tabs; use Close-QaNoteTab"; return
-    }
-    if ($Target.ProcessName -eq 'Notepad' -and ($parts -contains 'alt' -or $parts -contains 'apps' -or $parts -contains 'f10')) {
-        Stop-QaInput "'$Keys' opens a Notepad menu and is not sent"; return
+    if ($Target.ProcessName -eq 'Notepad' -and -not (Test-QaNoteChord $parts)) {
+        Stop-QaInput "'$Keys' is not sent to Notepad (only editing keys: it could open a menu, or close or change the tab)"; return
     }
     Send-QaChordTo $Target $Keys
 }
@@ -332,7 +341,17 @@ function Close-QaNoteTab($Target, [string]$FileName) {
     }
     $tab.TitlePattern = "^$name - "              # saved: checked again as Ctrl+W is sent
     if (-not $now -or $now.Title -notmatch $tab.TitlePattern) { Stop-QaInput "'$FileName' is not shown as saved; it is left open"; return }
-    Send-QaChordTo $tab 'ctrl+w'
+    $to = Get-QaInputWindow $tab
+    if ($to.Reason) { Stop-QaInput "nothing was sent, $($to.Reason)"; return }
+    # Given up before the key goes: Notepad's title follows a moment later, and a neighbouring tab may be the one in front by then.
+    $script:QaNoteNames[$FileName] = $false
+    Invoke-QaBackendInput { & $script:QaBackend.Send @(ConvertTo-QaChord 'ctrl+w') $to.Handle }
+    for ($i = 0; $i -lt 25; $i++) {
+        $now = & $script:QaBackend.Describe $tab.Handle
+        if (-not $now -or $now.Title -notmatch $tab.TitlePattern) { return }
+        & $script:QaBackend.Sleep 200
+    }
+    Stop-QaInput "'$FileName' was sent Ctrl+W but is still shown; nothing more goes to it"
 }
 
 function Remove-QaLineEnd([string]$Text) { [regex]::Replace($Text, '(\r\n|\r|\n)\z', '') }
@@ -414,7 +433,7 @@ function Open-QaRun([string]$Directory) {
             }
             foreach ($p in @($saved.waits.PSObject.Properties)) { $run.Waits[$p.Name] = [string]$p.Value }
             $run.Notes = [string[]]@($saved.notes | Where-Object { $_ })
-            foreach ($n in $run.Notes) { $script:QaNoteNames[$n] = $true }
+            foreach ($n in $run.Notes) { if (-not $script:QaNoteNames.ContainsKey($n)) { $script:QaNoteNames[$n] = $true } }
             if ($source -ne $path) { Save-QaRun $run }
         } elseif (Get-ChildItem -LiteralPath (Join-Path $folder 'steps') -ErrorAction SilentlyContinue) {
             Stop-QaInput "$folder has step evidence but no run state; look at it before running again"
@@ -440,7 +459,7 @@ function Write-QaStepOutcome($Run, [string]$Id) {
     # The same, in the attempt's own folder; written after the run state, so that a failed write cannot leave the step "running".
     $step = $Run.Steps[$Id]
     $folder = Join-Path $Run.Directory "steps\$Id\attempt-$($step.attempt)"
-    if (Test-Path -LiteralPath $folder) { Write-QaFile (Join-Path $folder 'qa-step-outcome.txt') "$($step.status)`r`n$($step.note)`r`ninputs sent: $($step.inputs)`r`n" }
+    if (Test-Path -LiteralPath $folder) { Write-QaFile (Join-Path $folder 'qa-step-outcome.txt') "$($step.status)`r`n$($step.note)`r`ninputs sent: $(if ($step.inputs -lt 0) { 'unknown' } else { $step.inputs })`r`n" }
 }
 
 function Close-QaRun($Run) { if ($Run.Lock) { $Run.Lock.Dispose() } }
@@ -460,7 +479,7 @@ function Start-QaStepRecord($Run, [string]$Id) {
     [void](New-Item -ItemType Directory -Path $folder)
     $history = [string[]]@()
     if ($Run.Steps.ContainsKey($Id)) { $history = [string[]]@($Run.Steps[$Id].history | Where-Object { $_ }) }
-    $Run.Steps[$Id] = @{ status = 'running'; attempt = $attempt; note = ''; started = (& $script:QaBackend.Now).ToString('o'); ended = ''; freeMemoryMB = (& $script:QaBackend.FreeMemoryMB); history = $history; inputs = 0 }
+    $Run.Steps[$Id] = @{ status = 'running'; attempt = $attempt; note = ''; started = (& $script:QaBackend.Now).ToString('o'); ended = ''; freeMemoryMB = (& $script:QaBackend.FreeMemoryMB); history = $history; inputs = -1 }          # -1: not known (the step did not end)
     Save-QaRun $Run
     $folder
 }
