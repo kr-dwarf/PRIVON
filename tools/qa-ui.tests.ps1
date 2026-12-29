@@ -15,8 +15,8 @@ function Assert-Refused([scriptblock]$Body) {
     throw 'it was not refused'
 }
 
-function New-FakeWindow([long]$Handle, [int]$ProcessId, [string]$ProcessName, [string]$Title, [string]$ClassName = 'Window', [string]$Start = 't1') {
-    [pscustomobject]@{ Handle = $Handle; ProcessId = $ProcessId; ProcessName = $ProcessName; ProcessStart = $Start; Title = $Title; ClassName = $ClassName }
+function New-FakeWindow([long]$Handle, [int]$ProcessId, [string]$ProcessName, [string]$Title, [string]$ClassName = 'Window', [string]$Start = 't1', [bool]$Visible = $true, [bool]$Popup = $false) {
+    [pscustomobject]@{ Handle = $Handle; ProcessId = $ProcessId; ProcessName = $ProcessName; ProcessStart = $Start; Title = $Title; ClassName = $ClassName; Visible = $Visible; Popup = $Popup }
 }
 
 # The window system. Each protected window is protected by ONE rule only, so that no rule can hide another's absence:
@@ -31,7 +31,12 @@ function Reset-World {
             (New-FakeWindow 15 150 '' 'unknown' 'Frame' ''),
             (New-FakeWindow 20 200 'Notepad' 'R1.txt - Notepad' 'Notepad'),
             (New-FakeWindow 30 300 'explorer' '' 'Shell_TrayWnd'),
-            (New-FakeWindow 31 300 'explorer' 'Downloads' 'CabinetWClass'))) { $script:windows[[long]$w.Handle] = $w }
+            (New-FakeWindow 31 300 'explorer' 'Downloads' 'CabinetWClass'),
+            # a tray menu as Windows shows it: the invisible owner window is in front, the visible popup is the menu
+            (New-FakeWindow 40 400 'PRIVON' '' 'WindowsForms10.Window.0.app' 't1' $false),
+            (New-FakeWindow 41 400 'PRIVON' '' 'WindowsForms10.Window.20808.app' 't1' $true $true),
+            (New-FakeWindow 42 400 'PRIVON' '' 'SysShadow' 't1' $true $true),
+            (New-FakeWindow 43 400 'PRIVON' 'PRIVON Settings' 'HwndWrapper'))) { $script:windows[[long]$w.Handle] = $w }
     $script:front = 20
     $script:pointOwner = 20
     $script:sent = New-Object Collections.ArrayList
@@ -216,12 +221,12 @@ Test-Case 'a failed or refused step is kept, told to the caller, and rerun only 
     Assert-That ($script:ran -eq 0) 'rerun without being asked'
     Assert-That ((Invoke-QaStep -Run $run -Id 'S3' -Body { $script:ran++ } -Retry) -eq 'done') 'not rerun when asked'
 }
-Test-Case 'an error that would only be printed still fails the step' {
+Test-Case 'an error that would only be printed still ends the step, as a broken script' {
     $run = Open-Run (New-RunFolder)
     $ErrorActionPreference = 'Continue'
     try { [void](Invoke-QaStep -Run $run -Id 'S5' -Body { Get-Item 'Z:\no-such-qa-file' }) } catch {}
     $ErrorActionPreference = 'Stop'
-    Assert-That ((Get-QaStepState -Run $run -Id 'S5').status -eq 'failed') (Get-QaStepState -Run $run -Id 'S5').status
+    Assert-That ((Get-QaStepState -Run $run -Id 'S5').status -eq 'error') (Get-QaStepState -Run $run -Id 'S5').status
 }
 Test-Case 'a resumed long wait waits only what is left, in slices if asked' {
     $dir = New-RunFolder
@@ -242,6 +247,108 @@ Test-Case 'setting up the condition again starts its wait again; a wait never st
     Start-QaWait -Run $run -Name 'L1-off'                      # the second attempt disconnects again
     [void](Wait-QaElapsed -Run $run -Name 'L1-off' -Seconds 720)
     Assert-That ($script:slept -eq 720000) "slept $($script:slept)"
+}
+
+# ---- tray menu, F4, Notepad -------------------------------------------------------------------------------------------------------
+Test-Case 'a menu gets keys while the invisible owner window of its own process is in front' {
+    $menu = New-QaMenuTarget -Window (Find-QaMenu -ProcessName 'PRIVON') -ProcessName 'PRIVON'
+    Assert-That ($menu.Handle -eq 41) "found $($menu.Handle)"
+    $script:front = 40
+    Send-QaKeys -Target $menu -Keys 'up'
+    Assert-That ($script:sent.Count -eq 1 -and $script:sentTo[0] -eq 40) "sent $($script:sent.Count) to $($script:sentTo -join ',')"
+}
+Test-Case 'the menu allowance covers nothing else' {
+    $menu = New-QaMenuTarget -Window $script:windows[[long]41] -ProcessName 'PRIVON'
+    $plain = New-QaTarget -Window $script:windows[[long]43] -TitlePattern 'Settings'
+    $script:front = 40
+    Assert-Refused { Send-QaKeys -Target $plain -Keys 'enter' }                        # an ordinary target keeps the strict rule
+    Assert-Refused { Send-QaKeys -Target (New-QaTarget -Window $script:windows[[long]41] -ProcessName 'PRIVON') -Keys 'enter' }
+    $script:front = 43
+    Assert-Refused { Send-QaKeys -Target $menu -Keys 'enter' }                         # a visible window of the same process is in front
+    $script:windows[[long]50] = New-FakeWindow 50 500 'other' '' 'Hidden' 't1' $false
+    $script:front = 50
+    Assert-Refused { Send-QaKeys -Target $menu -Keys 'enter' }                         # an invisible window of another process
+    $script:windows[[long]40] = New-FakeWindow 40 400 'PRIVON' '' 'WindowsForms10.Window.0.app' 't2' $false
+    $script:front = 40
+    Assert-Refused { Send-QaKeys -Target $menu -Keys 'enter' }                         # the same number, another process
+    $script:windows[[long]40] = New-FakeWindow 40 400 'PRIVON' '' 'WindowsForms10.Window.0.app' 't1' $false
+    $script:windows[[long]41] = New-FakeWindow 41 400 'PRIVON' '' 'WindowsForms10.Window.20808.app' 't1' $false $true
+    Assert-Refused { Send-QaKeys -Target $menu -Keys 'enter' }                         # the menu is closed
+    Assert-Refused { New-QaMenuTarget -Window $script:windows[[long]43] -ProcessName 'PRIVON' }   # not a popup
+    Assert-That ($script:sent.Count -eq 0) "sent $($script:sent.Count)"
+}
+Test-Case 'F4 and Alt+F4 are sent to an ordinary window' {
+    $folder = New-QaTarget -Window $script:windows[[long]31] -TitlePattern 'Downloads'
+    $script:front = 31
+    Send-QaKeys -Target $folder -Keys 'f4'
+    Send-QaKeys -Target $folder -Keys 'alt+f4'
+    Assert-That ($script:sent.Count -eq 2) "sent $($script:sent.Count)"
+    Assert-That (($script:sent[1] | ForEach-Object { $_.Code }) -join ',' -eq '18,115,115,18') (($script:sent[1] | ForEach-Object { $_.Code }) -join ',')
+}
+Test-Case 'Alt+F4 never closes the shell, a menu or Notepad with whatever tabs it holds' {
+    $pad = Pad
+    Assert-Refused { Send-QaKeys -Target $pad -Keys 'alt+f4' }
+    Assert-Refused { Send-QaKeys -Target $pad -Keys 'ctrl+shift+w' }
+    $bar = New-QaTarget -Window $script:windows[[long]30] -ClassName 'Shell_TrayWnd'
+    $script:front = 30
+    Assert-Refused { Send-QaKeys -Target $bar -Keys 'alt+f4' }
+    $menu = New-QaMenuTarget -Window $script:windows[[long]41] -ProcessName 'PRIVON'
+    $script:front = 40
+    Assert-Refused { Send-QaKeys -Target $menu -Keys 'alt+f4' }
+    Assert-That ($script:sent.Count -eq 0) "sent $($script:sent.Count)"
+}
+function Set-PadTitle([string]$Title) { $script:windows[[long]20] = New-FakeWindow 20 200 'Notepad' $Title 'Notepad' }
+function Keys-Sent { ($script:sent | ForEach-Object { ($_ | Where-Object { -not $_.Up } | ForEach-Object { $_.Code }) -join '+' }) -join ' ' }
+Test-Case 'a QA tab is closed only after it is saved, and no other tab is' {
+    Set-PadTitle 'qa-note.txt - Notepad'
+    $tab = New-QaTarget -Window $script:windows[[long]20] -ProcessName 'Notepad'
+    Close-QaNoteTab -Target $tab -FileName 'qa-note.txt'
+    Assert-That ((Keys-Sent) -eq '17+87') (Keys-Sent)
+    $script:sent.Clear()
+    Set-PadTitle '*qa-note.txt - Notepad'
+    $script:QaBackend.Send = { param($events, $handle) [void]$script:sent.Add(@($events)); Set-PadTitle 'qa-note.txt - Notepad' }      # saving clears the mark
+    Close-QaNoteTab -Target $tab -FileName 'qa-note.txt'
+    Assert-That ((Keys-Sent) -eq '17+83 17+87') (Keys-Sent)
+}
+Test-Case 'a tab that stays unsaved, and a tab that is not a QA file, are left alone' {
+    Set-PadTitle '*qa-note.txt - Notepad'
+    $tab = New-QaTarget -Window $script:windows[[long]20] -ProcessName 'Notepad'
+    Assert-Refused { Close-QaNoteTab -Target $tab -FileName 'qa-note.txt' }
+    Assert-That ((Keys-Sent) -eq '17+83') "after a save that did not take: $(Keys-Sent)"
+    $script:sent.Clear()
+    Set-PadTitle '*shopping.txt - Notepad'
+    Assert-Refused { Close-QaNoteTab -Target $tab -FileName 'qa-note.txt' }            # another tab is showing
+    Assert-Refused { Close-QaNoteTab -Target $tab -FileName 'shopping.txt' }           # not a QA file
+    Assert-That ($script:sent.Count -eq 0) (Keys-Sent)
+}
+Test-Case 'text read back is compared by lines, whatever the line ends' {
+    Assert-That (((Get-QaLines "a`rb`r`nc`n") -join '|') -eq 'a|b|c') ((Get-QaLines "a`rb`r`nc`n") -join '|')
+    Assert-That ((Remove-QaLineEnd "alpha`r`n") -eq 'alpha') 'the selected line end stayed'
+}
+Test-Case 'a script with non-ASCII text and no byte order mark is refused' {
+    $dir = New-RunFolder
+    $bad = Join-Path $dir 'bad.ps1'; $good = Join-Path $dir 'good.ps1'
+    $text = "`$x = '" + [char]0xAC00 + "'"
+    [IO.File]::WriteAllText($bad, $text, (New-Object Text.UTF8Encoding($false)))
+    Write-QaFile -Path $good -Text $text
+    Assert-Refused { Assert-QaScriptEncoding -Path $bad }
+    Assert-QaScriptEncoding -Path $good
+}
+Test-Case 'a broken script, a refused input and a failed check are recorded as different things, and the first stays' {
+    $run = Open-Run (New-RunFolder)
+    try { [void](Invoke-QaStep -Run $run -Id 'E' -Body { Get-Item 'Z:
+o-such' }) } catch {}
+    try { [void](Invoke-QaStep -Run $run -Id 'I' -Body { throw 'INVALID ATTEMPT: another window' }) } catch {}
+    try { [void](Invoke-QaStep -Run $run -Id 'F' -Body { Assert-Qa $false 'the pasted line differs' }) } catch {}
+    Assert-That ((Get-QaStepState $run 'E').status -eq 'error') (Get-QaStepState $run 'E').status
+    Assert-That ((Get-QaStepState $run 'I').status -eq 'invalid') (Get-QaStepState $run 'I').status
+    Assert-That ((Get-QaStepState $run 'F').status -eq 'failed') (Get-QaStepState $run 'F').status
+    [void](Invoke-QaStep -Run $run -Id 'F' -Body { } -Retry)
+    Close-QaRun $run
+    $again = Open-Run $run.Directory
+    $history = @((Get-QaStepState $again 'F').history)
+    Assert-That ($history.Count -eq 2 -and $history[0] -match '^1 failed .*the pasted line differs' -and $history[1] -match '^2 done') ($history -join ' / ')
+    Assert-That ((Get-Content (Join-Path $run.Directory 'steps\F\attempt-1\outcome.txt') -Raw) -match 'failed') 'no outcome in the first attempt folder'
 }
 
 if ($script:failures -gt 0) { Write-Host "$($script:failures) failed"; exit 1 }
