@@ -22,8 +22,9 @@ left as it is: the app refuses that question and does not ask again for the same
 An app that asks again is on `main` and not released.
 
 A copy brought to a site before the connection exists is not asked about at all, with either app, so more than one can be left. That
-includes the time after PRIVON was off for some minutes: Chrome stops an idle worker and its retry timer with it, and the connection
-is then made on the next tab, page or window event.
+includes the time after PRIVON was off: Chrome may stop an idle worker and its retry timer with it, and the connection is then made on
+the next tab, page or window event. In isolated QA with PRIVON off for 12 minutes the worker was still running and reconnected by its
+retry.
 
 ## Package
 

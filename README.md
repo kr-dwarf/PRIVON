@@ -293,8 +293,8 @@ open for lack of rights is not blocked.
 
 **Web copies in the published releases: protection can fail** (v0.5.1-beta with the store extension 0.3.2; found in isolated QA with
 real Chrome after the release). Right after Chrome or PRIVON starts, a value copied elsewhere and brought to a supported site can be
-left as it is: the original stays on the clipboard, and PRIVON does not show it as protected. With 0.3.2 this can affect more than the
-first copy, until the browser reports a change such as a tab switch. After PRIVON is restarted, 0.3.2 does not retry by itself: it can
+left as it is: the original stays on the clipboard, and PRIVON does not show it as protected. With 0.3.2 this can affect several copies
+in a row, and switching tabs does not always help. After PRIVON is restarted, 0.3.2 does not retry by itself: it can
 stay disconnected for minutes, until Chrome restarts the extension's worker; restarting Chrome, or turning the extension off and on in
 `chrome://extensions`, forces it.
 
