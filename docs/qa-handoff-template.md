@@ -23,7 +23,8 @@ INPUT: <복사할 문장 파일>
 ## 시작 전
 - 계정: 대상 앱은 개인정보 없는 전용 시험 계정이거나 로그아웃 상태(로그인 창)여야 한다(qa-environment.md §4-1). 아니면 그 항목은 BLOCKED. QA AI가 쓰는 계정의 종류도 결과에 적는다
 - `qa-env-check.ps1 -VerifyView` 종료 코드 0 확인(qa-environment.md §1-1). 아니면 중단
-- 자동 조작이면: 조작 스크립트는 `in\tools\qa-ui.ps1`의 함수만 쓰고, 시작 전에 `in\tools\qa-ui-probe.ps1`이 `GUARD: PASS`여야 한다. 회차는 `Invoke-QaStep`으로 감싸 이어 할 수 있게 한다(qa-environment.md §7-1·§7-2)
+- 자동 조작이면: 조작 스크립트는 `in\tools\qa-ui.ps1`의 함수만 쓰고, 시작 전에 `in\tools\qa-ui-probe.ps1`이 `GUARD: PASS`여야 한다. 회차는 `Invoke-QaStep`으로 감싸 이어 할 수 있게 한다. 트레이 메뉴는 `New-QaMenuTarget`, 메모장 탭은 `Close-QaNoteTab`, 판정 불일치는 `Assert-Qa`로 던진다(qa-environment.md §7-1·§7-2)
+- 결과에는 각 항목의 **최초 결과와 재시험 결과**를 함께 적고, 무효 시도(`invalid`)·도구·스크립트 오류(`error`)를 제품 FAIL(`failed`)과 구분한다
 - BASELINE(채팅으로 받은 값) 대조, C1–C9 현재 확인, 실제 저장소 이름 변경 보존, Run 키 기록 (qa-environment.md §3–§6)
 
 ## 구성과 확인 항목

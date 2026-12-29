@@ -57,6 +57,9 @@ jobs:
       - name: QA input guard tests
         shell: powershell
         run: ./tools/qa-ui.tests.ps1
+      - name: QA cleanup tests
+        shell: powershell
+        run: ./tools/qa-env-check.tests.ps1
       # Only projects that reference no storage/native/UI project. Add a project here only after checking that its tests
       # use no PrivonLocalStore, ProtectedData, Clipboard, Registry or window APIs.
       - name: Core tests

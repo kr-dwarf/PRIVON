@@ -13,9 +13,15 @@ Rules it enforces:
   - A terminal (by process name, window class or title), the agent, a window whose process cannot be identified, and any process that
     started this script are never a target and never receive input.
   - A chord is sent in one SendInput call, so nothing can come in between its keys. Keys that move the focus are not sent.
+  - One allowance, for a target taken with New-QaMenuTarget (an open tray menu): while the menu is showing, Windows keeps an invisible
+    window of the same process in front and hands it the keys. That window counts only if it is invisible and of the same process.
+  - Alt+F4 is not sent to the shell, a menu or Notepad. Notepad tabs are closed only with Close-QaNoteTab: a file QA made, once saved.
+    Nothing here closes a Notepad window or answers a "save?" question, so tabs that were already there stay.
   - A click is made only when the point belongs to the target window itself.
   - A step that finished is never run again. A step that was running when the session ended is marked "interrupted" and runs as a new
     attempt; what the earlier attempt left stays where it is. One driver at a time holds a run.
+  - A step ends as "done", "failed" (a check did not hold: Assert-Qa), "invalid" (input was refused, nothing was tried) or "error" (the
+    script or the tool broke). Every attempt stays in the history and in its own folder.
 This is QA tooling: it is not part of the product and is never packaged.
 #>
 
@@ -23,8 +29,11 @@ $script:QaProtectedNames = @('windowsterminal', 'openconsole', 'conhost', 'cmd',
 $script:QaProtectedClasses = @('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS', 'mintty')
 
 $script:QaVk = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; win = 0x5B; enter = 0x0D; esc = 0x1B; tab = 0x09; space = 0x20
-    home = 0x24; end = 0x23; up = 0x26; down = 0x28; left = 0x25; right = 0x27; apps = 0x5D; f5 = 0x74; f10 = 0x79 }
+    home = 0x24; end = 0x23; up = 0x26; down = 0x28; left = 0x25; right = 0x27; apps = 0x5D; f4 = 0x73; f5 = 0x74; f10 = 0x79 }
 $script:QaExtendedVk = @(0x5B, 0x24, 0x23, 0x25, 0x26, 0x27, 0x28, 0x5D)
+# closing one of these closes the desktop, the taskbar or a menu's host (Alt+F4 on the desktop asks to shut Windows down)
+$script:QaShellClasses = @('Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Progman', 'WorkerW', 'TopLevelWindowForOverflowXamlIsland', 'Xaml_WindowedPopupClass')
+$script:QaNotMenuClasses = @('SysShadow', 'tooltips_class32')
 
 # ---- what touches Windows: replaced by the tests, and compiled only when first used -------------------------------------------------
 function Initialize-QaNative {
@@ -50,7 +59,9 @@ namespace PrivonQa {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   public delegate bool EnumProc(IntPtr h, IntPtr p);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr p);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int index);
+  public static bool IsPopup(IntPtr h) { return (GetWindowLong(h, -16) & unchecked((int)0x80000000)) != 0; }
   public static IntPtr[] Visible() {
     var all = new System.Collections.Generic.List<IntPtr>();
     EnumWindows((h, p) => { if (IsWindowVisible(h)) all.Add(h); return true; }, IntPtr.Zero);
@@ -101,7 +112,7 @@ function Get-QaNativeWindow([IntPtr]$Handle) {
     $class = New-Object Text.StringBuilder 256; [void][PrivonQa.Input]::GetClassName($Handle, $class, 256)
     $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
     $start = ''; if ($process) { try { $start = $process.StartTime.Ticks.ToString() } catch { $start = '' } }
-    [pscustomobject]@{ Handle = $Handle.ToInt64(); ProcessId = [int]$processId; ProcessName = [string]$process.ProcessName; ProcessStart = $start; Title = $title.ToString(); ClassName = $class.ToString() }
+    [pscustomobject]@{ Handle = $Handle.ToInt64(); ProcessId = [int]$processId; ProcessName = [string]$process.ProcessName; ProcessStart = $start; Title = $title.ToString(); ClassName = $class.ToString(); Visible = [PrivonQa.Input]::IsWindowVisible($Handle); Popup = [PrivonQa.Input]::IsPopup($Handle) }
 }
 
 $script:QaBackend = @{
@@ -180,22 +191,49 @@ function New-QaTarget {
     }
 }
 
+function Test-QaMenuWindow($Window) {
+    return [bool]($Window -and $Window.Visible -and $Window.Popup -and -not $Window.Title -and $script:QaNotMenuClasses -notcontains $Window.ClassName)
+}
+
+function Find-QaMenu {
+    # The one open menu of a process: a visible popup without a title.
+    param([string]$ProcessName)
+    $ErrorActionPreference = 'Stop'
+    if (-not $ProcessName) { Stop-QaInput 'say whose menu: -ProcessName'; return }
+    $found = @(& $script:QaBackend.Windows | Where-Object { $_ -and $_.ProcessName -eq $ProcessName -and (Test-QaMenuWindow $_) })
+    if ($found.Count -ne 1) { Stop-QaInput "$($found.Count) open menus of '$ProcessName'" } else { $found[0] }
+}
+
+function New-QaMenuTarget {
+    # A target that may also receive keys while an invisible window of the same process is in front: how Windows shows a tray menu.
+    param($Window, [string]$ProcessName)
+    $ErrorActionPreference = 'Stop'
+    if (-not $ProcessName) { Stop-QaInput 'say whose menu: -ProcessName'; return }
+    if (-not (Test-QaMenuWindow $Window)) { Stop-QaInput 'that window is not an open menu (a visible popup without a title)'; return }
+    $target = New-QaTarget -Window $Window -ProcessName $ProcessName
+    $target | Add-Member -NotePropertyName Menu -NotePropertyValue $true -PassThru
+}
+
 function Get-QaTargetRefusal($Target) {
     # Why the target may not receive input now; $null when it is still the same, unprotected window.
     $now = & $script:QaBackend.Describe $Target.Handle
     if (-not $now) { return 'the window is gone' }
     if ($now.ProcessId -ne $Target.ProcessId -or $now.ProcessStart -ne $Target.ProcessStart -or $now.ClassName -ne $Target.ClassName) { return "the window handle now belongs to '$($now.ProcessName)'" }
     if (Test-QaProtectedWindow $now) { return 'it is a terminal, the agent or unidentified' }
+    if ($Target.Menu -and -not (Test-QaMenuWindow $now)) { return 'the menu is not open' }
     if ($Target.TitlePattern -and $now.Title -notmatch $Target.TitlePattern) { return "it now shows '$($now.Title)'" }
     return $null
 }
 
-function Get-QaFrontRefusal($Target) {
+function Get-QaInputWindow($Target) {
+    # The window that has to be in front for keys to reach this target now: @{ Handle }, or @{ Reason } when nothing may be sent.
     $reason = Get-QaTargetRefusal $Target
-    if ($reason) { return $reason }
+    if ($reason) { return @{ Reason = $reason } }
     $front = & $script:QaBackend.Foreground
-    if (-not $front -or $front.Handle -ne $Target.Handle) { return "in front is '$($front.ProcessName)' ('$($front.Title)'), not the target" }
-    return $null
+    if ($front -and $front.Handle -eq $Target.Handle) { return @{ Handle = $front.Handle } }
+    if ($Target.Menu -and $front -and -not $front.Visible -and $front.ProcessId -eq $Target.ProcessId -and $front.ProcessStart -eq $Target.ProcessStart -and
+        -not (Test-QaProtectedWindow $front)) { return @{ Handle = $front.Handle } }
+    return @{ Reason = "in front is '$($front.ProcessName)' ('$($front.Title)'), not the target" }
 }
 
 function ConvertTo-QaChord([string]$Keys) {
@@ -216,10 +254,22 @@ function Send-QaKeys($Target, [string]$Keys) {
     $parts = @($Keys.ToLowerInvariant().Split('+'))
     $moves = $parts -contains 'win' -or (($parts -contains 'esc' -or $parts -contains 'tab') -and ($parts -contains 'alt')) -or ($parts -contains 'esc' -and $parts -contains 'ctrl')
     if ($moves) { Stop-QaInput "'$Keys' moves the focus and is not sent"; return }
+    if ($parts -contains 'alt' -and $parts -contains 'f4' -and ($Target.Menu -or $Target.ProcessName -eq 'Notepad' -or $script:QaShellClasses -contains $Target.ClassName)) {
+        Stop-QaInput "'$Keys' is not sent to the shell, a menu or Notepad"; return
+    }
+    if ($Target.ProcessName -eq 'Notepad' -and $parts -contains 'ctrl' -and ($parts -contains 'w' -or $parts -contains 'f4')) {
+        Stop-QaInput "'$Keys' closes Notepad tabs; use Close-QaNoteTab"; return
+    }
+    Send-QaChordTo $Target $Keys
+}
+
+function Send-QaChordTo($Target, [string]$Keys) {
+    # The send itself, for Send-QaKeys and Close-QaNoteTab only: the target is checked, then the chord goes to whatever must be in front.
+    $ErrorActionPreference = 'Stop'
     $events = @(ConvertTo-QaChord $Keys)
     if (-not $events.Count) { return }
-    $reason = Get-QaFrontRefusal $Target
-    if ($reason) { Stop-QaInput "nothing was sent, $reason" } else { Invoke-QaBackendInput { & $script:QaBackend.Send $events $Target.Handle } }
+    $to = Get-QaInputWindow $Target
+    if ($to.Reason) { Stop-QaInput "nothing was sent, $($to.Reason)" } else { Invoke-QaBackendInput { & $script:QaBackend.Send $events $to.Handle } }
 }
 
 function Send-QaText($Target, [string]$Text) {
@@ -229,8 +279,55 @@ function Send-QaText($Target, [string]$Text) {
             [pscustomobject]@{ Kind = 'char'; Code = [int]$c; Up = $true }
         })
     if (-not $events.Count) { return }
-    $reason = Get-QaFrontRefusal $Target
-    if ($reason) { Stop-QaInput "nothing was sent, $reason" } else { Invoke-QaBackendInput { & $script:QaBackend.Send $events $Target.Handle } }
+    $to = Get-QaInputWindow $Target
+    if ($to.Reason) { Stop-QaInput "nothing was sent, $($to.Reason)" } else { Invoke-QaBackendInput { & $script:QaBackend.Send $events $to.Handle } }
+}
+
+# ---- Notepad and text files -------------------------------------------------------------------------------------------------------
+function Close-QaNoteTab($Target, [string]$FileName) {
+    # Closes the tab that shows a file QA made (qa-...), after saving it. No other tab is saved, closed or discarded.
+    $ErrorActionPreference = 'Stop'
+    if ($Target.ProcessName -ne 'Notepad') { Stop-QaInput 'the target is not Notepad'; return }
+    if ($FileName -notmatch '^qa-[A-Za-z0-9._-]+$') { Stop-QaInput "'$FileName' is not a QA file (its name starts with qa-)"; return }
+    $name = [regex]::Escape($FileName)
+    $now = & $script:QaBackend.Describe $Target.Handle
+    if (-not $now -or $now.Title -notmatch "^\*?$name - ") { Stop-QaInput "nothing was sent, the window does not show '$FileName'"; return }
+    if ($now.Title.StartsWith('*')) {
+        Send-QaChordTo $Target 'ctrl+s'
+        for ($i = 0; $i -lt 25; $i++) {
+            $now = & $script:QaBackend.Describe $Target.Handle
+            if (-not $now -or -not $now.Title.StartsWith('*')) { break }
+            & $script:QaBackend.Sleep 200
+        }
+    }
+    if (-not $now -or $now.Title -notmatch "^$name - ") { Stop-QaInput "'$FileName' is not shown as saved; it is left open"; return }
+    Send-QaChordTo $Target 'ctrl+w'
+}
+
+function Remove-QaLineEnd([string]$Text) { [regex]::Replace($Text, '(\r\n|\r|\n)\z', '') }
+
+# Notepad reads back "`r" line ends and selects the line end with Shift+End; compare by lines.
+function Get-QaLines([string]$Text) { (Remove-QaLineEnd $Text) -split "`r`n|`r|`n" }
+
+function Write-QaFile([string]$Path, [string]$Text) {
+    # UTF-8 with a byte order mark, which Windows PowerShell 5.1 and Notepad both read as UTF-8.
+    $ErrorActionPreference = 'Stop'
+    [IO.File]::WriteAllText($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path), $Text, (New-Object Text.UTF8Encoding($true)))
+}
+
+function Assert-QaScriptEncoding([string]$Path) {
+    # Windows PowerShell 5.1 reads a script without a byte order mark in the ANSI code page: non-ASCII patterns then never match.
+    $ErrorActionPreference = 'Stop'
+    $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Path).ProviderPath)
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return }
+    if ($bytes.Length -ge 2 -and (($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) -or ($bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF))) { return }
+    foreach ($b in $bytes) { if ($b -gt 127) { Stop-QaInput "$Path has non-ASCII text and no byte order mark; save it as UTF-8 with BOM (Write-QaFile)"; return } }
+}
+
+function Assert-Qa($Condition, [string]$Message) {
+    # A judged check: a step that fails one is recorded as "failed", not as a broken script.
+    $ErrorActionPreference = 'Stop'
+    if (-not $Condition) { throw "CHECK FAILED: $Message" }
 }
 
 function Send-QaShellKeys([string]$Keys) {
@@ -264,6 +361,7 @@ function Save-QaRun($Run) {
 function Open-QaRun([string]$Directory) {
     # Holds the run for this process until Close-QaRun or the process ends, so that a driver still running is never taken over.
     $ErrorActionPreference = 'Stop'
+    if ($MyInvocation.PSCommandPath) { Assert-QaScriptEncoding $MyInvocation.PSCommandPath }
     if (-not (Test-Path -LiteralPath $Directory)) { [void](New-Item -ItemType Directory -Path $Directory -Force) }
     $folder = (Resolve-Path -LiteralPath $Directory).Path
     try { $lock = [IO.File]::Open((Join-Path $folder 'run.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
@@ -279,7 +377,8 @@ function Open-QaRun([string]$Directory) {
         }
         if ($source) {
             foreach ($p in @($saved.steps.PSObject.Properties)) {
-                $run.Steps[$p.Name] = @{ status = $p.Value.status; attempt = [int]$p.Value.attempt; note = [string]$p.Value.note; started = [string]$p.Value.started; ended = [string]$p.Value.ended; freeMemoryMB = $p.Value.freeMemoryMB }
+                $run.Steps[$p.Name] = @{ status = $p.Value.status; attempt = [int]$p.Value.attempt; note = [string]$p.Value.note; started = [string]$p.Value.started; ended = [string]$p.Value.ended; freeMemoryMB = $p.Value.freeMemoryMB
+                    history = [string[]]@($p.Value.history | Where-Object { $_ }) }
             }
             foreach ($p in @($saved.waits.PSObject.Properties)) { $run.Waits[$p.Name] = [string]$p.Value }
             if ($source -ne $path) { Save-QaRun $run }
@@ -290,10 +389,19 @@ function Open-QaRun([string]$Directory) {
         foreach ($id in $left) {
             $run.Steps[$id].status = 'interrupted'
             $run.Steps[$id].note = "the session ended during attempt $($run.Steps[$id].attempt); found at $((& $script:QaBackend.Now).ToString('o'))"
+            Add-QaStepHistory $run $id
         }
         if ($left.Count) { Save-QaRun $run }
     } catch { $run.Lock.Dispose(); throw }
     $run
+}
+
+function Add-QaStepHistory($Run, [string]$Id) {
+    # One line per attempt that ended, kept in the run state and in the attempt's own folder.
+    $step = $Run.Steps[$Id]
+    $step.history = [string[]](@($step.history | Where-Object { $_ }) + "$($step.attempt) $($step.status) $($step.note)".TrimEnd())
+    $folder = Join-Path $Run.Directory "steps\$Id\attempt-$($step.attempt)"
+    if (Test-Path -LiteralPath $folder) { Write-QaFile (Join-Path $folder 'outcome.txt') "$($step.status)`r`n$($step.note)`r`n" }
 }
 
 function Close-QaRun($Run) { if ($Run.Lock) { $Run.Lock.Dispose() } }
@@ -311,29 +419,31 @@ function Start-QaStepRecord($Run, [string]$Id) {
     $attempt = 1 + [int](($used | Measure-Object -Maximum).Maximum)
     $folder = Join-Path $root "attempt-$attempt"
     [void](New-Item -ItemType Directory -Path $folder)
-    $Run.Steps[$Id] = @{ status = 'running'; attempt = $attempt; note = ''; started = (& $script:QaBackend.Now).ToString('o'); ended = ''; freeMemoryMB = (& $script:QaBackend.FreeMemoryMB) }
+    $history = [string[]]@()
+    if ($Run.Steps.ContainsKey($Id)) { $history = [string[]]@($Run.Steps[$Id].history | Where-Object { $_ }) }
+    $Run.Steps[$Id] = @{ status = 'running'; attempt = $attempt; note = ''; started = (& $script:QaBackend.Now).ToString('o'); ended = ''; freeMemoryMB = (& $script:QaBackend.FreeMemoryMB); history = $history }
     Save-QaRun $Run
     $folder
 }
 
 function Invoke-QaStep($Run, [string]$Id, [scriptblock]$Body, [switch]$Retry) {
-    # Returns the step's status: 'done', or 'failed' / 'invalid' for a step kept from before (the caller decides what may still run).
+    # Returns the step's status: 'done', or 'failed' / 'invalid' / 'error' for a step kept from before (the caller decides what may still run).
     # A failure in this call is thrown. What the body writes is shown, not returned.
     $ErrorActionPreference = 'Stop'
     $status = (Get-QaStepState $Run $Id).status
     if ($status -eq 'done') { Write-Host "step $Id is done already; not run again"; return 'done' }
-    if (($status -eq 'failed' -or $status -eq 'invalid') -and -not $Retry) { Write-Host "step $Id is recorded as $status and kept; use -Retry for another attempt"; return $status }
+    if ((@('failed', 'invalid', 'error') -contains $status) -and -not $Retry) { Write-Host "step $Id is recorded as $status and kept; use -Retry for another attempt"; return $status }
     $folder = Start-QaStepRecord $Run $Id
     try {
         & $Body $folder | Out-Host
         $Run.Steps[$Id].status = 'done'
     } catch {
-        $Run.Steps[$Id].status = if ("$_" -like 'INVALID ATTEMPT*') { 'invalid' } else { 'failed' }
+        $Run.Steps[$Id].status = if ("$_" -like 'INVALID ATTEMPT*') { 'invalid' } elseif ("$_" -like 'CHECK FAILED*') { 'failed' } else { 'error' }
         $Run.Steps[$Id].note = "$_"
         throw
     } finally {
         # not reached when the session is killed: the step then stays "running" and the next Open-QaRun marks it "interrupted"
-        if ($Run.Steps[$Id].status -ne 'running') { $Run.Steps[$Id].ended = (& $script:QaBackend.Now).ToString('o'); Save-QaRun $Run }
+        if ($Run.Steps[$Id].status -ne 'running') { $Run.Steps[$Id].ended = (& $script:QaBackend.Now).ToString('o'); Add-QaStepHistory $Run $Id; Save-QaRun $Run }
     }
     'done'
 }

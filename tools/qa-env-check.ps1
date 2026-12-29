@@ -20,9 +20,10 @@
           Records one process that QA itself started (PRIVON.exe or a background script): pid, start time, session, owner SID, name and
           executable path. Only a process of the CURRENT user in the CURRENT session, not this script's own process, can be registered.
       -Cleanup [-Execute]
-          Without -Execute it only reports what it would do. With -Execute it stops ONLY registered processes, and only when every recorded fact still matches the live process (pid, start time, session id,
+          Without -Execute it only reports what it would do and writes nothing: the registration file is left exactly as it is. With -Execute it stops ONLY registered processes, and only when every recorded fact still matches the live process (pid, start time, session id,
           owner SID, name, path). It never stops this script's own process or its ancestors, never another account's process, and never a
           process by name alone. It refuses to run from an elevated (administrator) session. A mismatch is reported as REFUSED and the record is kept.
+          A handle to the process is taken first and the process is stopped through it, so a pid that is reused meanwhile is not touched.
           Unregistered PRIVON/QA processes are only listed. Storage folders are never touched.
 
       -PreservedBackup <name>[,<name>]
@@ -33,7 +34,8 @@
     State file: %LOCALAPPDATA%\QA-STATE-PRIVON\registered-processes.csv
 #>
 [CmdletBinding()]
-param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute, [switch]$VerifyView, [string[]]$PreservedBackup = @())
+param([switch]$Register, [int]$ProcessId, [string]$Role = '', [switch]$Cleanup, [switch]$Execute, [switch]$VerifyView, [string[]]$PreservedBackup = @(),
+    [switch]$DefineOnly)        # for tools\qa-env-check.tests.ps1: define the functions and stop
 $ErrorActionPreference = 'Continue'
 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -63,8 +65,9 @@ function AncestorPids {
     return $set
 }
 function Facts([System.Diagnostics.Process]$p) {
+    $started = $p.StartTime        # $null when the process cannot be read
     [pscustomobject]@{
-        Pid = $p.Id; StartUtc = $p.StartTime.ToUniversalTime().ToString('o'); Session = $p.SessionId
+        Pid = $p.Id; StartUtc = $(if ($started) { $started.ToUniversalTime().ToString('o') }); Session = $p.SessionId
         OwnerSid = (OwnerSidOf $p.Id); Name = $p.ProcessName
         Path = $(try { $p.MainModule.FileName } catch { (Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" -ErrorAction SilentlyContinue).ExecutablePath })
     }
@@ -152,6 +155,41 @@ function Get-SessionReport($processes, [int]$mine) {
     }
 }
 
+# Keep: the records that stay registered. Lines: what is reported. Without -Execute nothing is stopped and every record stays.
+function Invoke-QaCleanup($Records, [bool]$Execute) {
+    $anc = AncestorPids
+    $keep = @(); $lines = @()
+    foreach ($r in @($Records)) {
+        $id = [int]$r.Pid
+        $why = $null
+        if ($anc.ContainsKey($id)) { $why = 'it is this script or one of its parents' }
+        $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if (-not $why -and -not $proc) {
+            if ($Execute) { $lines += "pid ${id}: already gone (record dropped)" } else { $lines += "DRY RUN: pid ${id} is gone; -Execute would drop its record"; $keep += $r }
+            continue
+        }
+        if (-not $why) {
+            # The handle is taken first: the checks and the stop are then about one process, and its pid cannot be given to another meanwhile.
+            $handle = $proc.Handle
+            $f = if ($handle) { Facts $proc }
+            if (-not $f -or -not $f.StartUtc -or -not $f.Path) { $why = 'the process cannot be read (it may belong to someone else, or the pid was reused)' }
+            elseif ($f.StartUtc -ne $r.StartUtc) { $why = 'start time differs (the pid was reused)' }
+            elseif ([string]$f.Session -ne [string]$r.Session -or $f.Session -ne $mySession) { $why = 'session differs' }
+            elseif ($f.OwnerSid -ne $r.OwnerSid -or $f.OwnerSid -ne $mySid) { $why = 'owner differs or cannot be read' }
+            elseif ($f.Name -ne $r.Name) { $why = 'process name differs' }
+            elseif ($f.Path -ne $r.Path) { $why = 'executable path differs' }
+        }
+        if ($why) { $lines += "REFUSED pid ${id} $($r.Name): $why (record kept)"; $keep += $r; continue }
+        if (-not $Execute) { $lines += "DRY RUN: would stop pid ${id} $($r.Name) role='$($r.Role)' (all recorded facts match); re-run with -Execute to stop it"; $keep += $r; continue }
+        $lines += "stopping pid ${id} $($r.Name) role='$($r.Role)'"
+        try { [void]$proc.CloseMainWindow(); if (-not $proc.WaitForExit(5000)) { $proc.Kill() } } catch { }
+        if (-not $proc.WaitForExit(5000)) { $lines += "STILL RUNNING pid ${id} $($r.Name) (record kept)"; $keep += $r }
+    }
+    [pscustomobject]@{ Keep = @($keep); Lines = @($lines) }
+}
+
+if ($DefineOnly) { return }
+
 $chain = @(Get-ContextChain $myPid)
 $contextProblem = Get-ContextProblem $chain
 
@@ -175,7 +213,7 @@ if ($Register) {
     try { $f = Facts $proc } catch { Write-Host 'REFUSED: the process facts cannot be read (not a process of the current user).' -ForegroundColor Red; exit 1 }
     if ($f.OwnerSid -ne $mySid) { Write-Host 'REFUSED: the process is not owned by the current user (or its owner cannot be read).' -ForegroundColor Red; exit 1 }
     if ($f.Session -ne $mySession) { Write-Host 'REFUSED: the process is in another session.' -ForegroundColor Red; exit 1 }
-    if (-not $f.Path) { Write-Host 'REFUSED: the executable path cannot be read.' -ForegroundColor Red; exit 1 }
+    if (-not $f.StartUtc -or -not $f.Path) { Write-Host 'REFUSED: the start time or the executable path cannot be read.' -ForegroundColor Red; exit 1 }
     New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
     $row = $f | Select-Object *, @{ n = 'Role'; e = { $Role } }, @{ n = 'RegisteredUtc'; e = { (Get-Date).ToUniversalTime().ToString('o') } }
     $existing = @(); if (Test-Path $stateFile) { $existing = @(Import-Csv $stateFile) }
@@ -261,28 +299,12 @@ foreach ($u in $unreg) { "  UNREGISTERED PRIVON process pid $($u.Id) (listed onl
 if ($Cleanup) {
     Section 'CLEANUP (registered processes only, ownership-checked)'
     if (IsElevated) { Write-Host 'REFUSED: -Cleanup does not run from an administrator session.' -ForegroundColor Red; exit 1 }
-    $anc = AncestorPids
-    $keep = @()
-    foreach ($r in $registered) {
-        $id = [int]$r.Pid
-        $why = $null
-        if ($anc.ContainsKey($id)) { $why = 'it is this script or one of its parents' }
-        $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
-        if (-not $why -and -not $proc) { "pid ${id}: already gone (record dropped)"; continue }
-        if (-not $why) {
-            $f = Facts $proc
-            if ($f.StartUtc -ne $r.StartUtc) { $why = 'start time differs (the pid was reused)' }
-            elseif ([string]$f.Session -ne [string]$r.Session -or $f.Session -ne $mySession) { $why = 'session differs' }
-            elseif ($f.OwnerSid -ne $r.OwnerSid -or $f.OwnerSid -ne $mySid) { $why = 'owner differs or cannot be read' }
-            elseif ($f.Name -ne $r.Name) { $why = 'process name differs' }
-            elseif ($f.Path -ne $r.Path) { $why = 'executable path differs' }
-        }
-        if ($why) { "REFUSED pid ${id} $($r.Name): $why (record kept)"; $keep += $r; continue }
-        if (-not $Execute) { "DRY RUN: would stop pid ${id} $($r.Name) role='$($r.Role)' (all recorded facts match); re-run with -Execute to stop it"; $keep += $r; continue }
-        "stopping pid ${id} $($r.Name) role='$($r.Role)'"
-        [void]$proc.CloseMainWindow(); if (-not $proc.WaitForExit(5000)) { Stop-Process -Id $id -ErrorAction SilentlyContinue }
+    $result = Invoke-QaCleanup -Records $registered -Execute $Execute.IsPresent
+    $result.Lines
+    if (-not $Execute) { 'DRY RUN: nothing was stopped and nothing was written' }
+    else {
+        if ($result.Keep.Count -gt 0) { $result.Keep | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $stateFile } elseif (Test-Path $stateFile) { Remove-Item $stateFile -Force }
+        'cleanup done (storage folders were NOT touched; restore them by hand per docs/qa-environment.md)'
     }
-    if ($keep.Count -gt 0) { $keep | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $stateFile } elseif (Test-Path $stateFile) { Remove-Item $stateFile -Force }
-    'cleanup done (storage folders were NOT touched; restore them by hand per docs/qa-environment.md)'
 }
 if ($contextProblem) { exit 3 }
