@@ -151,6 +151,23 @@ Test-Case 'a click is made only on the target window itself, not on another wind
     Assert-That (($script:clicks -join ';') -eq '5,6@31') ($script:clicks -join ';')
 }
 
+# The real backend refuses from inside a .NET method, and PowerShell wraps that in its own exception (a scriptblock "throw" is not wrapped).
+Add-Type -TypeDefinition 'public static class QaTestRefusal { public static void Now() { throw new System.Exception("INVALID ATTEMPT: nothing was sent, the front window changed"); } }'
+Test-Case 'a refusal made at the last moment is recorded as a tool refusal, not as a failure' {
+    $script:QaBackend.Send = { param($events, $handle) [QaTestRefusal]::Now() }
+    $script:QaBackend.Click = { param($x, $y, $double, $handle) [QaTestRefusal]::Now() }
+    $run = Open-Run (New-RunFolder)
+    $pad = Pad
+    foreach ($pair in @(@{ id = 'keys'; body = { Send-QaKeys -Target $pad -Keys 'enter' } }, @{ id = 'text'; body = { Send-QaText -Target $pad -Text 'x' } },
+            @{ id = 'click'; body = { Invoke-QaClick -Target $pad -X 1 -Y 1 } })) {
+        try { [void](Invoke-QaStep -Run $run -Id $pair.id -Body $pair.body) } catch {}
+        Assert-That ((Get-QaStepState -Run $run -Id $pair.id).status -eq 'invalid') "$($pair.id): $((Get-QaStepState -Run $run -Id $pair.id).status)"
+    }
+    $script:front = 30
+    try { [void](Invoke-QaStep -Run $run -Id 'shell' -Body { Send-QaShellKeys -Keys 'win+b' }) } catch {}
+    Assert-That ((Get-QaStepState -Run $run -Id 'shell').status -eq 'invalid') "shell: $((Get-QaStepState -Run $run -Id 'shell').status)"
+}
+
 # ---- steps and waits --------------------------------------------------------------------------------------------------------------
 Test-Case 'a finished step is not run again, and says so to the caller' {
     $dir = New-RunFolder
