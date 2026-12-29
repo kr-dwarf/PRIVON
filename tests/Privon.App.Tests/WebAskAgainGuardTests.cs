@@ -151,6 +151,30 @@ public class WebAskAgainGuardTests
         Assert.Equal(0, rig.Writes.CallCount);
     }
 
+    // "The same copy" can only be shown by its clipboard sequence. Without one -- an announcement that carried none, or content that was never announced --
+    // nothing is asked again, exactly as the other re-evaluation of the foreground does.
+    [Theory]
+    [InlineData(true)]    // announced, without a reliable sequence
+    [InlineData(false)]   // on the clipboard before any announcement
+    public async Task ACopyWithoutAKnownSequence_IsNotAskedAboutAgain(bool announced)
+    {
+        var rig = Rig.Create(blockDelays: false, Answer.NotYet, Answer.Yes);
+        if (announced)
+        {
+            rig.Transport.RaiseChanged(new ClipboardChangeNotification(0, HasReliableSequence: false, HasUnicodeText: true));
+            await WaitAsync(() => rig.Window.Captures >= 1);
+            await rig.QuiesceAsync();
+        }
+
+        await rig.BringBrowserAsync();
+        rig.Coordinator.Stop();
+
+        Assert.Equal(1, rig.Web.BrowserQuestions);
+        Assert.Equal(0, rig.Delays.CallCount);
+        Assert.Equal(0, rig.Transport.ReadCallCount);
+        Assert.Equal(0, rig.Writes.CallCount);
+    }
+
     [Fact]
     public async Task ACopyMadeInsideTheBrowser_IsAskedAgainTheSameWay()
     {
