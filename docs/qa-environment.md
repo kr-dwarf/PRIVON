@@ -1,7 +1,7 @@
 # QA 환경 운영안
 
 PRIVON의 실기기 QA를 안전하고 반복 가능하게 하기 위한 운영안이다. 새로운 하네스를 만들지 않는다. 기존 테스트, Windows 기본 기능,
-그리고 네 개의 작은 보조 스크립트(`tools/qa-stage.ps1` 전달, `tools/qa-verify.ps1` 전달물 검증, `tools/qa-env-check.ps1` 환경 점검·프로세스 등록/정리, `tools/qa-review.ps1` 돌아온 결과의 읽기 전용 대조)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
+그리고 작은 보조 스크립트(`tools/qa-stage.ps1` 전달, `tools/qa-verify.ps1` 전달물 검증, `tools/qa-env-check.ps1` 환경 점검·프로세스 등록/정리, `tools/qa-ui.ps1` 입력 가드·이어 하기, `tools/qa-ui-probe.ps1` 가드 확인, `tools/qa-review.ps1` 돌아온 결과의 읽기 전용 대조)만 쓴다. 이 문서는 출시 승인이나 Gate 면제가 아니다.
 
 ## 1. 원칙
 
@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File tools\qa-stage.ps1 -Version <label> -Zi
 - **첨부는 문서만:** `-Handoff`·`-Attach`는 `.md`·`.txt`·`.csv`·`.json`만 받고, 진단 로그·링크·교환 폴더 안의 파일은 거부한다. 대문자 `INPUT:`이 있는 줄이나 `input:`으로 시작하는 줄이 정해진 형태가 아니면 중단한다.
 - **지시서와 그것이 쓰는 파일은 함께 반출한다.** 지시서는 [qa-handoff-template.md](qa-handoff-template.md)를 따르고, QA가 읽어야 하는 파일을 `INPUT: <파일 이름>` 줄로 선언한다. 선언한 파일이 반출 목록에 없으면 `qa-stage.ps1`이 폴더를 만들지 않고 중단한다. 지시서와 첨부는 `in\`에 들어가고 BASELINE에 해시가 남는다(따로 손으로 복사하지 않는다. 손으로 넣은 파일은 `qa-verify.ps1`이 거부한다).
 
-- 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `tools\qa-verify.ps1`, `tools\qa-env-check.ps1`, 참고용 `HASHES.txt`)와 `out\`.
+- 결과 위치: `C:\Users\Public\PRIVON-QA\<label>\in\`(후보 ZIP, `.sha256`, 소스 archive, `tools\qa-verify.ps1`·`qa-env-check.ps1`·`qa-ui.ps1`·`qa-ui-probe.ps1`, 참고용 `HASHES.txt`)와 `out\`.
 - 스크립트는 ZIP과 `.sha256`의 일치, ZIP 안 금지 파일(master.key, PDB, 테스트 바이너리, 진단 로그, `*.bin`)을 반출 전에 검사하고, 복사 후 모든 파일의 해시를 원본과 대조한다. 기존 `<label>` 폴더는 덮어쓰지 않는다.
 - **reparse point(junction/symlink) 차단:** 교환 폴더 경로의 어디든 reparse point이면 중단하고, 복사된 트리에 reparse point가 있어도 중단한다.
 - **접근 권한:** `in\`은 QA 계정에 읽기 전용(소유자·Administrators·SYSTEM만 전체 권한, 상속 제거), `out\`은 QA 계정에 수정 권한. 결과 ACL을 화면에 출력한다.
@@ -111,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File tools\qa-env-check.ps1
 | 지원 앱 | ChatGPT Windows Desktop(Microsoft Store 패키지), Claude Desktop(**Anthropic, PBC 서명의 비패키지 설치**와, 0.4.8부터 **MSIX 패키지** 설치), Chrome. 설치 형태별 판정 기준은 [desktop-target-identity.md](desktop-target-identity.md) |
 | 계정 | 개인정보가 없는 전용 테스트 계정만. 없으면 해당 경로는 BLOCKED (실제 계정 로그인 금지) |
 | Chrome | 일상 프로필 대신 **새 테스트 프로필**: `chrome.exe --user-data-dir=<QA 임시 폴더>`, 로그인 없음, PRIVON 확장은 압축 해제 로드. 프로필 파일은 열지 않는다 |
-| 트레이 | 트레이 조작은 아래 §7의 키보드 절차를 쓰거나 사람이 직접 한다 |
+| 트레이 | 트레이 조작은 아래 §7의 키보드 절차와 §7-1의 메뉴 대상을 쓴다 |
 | 로컬 계정 | 클라우드 동기화가 불가능하도록 Microsoft 계정이 아닌 로컬 계정 권장 |
 
 ## 5. 기존 PRIVON 저장소 백업·복구
@@ -137,17 +137,40 @@ QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름�
 
 ## 6. 프로세스 등록과 세션 종료
 
-- QA가 시작한 PRIVON.exe와 백그라운드 스크립트는 시작 직후 **등록**한다: `tools\qa-env-check.ps1 -Register -ProcessId <pid> -Role <설명>`. 등록 항목은 pid·시작 시각·세션 id·소유자 SID·이름·실행 파일 경로다. 현재 사용자·현재 세션의 프로세스만, 그리고 스크립트 자신과 그 부모 프로세스가 아닌 것만 등록된다.
-- 세션 종료 또는 중단 뒤에는 먼저 `qa-env-check.ps1 -Cleanup`(예행: 무엇을 종료할지만 보여 줌)으로 확인하고, 그 결과가 맞으면 `-Cleanup -Execute`로 실행한다. 이 스크립트는 **관측 모드(기본, 읽기 전용)** 와 **변경 모드(`-Register`, `-Cleanup -Execute`)** 가 분리되어 있다. 실행은 **등록된 프로세스만** 종료한다. 종료 전에 pid·시작 시각·세션·소유자 SID·이름·경로가 모두 기록과 같은지 확인하고, 하나라도 다르면 `REFUSED`로 보고하고 기록을 남긴다(pid 재사용 방지). 자기 프로세스와 그 부모, 다른 계정의 프로세스는 절대 종료하지 않고, 이름만으로 일괄 종료하지 않으며, **관리자 권한으로 실행하면 거부**한다. 등록하지 않은 PRIVON 프로세스는 목록으로만 보여 주고 종료하지 않는다(트레이에서 종료하거나 등록 후 정리).
+- QA가 시작한 PRIVON.exe와 백그라운드 스크립트는 시작 직후 **등록**한다: `tools\qa-env-check.ps1 -Register -ProcessId <pid> -Role <설명>`. 등록 항목은 pid·시작 시각·세션 id·소유자 SID·이름·실행 파일 경로다. 현재 사용자·현재 세션의 프로세스만, 그리고 스크립트 자신과 그 부모 프로세스가 아닌 것만 등록된다. 종류는 **PRIVON과 QA의 스크립트 호스트(powershell·pwsh·cmd)만**이다. 메모장 등 다른 앱은 사용자의 문서를 갖고 있을 수 있어 등록도 정리도 거부한다(직접 닫는다).
+- 세션 종료 또는 중단 뒤에는 먼저 `qa-env-check.ps1 -Cleanup`(예행: 무엇을 종료할지만 보여 줌)으로 확인하고, 그 결과가 맞으면 `-Cleanup -Execute`로 실행한다. 예행은 **아무것도 쓰지 않는다**(이미 끝난 프로세스의 기록도 남는다). 이 스크립트는 **관측 모드(기본, 읽기 전용)** 와 **변경 모드(`-Register`, `-Cleanup -Execute`)** 가 분리되어 있다. 실행은 **등록된 프로세스만** 종료한다. 종료 전에 pid·시작 시각·세션·소유자 SID·이름·경로가 모두 기록과 같은지 확인하고, 하나라도 다르면 `REFUSED`로 보고하고 기록을 남긴다(pid 재사용 방지). 프로세스 핸들을 먼저 잡은 뒤 대조하고 그 핸들로 종료하므로, 그 사이 pid가 다른 프로세스에 넘어가도 건드리지 않는다. 시작 시각이나 경로를 읽을 수 없으면 `cannot be read`로 거부한다. 자기 프로세스와 그 부모, 다른 계정의 프로세스는 절대 종료하지 않고, 이름만으로 일괄 종료하지 않으며, **관리자 권한으로 실행하면 거부**한다. 등록하지 않은 PRIVON 프로세스는 목록으로만 보여 주고 종료하지 않는다(트레이에서 종료하거나 등록 후 정리).
 - 저장소 폴더는 정리 대상이 아니다(§5 절차로만 다룬다).
 - 반복 측정은 길이·간격이 정해진 유한 루프로 쓰고, 무한 루프를 쓰지 않는다.
 
 ## 7. UI 조작 안전 (트레이·오클릭 방지)
 
 - 클릭 전에 대상 창 제목과 요소 이름을 확인하고, 다르면 조작하지 않는다(UI Automation `Invoke`/`Toggle`도 같다).
-- 트레이 메뉴는 마우스 대신 키보드로 연다: `Win+B` → 방향키로 PRIVON 아이콘 → `Enter`(또는 메뉴 키/`Shift+F10`) → 방향키·`Enter`. 이 절차로 열 수 없으면 사람이 직접 열고 줄 문구를 기록한다.
+- 트레이 메뉴는 마우스 대신 키보드로 연다: `Win+B` → 방향키로 PRIVON 아이콘 → `Enter`(또는 메뉴 키/`Shift+F10`) → 방향키·`Enter`. 열린 메뉴에는 §7-1의 **메뉴 대상**으로만 키를 보낸다(Windows는 그 동안 보이지 않는 PRIVON 창을 전경에 둔다). 키는 갔는데 메뉴가 반응하지 않으면 제품 관찰로 기록한다(도구 실패가 아니다). 이 절차로 열 수 없으면 사람이 직접 열고 줄 문구를 기록한다. **시작하기 전에 `Esc`를 보내 "초기화"하지 않는다.**
 - 지원 앱(ChatGPT 등)에는 입력·붙여넣기·전송을 하지 않는다. 합성 문자열은 클립보드에만 둔다.
 - 설정 앱·브라우저는 필요한 화면만 열고 읽은 뒤 닫는다.
+
+### 7-1. 자동 입력은 가드를 거친다 (`tools/qa-ui.ps1`)
+
+QA AI의 터미널이 전경일 때 조작 스크립트가 보낸 `Esc`가 QA AI의 실행을 끊어, 회차가 사람이 알아챌 때까지 멈춘 일이 반복됐다(co5r, ext033co1). 그래서:
+
+- QA 스크립트는 `. in\tools\qa-ui.ps1`을 불러 **그 함수로만** 입력한다. `SendInput`을 직접 부르지 않는다.
+  - 키·글자: 창을 `Find-QaWindow`로 하나만 찾아 `New-QaTarget`(제목·프로세스·창 클래스 중 기대값을 반드시 준다)으로 신원(핸들·PID·프로세스 시작 시각·창 클래스·제목)을 잡고 `Send-QaKeys`/`Send-QaText`. 그 창이 전경이 아니면 **아무것도 보내지 않고** `INVALID ATTEMPT`. 보내기 직전에 전경을 한 번 더 대조하지만 그 뒤 1 ms 안쪽의 틈은 남는다. 구두점은 `Send-QaText`로 친다. 전경을 옮기는 조합(`Alt+Tab`, `Win+숫자`, `Ctrl+Esc` 등)은 보내지 않는다.
+  - 열린 트레이 메뉴: `Find-QaMenu -ProcessName PRIVON` → `New-QaMenuTarget`. **PRIVON의 WinForms 팝업(제목 없음, 보임)만** 메뉴 대상이 되고, 전경이 **같은 프로세스의 보이지 않는 창**일 때만 추가로 허용한다. 메뉴가 닫혔거나 같은 프로세스의 보이는 창·다른 프로세스가 전경이면 보내지 않는다. 그 밖의 대상은 종전대로 대상 창 자체가 전경이어야 한다. 키가 보내졌다는 것만으로 메뉴가 받았다고 하지 않고 화면의 결과를 읽어 확인한다.
+  - `F4`·`Alt+F4`를 보낼 수 있다. `Alt+F4`는 바탕 화면·작업 표시줄·트레이 펼침 창·메뉴·메모장에는 보내지 않는다.
+  - 대상 없이 보낼 수 있는 것은 `Win+B`·`Win+D`뿐이다(`Send-QaShellKeys`). 터미널이 전경이면 거부한다(먼저 마우스로 바탕 화면·QA 창을 앞에 둔다).
+  - 클릭: `Invoke-QaClick`. 그 좌표의 창이 **대상 창 자체**가 아니면 누르지 않는다(팝업·메뉴·트레이 펼침 창은 그 창을 대상으로 잡는다).
+  - 터미널(프로세스 이름·창 클래스·제목), 에이전트, 신원을 알 수 없는 창, 스크립트를 띄운 프로세스의 창은 대상이 될 수 없다. `SendKeys`·`keybd_event`·`SendInput`·UI Automation의 `SetFocus`를 직접 쓰지 않는다.
+- 자동 입력을 시작하기 전에 한 번 `in\tools\qa-ui-probe.ps1 -Out out\evidence\ui-probe.txt`를 실행한다. `GUARD: PASS`가 아니면 자동 입력을 하지 않는다(`BLOCKED`).
+
+- **메모장:** 시험 파일은 `New-QaNoteFile`로 만든다(이름에 임의 문자가 붙어 이전 탭과 겹치지 않고, 실행 상태에 적혀 이어 하기 때도 알아본다). 메모장은 **그 파일을 보이고 있을 때만** 키·글자를 받는다. `Send-QaKeys`는 편집 키만 보낸다(방향·`Home`·`End`와 `Ctrl`/`Shift` 조합, `Enter`·`Esc`·`Tab`·`Space`, `Ctrl+A/C/V/X/Z/S`). 메뉴를 열거나 탭을 닫고 바꾸는 키(`Alt`·`F10`·`Ctrl+W`·`Ctrl+Tab`·`Ctrl+숫자`·`Ctrl+N/T/O` 등)는 거부하고, **메모장 안은 클릭하지 않는다**(앞으로 가져올 때는 작업 표시줄 단추). 탭은 `Close-QaNoteTab`으로만 닫는다(저장 확인 뒤. 제목은 키보다 늦게 바뀌므로 `Ctrl+W`를 보내기 전에 그 이름을 버리고, 제목이 바뀔 때까지 기다린다). 창은 닫지 않는다. 이전 회차의 복원 탭은 그대로 두고 저장 여부 대화 상자에 답하지 않는다.
+- **줄바꿈·인코딩:** Windows 11 메모장은 `Shift+End`가 줄 끝까지 선택하고 본문을 `\r`로 읽는다. 읽은 글은 `Get-QaLines`·`Remove-QaLineEnd`로 비교한다. 조작 스크립트와 시험 파일은 `Write-QaFile`(UTF-8 BOM)로 쓴다. BOM 없는 비ASCII 스크립트는 `Open-QaRun`이 거부한다(그 함수를 부른 스크립트만 본다. 함께 불러오는 도우미 스크립트는 `Assert-QaScriptEncoding`으로 확인한다).
+
+### 7-2. 중단과 이어 하기
+
+- 회차는 `Open-QaRun`·`Invoke-QaStep`으로 감싼다. 끝난 단계(`done`)는 다시 실행하지 않는다. 실행 중에 세션이 끊긴 단계는 다음 실행 때 `interrupted`로 남고 **새 시도 폴더**에서 다시 한다. 앞 시도가 남긴 것은 지우지 않는다. 단계 결과는 `failed`(판정 불일치, `Assert-Qa`), `invalid`(입력 거부), `absent`(찾는 창이 없음), `error`(스크립트·도구 오류)로 나뉜다. `invalid`·`absent`·`error`는 **원인을 확인해 적기 전에는 제품 결함에서 제외하지 않는다**(제품이 죽었거나 창이 뜨지 않아도 `absent`가 된다). 그 시도에서 이미 보낸 입력 수(`inputs`)도 함께 본다. 넷 다 그대로 두고 다시 하려면 `-Retry`로 분명히 한다. 모든 시도는 `history`와 시도 폴더의 `qa-step-outcome.txt`에 남으며, 보고에는 **최초 결과와 재시험 결과를 함께** 적는다. `Invoke-QaStep`의 반환값이 `done`이 아니면 그에 기대는 단계를 하지 않는다. 한 실행 폴더는 한 번에 한 스크립트만 잡는다(남아 있는 이전 스크립트가 있으면 먼저 끝낸다). 판정은 최초 결과로 한다.
+- 이어 하기 전에 `qa-env-check.ps1`로 남은 프로세스·저장소 상태를 확인한다.
+- 긴 대기는 조건을 만든 단계에서 `Start-QaWait`, 기다릴 때 `Wait-QaElapsed`(호출 제한보다 길면 `-SliceSeconds`). 처음 시작한 시각부터 세므로 중간에 끊겨도 남은 시간만 기다린다. 나눠 기다리는 `-SliceSeconds`는 `Invoke-QaStep` **밖에서** 부른다(안에서 `$false`가 돌아와도 단계는 끝난 것으로 적힌다). 대기 뒤 단계는 **조건이 유지됐는지**(종료한 PRIVON이 다시 떠 있지 않은지 등) 먼저 확인하고, 아니면 조건부터 다시 만든다(`Start-QaWait`가 새로 센다).
+- 중단의 원인을 **도구(입력)**, **자원(메모리 부족 등 에이전트·OS가 작업을 끝냄)**, **사용자**, **제품**으로 나눠 적는다. 앞의 셋은 제품 결과(FAIL)가 아니다. 단계마다 남는 여유 메모리(`run-state.json`)를 함께 본다.
 
 ## 8. 성능 측정 (기존 방법 유지 — Controller 수용)
 

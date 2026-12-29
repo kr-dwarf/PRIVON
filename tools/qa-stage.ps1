@@ -9,7 +9,7 @@
       - refuses a ZIP with a forbidden entry (master.key, *.pdb, test binaries, diagnostic logs, *.bin)
       - refuses to overwrite an existing <Version> folder
       - refuses an exchange path that is, or sits under, a reparse point (junction / symlink); re-checks the copied tree
-      - copies tools\qa-verify.ps1 and tools\qa-env-check.ps1 into in\tools\ so QA can run the checked versions
+      - copies tools\qa-verify.ps1, tools\qa-env-check.ps1, tools\qa-ui.ps1 and tools\qa-ui-probe.ps1 into in\tools\ so QA can run the checked versions
       - copies the hand-off document (-Handoff) and the files it needs (-Attach) into in\, so they are listed in the BASELINE like every other file;
         refuses to stage when the hand-off declares an input (a line "INPUT: <file name>") that is not among the staged files
       - sets in\ to read-only for the QA account (owner, Administrators and SYSTEM keep full control; inheritance removed) and
@@ -101,7 +101,7 @@ $in = Join-Path $dest 'in'; $out = Join-Path $dest 'out'; $tools = Join-Path $in
 New-Item -ItemType Directory -Path $in, $out, $tools | Out-Null
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-foreach ($t in 'qa-verify.ps1', 'qa-env-check.ps1') {
+foreach ($t in 'qa-verify.ps1', 'qa-env-check.ps1', 'qa-ui.ps1', 'qa-ui-probe.ps1') {
     $src = Join-Path $scriptDir $t
     if (-not (Test-Path -LiteralPath $src)) { Fail "Helper script missing next to qa-stage.ps1: $t" }
     Copy-Item -LiteralPath $src -Destination (Join-Path $tools $t)
