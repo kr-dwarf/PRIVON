@@ -57,13 +57,14 @@ test("a disconnected session reconnects with the browser's own timers, again and
     session.start();
     ports[0].listeners.disconnect();
 
-    assert.equal(scheduled.length, 1);
-    scheduled[0].fn();
+    // the greeting's time limit and, after the drop, the retry
+    assert.deepEqual(scheduled.map((t) => t.ms), [10000, 1000]);
+    scheduled[1].fn();
     assert.equal(ports.length, 2);
 
     ports[1].listeners.disconnect();
-    assert.equal(scheduled.length, 2);
-    scheduled[1].fn();
+    assert.deepEqual(scheduled.map((t) => t.ms), [10000, 1000, 10000, 2000]);
+    scheduled[3].fn();
     assert.equal(ports.length, 3);
     session.stop();
   });
@@ -75,8 +76,8 @@ test("a rejected HelloAck reconnects with the browser's own timers", async () =>
     session.start();
     ports[0].listeners.message({ v: 1, type: "HelloAck", accepted: false });
 
-    assert.equal(scheduled.length, 1);
-    scheduled[0].fn();
+    assert.deepEqual(scheduled.map((t) => t.ms), [10000, 1000]);
+    scheduled[1].fn();
     assert.equal(ports.length, 2);
     session.stop();
   });
@@ -89,6 +90,6 @@ test("stopping while a reconnect is waiting cancels it", async () => {
     ports[0].listeners.disconnect();
     session.stop();
 
-    assert.equal(cleared.length, 1);
+    assert.equal(cleared.length, 2);   // the greeting's limit when the port dropped, the retry when stopped
   });
 });
