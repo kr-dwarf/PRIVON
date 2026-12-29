@@ -2,7 +2,7 @@
 # throwaway user) or a never-shown WPF window. They never start the real clipboard monitor or hooks: the real-composition / native classes are
 # excluded by name (.github/windows-native-test-classes.txt, checked by tools/check-test-tiers.ps1). Nothing here uses real user data.
 #
-# Runs on a pull request that changes a product input, and on demand. It is NOT a required check yet: the Controller decides whether to promote it after it
+# Runs on a pull request that changes a product input, on every push to main (the merged tree itself, 0.6.0), and on demand. It is NOT a required check yet: the Controller decides whether to promote it after it
 # has been observed to be stable. To stay promotable without blocking documentation-only pull requests, the job always runs and reports success; when the changed files are
 # positively known to be non-product it skips its steps instead of being filtered out by a path rule (a path-filtered required check would stay
 # "pending" forever). On any failure or doubt it runs the tests.
@@ -10,6 +10,8 @@ name: Windows managed tests
 
 on:
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
   workflow_dispatch:
 
