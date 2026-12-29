@@ -19,6 +19,8 @@ internal enum CleanupResult
     Unconfirmed,
     /// <summary>Nothing was read or changed: another program marked the content to be left alone.</summary>
     MarkedToBeLeftAlone,
+    /// <summary>PRIVON's own restored copy was on the clipboard and was taken back; nothing else needed replacing.</summary>
+    RestoredCopyTakenBack,
 }
 
 /// <summary>

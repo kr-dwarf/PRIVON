@@ -606,8 +606,11 @@ internal sealed class PrivonAppComposition : IDisposable
             async () =>
             {
                 // PRIVON's own restored copy carries the leave-alone marks: it is taken back first, so that it is not reported as another program's.
-                if (restoration.HoldsCopy) await restoration.TakeBackAsync().ConfigureAwait(false);
-                return await cleanup.ReplaceWithProtectedAsync().ConfigureAwait(false);
+                bool heldCopy = restoration.HoldsCopy;
+                if (heldCopy) await restoration.TakeBackAsync().ConfigureAwait(false);
+                var result = await cleanup.ReplaceWithProtectedAsync().ConfigureAwait(false);
+                // the take-back changed the clipboard: it is not said to have been left as it was (only when the copy is really gone)
+                return heldCopy && !restoration.HoldsCopy && result == CleanupResult.NothingToProtect ? CleanupResult.RestoredCopyTakenBack : result;
             },
             restoration.ForgetAll,
             () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:clipboard") { UseShellExecute = true })?.Dispose(),

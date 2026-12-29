@@ -72,6 +72,8 @@ internal static class LifetimePresenter
             "클립보드를 바꿨지만 확인하지 못했습니다. 붙여 넣기 전에 내용을 보세요. 원문은 10분 동안 보관하며, 클립보드에 보호본이 있으면 \"마지막 보호 되돌리기\"로 되살릴 수 있습니다."),
         CleanupResult.TooLongToUndo => Ui.T("The copied text is too long to be kept for Undo, so it was not changed.",
             "복사한 글이 되돌리기에 보관할 수 있는 길이를 넘어 바꾸지 않았습니다."),
+        CleanupResult.RestoredCopyTakenBack => Ui.T("The restored copy with your values was taken back. The clipboard no longer holds them.",
+            "원래 값이 든 복원본을 거둬들였습니다. 클립보드에 원래 값은 없습니다."),
         CleanupResult.MarkedToBeLeftAlone => Ui.T("Another program marked this content to be left alone. It was not read or changed.",
             "다른 프로그램이 처리하지 말라고 표시한 내용이라 읽거나 바꾸지 않았습니다."),
         CleanupResult.NothingToProtect => Ui.T("Nothing to protect was found in the copied text. It was left as it is.",
