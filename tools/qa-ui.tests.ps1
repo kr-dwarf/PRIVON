@@ -324,22 +324,46 @@ Test-Case 'a tab this run made gets keys and text, but no menu, no closing chord
     Send-QaKeys -Target $tab -Keys 'ctrl+c'
     Send-QaText -Target $tab -Text 'x'
     Assert-That ($script:sent.Count -eq 2) "sent $($script:sent.Count)"
-    foreach ($k in 'alt', 'alt+f', 'apps', 'f10', 'shift+f10', 'alt+f4', 'ctrl+w', 'ctrl+f4', 'ctrl+shift+w') { Assert-Refused { Send-QaKeys -Target $tab -Keys $k } }
+    foreach ($k in 'alt', 'alt+f', 'apps', 'f10', 'shift+f10', 'alt+f4', 'ctrl+w', 'ctrl+f4', 'ctrl+shift+w',
+        'ctrl+tab', 'ctrl+shift+tab', 'ctrl+1', 'ctrl+2', 'ctrl+n', 'ctrl+t', 'ctrl+o', 'ctrl+shift+s', 'ctrl+shift+n', 'f5', 'n') { Assert-Refused { Send-QaKeys -Target $tab -Keys $k } }
     Assert-Refused { Invoke-QaClick -Target $tab -X 1 -Y 1 }
     Assert-That ($script:sent.Count -eq 2 -and $script:clicks.Count -eq 0) "sent $($script:sent.Count), clicked $($script:clicks.Count)"
+    foreach ($k in 'ctrl+a', 'ctrl+x', 'ctrl+v', 'ctrl+z', 'ctrl+s', 'ctrl+home', 'ctrl+end', 'ctrl+shift+end', 'shift+end', 'shift+down', 'home', 'enter', 'esc') { Send-QaKeys -Target $tab -Keys $k }
+    Assert-That ($script:sent.Count -eq 15) "sent $($script:sent.Count)"
 }
-Test-Case 'a QA tab is closed only after it is saved, and no other tab is' {
+# Notepad as it behaves: a key is delivered at once, the title follows a moment later (here: at the next Sleep).
+function Use-SlowNotepad([string]$After) {
+    $script:after = $After; $script:pending = $null
+    $script:QaBackend.Send = { param($events, $handle) [void]$script:sent.Add(@($events)); $script:pending = $script:after }
+    $script:QaBackend.Sleep = { param($ms) $script:clock = $script:clock.AddMilliseconds($ms); if ($script:pending) { Set-PadTitle $script:pending; $script:pending = $null } }
+}
+Test-Case 'a QA tab is closed once saved, and the call returns only when the title has moved on' {
     $note = New-Note
     Set-PadTitle "$($note.Name) - Notepad"
     $tab = Note-Target
+    Use-SlowNotepad '*shopping.txt - Notepad'                      # the neighbouring old tab comes forward
     Close-QaNoteTab -Target $tab -FileName $note.Name
     Assert-That ((Keys-Sent) -eq '17+87') (Keys-Sent)
-    $script:sent.Clear()
+    Assert-That ($script:windows[[long]21].Title -eq '*shopping.txt - Notepad') 'returned before the tab was gone'
+    Assert-Refused { Send-QaText -Target $tab -Text 'x' }
+}
+Test-Case 'an unsaved QA tab is saved first' {
+    $note = New-Note
     Set-PadTitle "*$($note.Name) - Notepad"
+    $script:QaBackend.Send = { param($events, $handle) [void]$script:sent.Add(@($events)); if (@($events)[1].Code -eq 83) { Set-PadTitle $script:saved } else { Set-PadTitle 'x - Notepad' } }
     $script:saved = "$($note.Name) - Notepad"
-    $script:QaBackend.Send = { param($events, $handle) [void]$script:sent.Add(@($events)); Set-PadTitle $script:saved }      # saving clears the mark
-    Close-QaNoteTab -Target $tab -FileName $note.Name
+    Close-QaNoteTab -Target (Note-Target) -FileName $note.Name
     Assert-That ((Keys-Sent) -eq '17+83 17+87') (Keys-Sent)
+}
+Test-Case 'a title that still shows the closed file gets nothing more' {
+    $note = New-Note
+    Set-PadTitle "$($note.Name) - Notepad"
+    $tab = Note-Target
+    Assert-Refused { Close-QaNoteTab -Target $tab -FileName $note.Name }        # Ctrl+W went, the title never moved
+    Assert-Refused { Close-QaNoteTab -Target $tab -FileName $note.Name }
+    Assert-Refused { Send-QaText -Target $tab -Text 'x' }
+    Assert-Refused { Send-QaKeys -Target $tab -Keys 'ctrl+s' }
+    Assert-That ((Keys-Sent) -eq '17+87') (Keys-Sent)
 }
 Test-Case 'a tab that stays unsaved is left open' {
     $note = New-Note
@@ -419,6 +443,14 @@ Test-Case 'the outcome file does not write over what the step itself left' {
     $run = Open-Run (New-RunFolder)
     [void](Invoke-QaStep -Run $run -Id 'O' -Body { param($evidence) Set-Content -LiteralPath (Join-Path $evidence 'outcome.txt') -Value 'mine' })
     Assert-That ((Get-Content -LiteralPath (Join-Path $run.Directory 'steps\O\attempt-1\outcome.txt')) -eq 'mine') 'overwritten'
+}
+
+Test-Case 'an interrupted step says it does not know how much it sent' {
+    $run = Open-Run (New-RunFolder)
+    [void](Start-QaStepRecord -Run $run -Id 'K')                    # the session dies here, after whatever it sent
+    Close-QaRun $run
+    $again = Open-Run $run.Directory
+    Assert-That ((Get-Content -LiteralPath (Join-Path $run.Directory 'steps\K\attempt-1\qa-step-outcome.txt') -Raw) -match 'inputs sent: unknown') 'a number was given'
 }
 
 if ($script:failures -gt 0) { Write-Host "$($script:failures) failed"; exit 1 }
