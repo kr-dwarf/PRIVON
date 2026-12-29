@@ -136,7 +136,8 @@ internal sealed class LifetimeUiCoordinator : IDisposable
         var result = await ReplaceAsync();
         _scheduler.Post(() =>
         {
-            if (!_disposed) _tray.ShowNotice(LifetimePresenter.Cleanup(result), warning: result is CleanupResult.WriteFailed or CleanupResult.ClipboardUnavailable);
+            if (!_disposed) _tray.ShowNotice(LifetimePresenter.Cleanup(result), warning: result is CleanupResult.WriteFailed or CleanupResult.ClipboardUnavailable
+                or CleanupResult.Unconfirmed or CleanupResult.ReplacedWithoutUndo);
         });
     }
 
@@ -160,7 +161,8 @@ internal sealed class LifetimeUiCoordinator : IDisposable
         {
             var copies = _actions.Copies();
             window.Render(new LifetimeViewState(
-                LifetimePresenter.Remaining(_actions.Status(), _actions.Session(), copies.Count, _actions.CoversSuspend()), _actions.Settings(), copies, notice));
+                LifetimePresenter.Remaining(_actions.Status(), _actions.Session(), copies.Count, _actions.CoversSuspend(), _actions.HoldsCopy()),
+                _actions.Settings(), copies, notice));
         }
         catch
         {

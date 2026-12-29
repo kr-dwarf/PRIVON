@@ -77,6 +77,19 @@ public sealed class RestorationControllerTests
 
     private static readonly RestoreOptions Default = new();
 
+    // 0.6.0 (docs/lifetime.md §3): a preview does not take in a text longer than what is kept.
+    [Fact]
+    public async Task ATextTooLongIsNotTakenIntoAPreview()
+    {
+        var rig = new Rig();
+        rig.OnClipboard(new string('a', SessionVault.MaxUndoLength + 1));
+
+        var (result, preview) = await rig.Controller.PreviewAsync();
+
+        Assert.Equal(RestorationResult.TooLarge, result);
+        Assert.Null(preview);
+    }
+
     [Fact]
     public async Task Restore_WritesTheValue_AsAPrivateCopy_AndTakesItBackAfterAMinute()
     {

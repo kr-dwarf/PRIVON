@@ -6,11 +6,14 @@ namespace Privon.App;
 /// <summary>0.6.0 (docs/lifetime.md) -- the words for what still remains. Built from states, counts and times only: no value is ever given to it.</summary>
 internal static class LifetimePresenter
 {
-    public static IReadOnlyList<string> Remaining(ClipboardProtectionStatus? status, SessionSummary session, int copyRecords, bool coversSuspend)
+    public static IReadOnlyList<string> Remaining(ClipboardProtectionStatus? status, SessionSummary session, int copyRecords, bool coversSuspend, bool holdsCopy)
     {
         var lines = new List<string>
         {
-            Ui.T("Clipboard: ", "클립보드: ") + Clipboard(status),
+            // A restored copy is PRIVON's own write, so the check status says nothing about it: it comes first.
+            Ui.T("Clipboard: ", "클립보드: ") + (holdsCopy
+                ? Ui.T("a restored copy with original values may be there", "원래 값이 든 복원본이 있을 수 있음")
+                : Clipboard(status)),
             Session(session),
             session.UndoEndsIn is { } undo
                 ? Ui.T($"Undo of the last protection: for {Time(undo)}", $"마지막 보호 되돌리기: {Time(undo)} 동안 가능")
@@ -61,13 +64,21 @@ internal static class LifetimePresenter
 
     public static string Cleanup(CleanupResult result) => result switch
     {
-        CleanupResult.Replaced => Ui.T("The clipboard now holds the protected text. You can undo it for 10 minutes.",
-            "클립보드를 보호본으로 바꿨습니다. 10분 안에 되돌릴 수 있습니다."),
+        CleanupResult.Replaced => Ui.T("The clipboard now holds the protected text, without formatting or pictures. You can undo the text for 10 minutes.",
+            "클립보드를 보호본으로 바꿨습니다. 서식과 그림은 남지 않습니다. 글은 10분 안에 되돌릴 수 있습니다."),
+        CleanupResult.ReplacedWithoutUndo => Ui.T("The clipboard now holds the protected text. The original was not kept, so this cannot be undone.",
+            "클립보드를 보호본으로 바꿨습니다. 원래 글은 보관하지 않아 되돌릴 수 없습니다."),
+        CleanupResult.Unconfirmed => Ui.T("The clipboard was changed but could not be checked. Look before you paste. \"Undo last protection\" brings the original back for 10 minutes.",
+            "클립보드를 바꿨지만 확인하지 못했습니다. 붙여 넣기 전에 내용을 보세요. 원문은 10분 안에 \"마지막 보호 되돌리기\"로 되살릴 수 있습니다."),
+        CleanupResult.TooLongToUndo => Ui.T("The copied text is too long to be kept for Undo, so it was not changed.",
+            "복사한 글이 되돌리기에 보관할 수 있는 길이를 넘어 바꾸지 않았습니다."),
+        CleanupResult.MarkedToBeLeftAlone => Ui.T("Another program marked this content to be left alone. It was not read or changed.",
+            "다른 프로그램이 처리하지 말라고 표시한 내용이라 읽거나 바꾸지 않았습니다."),
         CleanupResult.NothingToProtect => Ui.T("Nothing to protect was found in the copied text. It was left as it is.",
             "복사한 글에서 보호할 것을 찾지 못해 그대로 두었습니다."),
         CleanupResult.ClipboardUnavailable => Ui.T("The clipboard text could not be read. Nothing was changed.",
             "클립보드의 글을 읽지 못했습니다. 바꾼 것은 없습니다."),
-        _ => Ui.T("The clipboard could not be replaced. The original text may remain.",
-            "클립보드를 바꾸지 못했습니다. 원문이 남아 있을 수 있습니다."),
+        _ => Ui.T("Replacing the clipboard could not be confirmed. Look before you paste: the original text may remain.",
+            "클립보드를 바꾸지 못했거나 확인하지 못했습니다. 붙여 넣기 전에 내용을 보세요. 원문이 남아 있을 수 있습니다."),
     };
 }

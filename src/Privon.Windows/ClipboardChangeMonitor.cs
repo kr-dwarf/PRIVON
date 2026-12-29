@@ -286,6 +286,9 @@ public sealed class ClipboardChangeMonitor : IDisposable
     /// <summary>0.6.0: the clipboard's current sequence number (0 when Windows does not say). Reads no content; callable from any thread.</summary>
     public uint CurrentSequenceNumber => _native.GetClipboardSequenceNumber();
 
+    /// <summary>0.6.0: true when the current content asks monitors and history to leave it alone. Reads no content.</summary>
+    public bool IsCurrentContentMarkedToBeLeftAlone => _native.IsMarkedNotToBeProcessed();
+
     /// <summary>
     /// Phase 3A.4 STEP3 -- reads a self-consistent (sequence, text) snapshot of the current
     /// clipboard's CF_UNICODETEXT content, entirely on the dedicated owner thread this monitor

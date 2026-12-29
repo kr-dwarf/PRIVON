@@ -106,10 +106,15 @@ public class SessionLockMonitorTests
         var raised = 0;
         monitor.Locked += (_, _) => Interlocked.Increment(ref raised);
 
+        var suspending = 0;
+        var lockedFirst = false;
+        monitor.Suspending += (_, _) => { lockedFirst = raised == 1; suspending++; };   // after Locked, and only for a suspend
+
         monitor.Start();
         Assert.True(monitor.CoversSuspend);
         native.RaiseSuspend();
-        Assert.Equal(1, raised);
+        Assert.Equal((1, 1), (raised, suspending));
+        Assert.True(lockedFirst);
 
         monitor.Stop();
         native.RaiseSuspend();

@@ -56,6 +56,9 @@ public sealed class SessionLockMonitor : IDisposable
     /// <summary>False when Windows would not tell this process about a suspend (the lock and disconnect notices still arrive).</summary>
     public bool CoversSuspend { get; private set; }
 
+    /// <summary>0.6.0: raised after <see cref="Locked"/> for a suspend only, on the same thread, so that a subscriber may take a short moment to finish.</summary>
+    public event EventHandler? Suspending;
+
     public SessionLockMonitor() : this(new Win32SessionLockNative())
     {
     }
@@ -166,7 +169,7 @@ public sealed class SessionLockMonitor : IDisposable
             notificationRegistered = true;
 
             // Not being told about a suspend does not stop PRIVON: the other notices stay, and CoversSuspend says so.
-            CoversSuspend = _native.RegisterSuspendNotification(RaiseLocked, out _);
+            CoversSuspend = _native.RegisterSuspendNotification(RaiseSuspending, out _);
 
             _running = true;
             _startupSignal.Set();
@@ -220,6 +223,19 @@ public sealed class SessionLockMonitor : IDisposable
 
                 // SessionLockMessageKind.Other (unlock, logon, connect, ...): silently ignored.
             }
+        }
+    }
+
+    private void RaiseSuspending()
+    {
+        RaiseLocked();
+        try
+        {
+            Suspending?.Invoke(this, EventArgs.Empty);
+        }
+        catch
+        {
+            // the same isolation as for Locked
         }
     }
 

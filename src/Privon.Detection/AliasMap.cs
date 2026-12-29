@@ -67,8 +67,9 @@ public sealed class AliasMap
 }
 
 /// <summary>The value-to-number table. Thread-safe: a session's table is used by the clipboard worker, the decision resolver and the user's own actions.</summary>
-internal sealed class AliasNumbering(int remembered = int.MaxValue)
+internal sealed class AliasNumbering(int remembered = int.MaxValue, int longest = int.MaxValue, int total = int.MaxValue)
 {
+    private int _characters;
     private readonly object _gate = new();
     private readonly Dictionary<CanonicalValue, int> _assigned = [];
     private readonly Dictionary<PiiType, int> _last = [];
@@ -80,7 +81,12 @@ internal sealed class AliasNumbering(int remembered = int.MaxValue)
             if (_assigned.TryGetValue(value, out var existing)) return existing;
             int number = _last.GetValueOrDefault(value.PiiType, 0) + 1;
             _last[value.PiiType] = number;
-            if (_assigned.Count < remembered) _assigned[value] = number;   // numbers stay distinct; past the limit the value itself is not kept
+            // numbers stay distinct; past a limit the value itself is not kept
+            if (_assigned.Count < remembered && value.Value.Length <= longest && value.Value.Length <= total - _characters)
+            {
+                _assigned[value] = number;
+                _characters += value.Value.Length;
+            }
             return number;
         }
     }

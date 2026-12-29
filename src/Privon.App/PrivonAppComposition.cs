@@ -857,7 +857,7 @@ internal sealed class PrivonAppComposition : IDisposable
         var reminder = _reminder;
         _monitor.Changed += (_, notification) => reminder.OnCopy(notification);
         _sessionVault.Ended += (_, _) => reminder.Cancel();
-        lifetimeSettings.Changed += (_, _) => reminder.Cancel();
+        lifetimeSettings.Changed += (_, _) => { if (lifetimeSettings.Current.ReminderMinutes is null) reminder.Cancel(); };
         _protectionPause.Changed += (_, _) => { if (_protectionPause?.IsPaused == true) reminder.Cancel(); };
 
         _protectionStatus = new ClipboardProtectionStatusTracker(reminder);
@@ -882,7 +882,8 @@ internal sealed class PrivonAppComposition : IDisposable
         _restoration = new RestorationController(
             _sessionVault, _operationGate, _targetCapture, readTransport, new MonitorPrivateClipboard(_monitor), coordinator.NoteOwnClipboardWrite,
             copyLifetime: () => TimeSpan.FromSeconds(lifetimeSettings.Current.RestoreCopySeconds));
-        _cleanup = new ClipboardCleanupAction(readTransport, writeTransport, _operationGate, _targetCapture, processor, coordinator.NoteOwnClipboardWrite);
+        _cleanup = new ClipboardCleanupAction(readTransport, writeTransport, _operationGate, _targetCapture, processor, coordinator.NoteOwnProtectedWrite,
+            coordinator.NoteOwnClipboardWrite, () => _monitor.IsCurrentContentMarkedToBeLeftAlone);
         _protectionPause.Resumed += (_, _) => coordinator.Reevaluate();
 
         _resolver = new ClipboardDecisionActionResolver(
@@ -901,7 +902,12 @@ internal sealed class PrivonAppComposition : IDisposable
         // which must already exist. Not started here (Start() is called separately, strictly before
         // the composer reader/coordinator, in the caller) -- subscribing alone raises nothing.
         _sessionLockNotification.Locked += OnSessionLocked;
+        _sessionLockNotification.Suspending += OnSuspending;
     }
+
+    // 0.6.0 (docs/lifetime.md §4): the computer is about to sleep. The session memory is already dropped (Locked); give the take-back of a copy of original
+    // values a moment before it does. What could not be taken back is retried when the computer wakes.
+    private void OnSuspending(object? sender, EventArgs e) => Safe(() => _restoration?.WaitForCleanupAsync().Wait(TimeSpan.FromSeconds(1)));
 
     // SESSION_LOCK_CALLBACK (Phase 3C STEP37/STEP37.1, frozen): runs synchronously on
     // ISessionLockNotification's own underlying owner thread. Exactly these two calls, in exactly
@@ -948,6 +954,7 @@ internal sealed class PrivonAppComposition : IDisposable
         Safe(() =>
         {
             _sessionLockNotification.Locked -= OnSessionLocked;
+            _sessionLockNotification.Suspending -= OnSuspending;
             _sessionLockNotification.Stop();
         });
         Safe(() => _reminder?.Dispose());
@@ -1028,6 +1035,7 @@ internal sealed class PrivonAppComposition : IDisposable
         Step(() =>
         {
             _sessionLockNotification.Locked -= OnSessionLocked;
+            _sessionLockNotification.Suspending -= OnSuspending;
             _sessionLockNotification.Stop();
         });
         Step(() => _reminder?.Dispose());

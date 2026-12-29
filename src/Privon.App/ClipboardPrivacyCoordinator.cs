@@ -1332,6 +1332,17 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         _verificationInvalidation.InvalidatePending();
     }
 
+    /// <summary>0.6.0: the user's own clean-up replaced the clipboard with protected text and read it back. The status says so, as after any verified rewrite,
+    /// instead of keeping what it said about the content that is gone.</summary>
+    internal void NoteOwnProtectedWrite(uint sequence)
+    {
+        if (sequence != 0 && Volatile.Read(ref _lastNotified) is { } newer && newer.Sequence > sequence)
+            return;
+
+        NoteOwnClipboardWrite(sequence);
+        Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(_notificationLifecycle.CurrentGeneration, ClipboardDiagnosticTerminalReason.Success));
+    }
+
     /// <summary>0.5.0: evaluate the current clipboard now, as a foreground change would (used when a pause ends).</summary>
     internal void Reevaluate() => _mailbox.Writer.TryWrite(ClipboardCoordinatorWorkItem.ForForegroundChange(announcedWindow: ReadAnnouncedHandle()));
 

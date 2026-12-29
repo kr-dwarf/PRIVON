@@ -27,7 +27,12 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
     private readonly object _gate = new();
     private CancellationTokenSource? _timer;
     private Task _timed = Task.CompletedTask;
+    // The latest announced copy (attempt and clipboard sequence) and the sequence of the copy the monitor last reported: a result counts only when they agree,
+    // whichever of the two reaches here first.
     private long _latestAttempt;
+    private uint? _announcedSequence;
+    private uint? _copySequence;
+    private uint _said;
     private bool _disposed;
 
     public ResidualReminder(
@@ -57,6 +62,7 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
     /// <summary>A new copy: what was timed no longer describes the clipboard. A copy of text may be checked later, if the user asked for that.</summary>
     public void OnCopy(ClipboardChangeNotification notification)
     {
+        lock (_gate) _copySequence = notification.SequenceNumber;
         var settings = _settings();
         bool check = settings.ReminderMinutes is not null && settings.CheckCopiesOutsideAiApps
             && notification is { HasUnicodeText: true, HasReliableSequence: true, ExcludedFromMonitoring: false } && !_isPaused();
@@ -83,15 +89,23 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
     {
         if (e.Stage == ClipboardDiagnosticStage.AppClipboardChangeReceived)
         {
-            lock (_gate) if (e.AttemptId > _latestAttempt) _latestAttempt = e.AttemptId;
+            lock (_gate)
+            {
+                if (e.AttemptId > _latestAttempt)
+                {
+                    _latestAttempt = e.AttemptId;
+                    _announcedSequence = e.SequenceNumber;
+                }
+            }
+
             return;
         }
 
         if (e.Stage != ClipboardDiagnosticStage.AttemptTerminal || e.Terminal is not { } terminal) return;
         lock (_gate)
         {
-            if (e.AttemptId < _latestAttempt) return;   // a late result of an older copy says nothing about this one
-            _latestAttempt = e.AttemptId;
+            // a late result of an older copy says nothing about this one
+            if (e.AttemptId < _latestAttempt || (_copySequence is { } copy && _announcedSequence != copy)) return;
         }
 
         switch (terminal)
@@ -118,7 +132,7 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
         lock (_gate)
         {
             _timer?.Cancel();
-            if (_disposed || sequence == 0) { _timer = null; return; }
+            if (_disposed || sequence == 0 || sequence == _said) { _timer = null; return; }
             _timer = timer = new CancellationTokenSource();
         }
 
@@ -131,16 +145,17 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
         try
         {
             await _delay(wait, timer.Token).ConfigureAwait(false);
-            if (!StillStands(sequence, timer)) return;
+            if (!StillStands(kind, sequence, timer)) return;
             if (kind == ReminderKind.CopiedOutsideAiApps)
             {
-                if (!await _holdsPersonalInformation(sequence, () => StillStands(sequence, timer)).ConfigureAwait(false) || !StillStands(sequence, timer)) return;
+                if (!await _holdsPersonalInformation(sequence, () => StillStands(kind, sequence, timer)).ConfigureAwait(false) || !StillStands(kind, sequence, timer)) return;
             }
 
             lock (_gate)
             {
                 if (!ReferenceEquals(_timer, timer)) return;
                 _timer = null;
+                _said = sequence;   // once for a copy, also when that copy is checked again
             }
 
             Due?.Invoke(this, kind);
@@ -151,14 +166,16 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
         }
     }
 
-    private bool StillStands(uint sequence, CancellationTokenSource timer)
+    private bool StillStands(ReminderKind kind, uint sequence, CancellationTokenSource timer)
     {
         lock (_gate)
         {
             if (!ReferenceEquals(_timer, timer) || timer.IsCancellationRequested) return false;
         }
 
-        return !_isPaused() && _settings().ReminderMinutes is not null && _currentSequence() == sequence;
+        var settings = _settings();
+        return !_isPaused() && settings.ReminderMinutes is not null && (kind != ReminderKind.CopiedOutsideAiApps || settings.CheckCopiesOutsideAiApps)
+            && _currentSequence() == sequence;
     }
 
     public void Cancel()

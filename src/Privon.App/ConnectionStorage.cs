@@ -151,8 +151,9 @@ internal sealed class CopyRecordStore(string directory)
         }
     }
 
-    /// <summary>Deletes records whose copy folder is gone -- while its drive is there, so that an unplugged drive is not taken for a deleted folder -- and
-    /// that have not changed for <see cref="AbandonedAfter"/>.</summary>
+    /// <summary>Deletes records whose copy folder is gone and that have not changed for <see cref="AbandonedAfter"/>. Only for a folder on a fixed drive of
+    /// this computer: on a removable or network drive the same letter can be another disk, so nothing is concluded there. A folder that cannot be looked
+    /// at is not a folder that is gone.</summary>
     public int DeleteAbandoned(DateTime utcNow)
     {
         int removed = 0;
@@ -161,8 +162,7 @@ internal sealed class CopyRecordStore(string directory)
             try
             {
                 if (utcNow - File.GetLastWriteTimeUtc(path) < AbandonedAfter) continue;
-                var drive = Path.GetPathRoot(manifest.CopyRoot);
-                if (string.IsNullOrEmpty(drive) || !Directory.Exists(drive) || Directory.Exists(manifest.CopyRoot)) continue;
+                if (!IsOnAFixedDrive(manifest.CopyRoot) || !IsGone(manifest.CopyRoot)) continue;
                 File.Delete(path);
                 removed++;
             }
@@ -172,6 +172,27 @@ internal sealed class CopyRecordStore(string directory)
         }
 
         return removed;
+    }
+
+    private static bool IsOnAFixedDrive(string folder)
+    {
+        var root = Path.GetPathRoot(folder);
+        if (root is not { Length: 3 } || root[1] != ':') return false;
+        var drive = new DriveInfo(root);
+        return drive.DriveType == DriveType.Fixed && drive.IsReady;
+    }
+
+    private static bool IsGone(string folder)
+    {
+        try
+        {
+            _ = File.GetAttributes(folder);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
     }
 
     private IReadOnlyList<(string Path, CopyManifest Manifest)> LoadWithPaths()

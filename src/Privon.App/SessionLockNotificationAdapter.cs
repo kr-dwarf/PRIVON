@@ -36,4 +36,10 @@ internal sealed class SessionLockNotificationAdapter : ISessionLockNotification,
 
     /// <summary>0.6.0: false when Windows would not tell this process about a suspend.</summary>
     public bool CoversSuspend => _monitor.CoversSuspend;
+
+    public event EventHandler? Suspending
+    {
+        add => _monitor.Suspending += value;
+        remove => _monitor.Suspending -= value;
+    }
 }

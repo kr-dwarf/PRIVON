@@ -251,7 +251,13 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     }
 
     private ClipboardWritePlan Plan(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments, string? policy = null) =>
-        new(writtenText, _vault is null && PasteLedger is null ? null : () => ConfirmWritten(rawText, writtenText, assignments, policy));
+        new(writtenText, _vault is null && PasteLedger is null ? null : () => ConfirmWritten(rawText, writtenText, assignments, policy),
+            _vault is null ? null : () => _vault.RecordWrite(rawText, writtenText, assignments));
+
+    /// <summary>0.6.0: whether the session really holds this pair for Undo, so that nothing is promised that is not there.</summary>
+    internal bool CanUndo(string original, string written) =>
+        _vault is not null && _vault.TryGetLastProtection(out var keptOriginal, out var keptWritten)
+        && string.Equals(keptOriginal, original, StringComparison.Ordinal) && string.Equals(keptWritten, written, StringComparison.Ordinal);
 
     public ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {

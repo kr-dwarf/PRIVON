@@ -47,7 +47,7 @@ public sealed class SessionVault
 
     private readonly Func<TimeSpan> _absoluteLimit;
 
-    private AliasNumbering _numbering = new(MaxStoredValues);
+    private AliasNumbering _numbering = NewNumbering();
     private readonly Dictionary<(PiiType Type, int Number), (string Written, RiskLevel Level)> _values = [];
     // tokens written to the clipboard whose value was not kept because a limit was reached (type and number only)
     private readonly HashSet<(PiiType Type, int Number)> _notKept = [];
@@ -188,7 +188,8 @@ public sealed class SessionVault
     private bool IsIssued(FoundToken token) => token.Session == _session && _numbering.IsIssued(token.Type, token.Number);
 
     /// <summary>
-    /// Call only after <paramref name="written"/> is confirmed on the clipboard: only those tokens can be restored, and it is what Undo takes back. A write made
+    /// Call after <paramref name="written"/> is confirmed on the clipboard -- or, for the user's own clean-up, when the clipboard was changed but could not be
+    /// read back, so that the original can still be taken back: only those tokens can be restored, and it is what Undo takes back. A write made
     /// with the letters of a session that has since ended records nothing.
     /// </summary>
     public void RecordWrite(string rawText, string written, IReadOnlyList<AliasAssignment> assignments)
@@ -513,10 +514,12 @@ public sealed class SessionVault
         _holdsSomething = true;
     }
 
+    private static AliasNumbering NewNumbering() => new(MaxStoredValues, MaxStoredValueLength, MaxStoredCharacters);
+
     private void DiscardLocked()
     {
         var previous = _session;
-        _numbering = new AliasNumbering(MaxStoredValues);
+        _numbering = NewNumbering();
         _values.Clear();
         _notKept.Clear();
         _storedCharacters = 0;

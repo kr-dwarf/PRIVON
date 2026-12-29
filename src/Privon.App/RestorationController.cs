@@ -20,6 +20,8 @@ internal enum RestorationResult
     WriteFailed,
     /// <summary>The copied text cannot be added as a value to protect.</summary>
     InvalidValue,
+    /// <summary>0.6.0: longer than the text PRIVON keeps (docs/lifetime.md §3); nothing was taken into a preview or written.</summary>
+    TooLarge,
 }
 
 internal enum RestorationNotice
@@ -143,6 +145,7 @@ internal sealed class RestorationController : IDisposable
             if (read is not { } snapshot) return (RestorationResult.ClipboardUnavailable, null);
 
             var source = WithoutOwnCopy(snapshot.Text);
+            if (source.Length > SessionVault.MaxUndoLength) return (RestorationResult.TooLarge, null);
             return (RestorationResult.Done, new RestorePreview(source, snapshot.SequenceNumber, _vault.Plan(source)));
         }
         finally
@@ -171,6 +174,7 @@ internal sealed class RestorationController : IDisposable
             long session = Interlocked.Read(ref _endedSessions);
             var plan = _vault.Plan(source, options);
             if (plan.RestoredCount == 0) return RestorationResult.NothingToRestore;
+            if (plan.ResultText.Length > SessionVault.MaxUndoLength) return RestorationResult.TooLarge;
 
             return await WriteOriginalsAsync(target, snapshot.SequenceNumber, plan.ResultText, source, session).ConfigureAwait(false);
         }

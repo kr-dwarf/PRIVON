@@ -1,3 +1,4 @@
+using Privon.Detection.Restoration;
 using Privon.Windows;
 
 namespace Privon.App;
@@ -10,9 +11,13 @@ internal enum CleanupResult
     ClipboardUnavailable,
     /// <summary>The protected text was not confirmed on the clipboard.</summary>
     WriteFailed,
+    /// <summary>Replaced, but the original could not be kept (the session ended meanwhile).</summary>
     ReplacedWithoutUndo,
+    /// <summary>Nothing was changed: the text is too long to be kept for Undo.</summary>
     TooLongToUndo,
+    /// <summary>The clipboard was changed but could not be read back; the original is kept for Undo.</summary>
     Unconfirmed,
+    /// <summary>Nothing was read or changed: another program marked the content to be left alone.</summary>
     MarkedToBeLeftAlone,
 }
 
@@ -33,6 +38,8 @@ internal sealed class ClipboardCleanupAction
     private readonly ClipboardPrivacyProcessor _processor;
     private readonly Action<uint> _noteOwnWrite;
     private readonly Func<TimeSpan, Task> _delay;
+    private readonly Action<uint>? _noteUnconfirmedWrite;
+    private readonly Func<bool>? _isMarked;
 
     public ClipboardCleanupAction(
         IClipboardReadTransport read, IClipboardWriteTransport write, IClipboardOperationGate gate, IForegroundTargetCapture capture,
@@ -51,6 +58,8 @@ internal sealed class ClipboardCleanupAction
         _capture = capture;
         _processor = processor;
         _noteOwnWrite = noteOwnWrite;
+        _noteUnconfirmedWrite = noteUnconfirmedWrite;
+        _isMarked = isMarked;
         _delay = delay ?? Task.Delay;
     }
 
@@ -62,8 +71,13 @@ internal sealed class ClipboardCleanupAction
             // The tray menu may still be closing: a window that changed between the read and the write is tried again, anything else is not.
             for (int attempt = 1; ; attempt++)
             {
+                // A password manager's mark, among others: rewriting it would turn the content into an ordinary one.
+                if (_isMarked?.Invoke() == true) return CleanupResult.MarkedToBeLeftAlone;
+
                 var target = _capture.Capture();
                 if (await ReadAsync(target).ConfigureAwait(false) is not { } snapshot) return CleanupResult.ClipboardUnavailable;
+                // What was cut may be nowhere else: it is replaced only when it can be kept for Undo.
+                if (snapshot.Text.Length > SessionVault.MaxUndoLength) return CleanupResult.TooLongToUndo;
                 if (_processor.ProtectEverything(target, snapshot) is not { } plan) return CleanupResult.NothingToProtect;
 
                 var result = await _write.WriteTextIfSequenceMatchesAsync(target, snapshot.SequenceNumber, plan.ReplacementText).ConfigureAwait(false);
@@ -71,10 +85,17 @@ internal sealed class ClipboardCleanupAction
                 {
                     plan.Confirmed?.Invoke();
                     _noteOwnWrite(result.ResultSequence ?? 0);
-                    return CleanupResult.Replaced;
+                    return _processor.CanUndo(snapshot.Text, plan.ReplacementText) ? CleanupResult.Replaced : CleanupResult.ReplacedWithoutUndo;
                 }
 
-                if (result.Outcome != ClipboardWriteOutcome.TargetChanged || result.ClipboardMutated || attempt == Attempts) return CleanupResult.WriteFailed;
+                if (result.ClipboardMutated)
+                {
+                    plan.KeepForUndo?.Invoke();
+                    _noteUnconfirmedWrite?.Invoke(result.ResultSequence ?? 0);
+                    return _processor.CanUndo(snapshot.Text, plan.ReplacementText) ? CleanupResult.Unconfirmed : CleanupResult.WriteFailed;
+                }
+
+                if (result.Outcome != ClipboardWriteOutcome.TargetChanged || attempt == Attempts) return CleanupResult.WriteFailed;
                 await _delay(Settle).ConfigureAwait(false);
             }
         }
@@ -88,13 +109,15 @@ internal sealed class ClipboardCleanupAction
         }
     }
 
-    /// <summary>True only when the clipboard still holds the content with that sequence and something in it would be protected or asked about.</summary>
+    /// <summary>True only when the clipboard still holds the content with that sequence and something in it would be protected or asked about. Nothing is
+    /// read once <paramref name="stillWanted"/> says no: it is asked after the gate is free, and again by the read itself inside the open clipboard.</summary>
     public async Task<bool> HoldsPersonalInformationAsync(uint sequence, Func<bool> stillWanted)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            return await ReadAsync(_capture.Capture()).ConfigureAwait(false) is { } snapshot
+            if (!stillWanted()) return false;   // cancelled, switched off or replaced while waiting for the gate
+            return await ReadAsync(_capture.Capture(), new StillWanted(stillWanted)).ConfigureAwait(false) is { } snapshot
                 && snapshot.SequenceNumber == sequence
                 && _processor.FindSensitive(snapshot.Text).Count > 0;
         }
@@ -108,10 +131,15 @@ internal sealed class ClipboardCleanupAction
         }
     }
 
-    private async Task<ClipboardTextSnapshot?> ReadAsync(ForegroundTargetSnapshot target)
+    private sealed class StillWanted(Func<bool> wanted) : IClipboardAuthorizationFreshness
+    {
+        public bool IsStillCurrent() => wanted();
+    }
+
+    private async Task<ClipboardTextSnapshot?> ReadAsync(ForegroundTargetSnapshot target, IClipboardAuthorizationFreshness? freshness = null)
     {
         if (!target.IsResolved) return null;
-        var read = await _read.ReadTextSnapshotAsync(target).ConfigureAwait(false);
+        var read = await _read.ReadTextSnapshotAsync(target, freshness).ConfigureAwait(false);
         return read.Outcome == ClipboardReadOutcome.Success && read.Snapshot is { HasReliableSequence: true } snapshot ? snapshot : null;
     }
 }
