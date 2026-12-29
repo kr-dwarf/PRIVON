@@ -136,6 +136,16 @@ $script:QaBackend = @{
 # errors off would otherwise run on past a "throw" and send.
 function Stop-QaInput([string]$Why) { $ErrorActionPreference = 'Stop'; throw "INVALID ATTEMPT: $Why" }
 
+function Invoke-QaBackendInput([scriptblock]$Call) {
+    # A refusal thrown inside .NET arrives wrapped: it is thrown again as it was said, so that a step records it as "invalid".
+    $ErrorActionPreference = 'Stop'
+    try { & $Call } catch {
+        $said = $_.Exception.GetBaseException().Message
+        if ($said -like 'INVALID ATTEMPT*') { throw $said }
+        throw
+    }
+}
+
 function Test-QaProtectedWindow($Window) {
     if (-not $Window.ProcessName -or -not $Window.ProcessStart) { return $true }          # cannot be identified
     if ($script:QaProtectedNames -contains ([string]$Window.ProcessName).ToLowerInvariant()) { return $true }
@@ -209,7 +219,7 @@ function Send-QaKeys($Target, [string]$Keys) {
     $events = @(ConvertTo-QaChord $Keys)
     if (-not $events.Count) { return }
     $reason = Get-QaFrontRefusal $Target
-    if ($reason) { Stop-QaInput "nothing was sent, $reason" } else { & $script:QaBackend.Send $events $Target.Handle }
+    if ($reason) { Stop-QaInput "nothing was sent, $reason" } else { Invoke-QaBackendInput { & $script:QaBackend.Send $events $Target.Handle } }
 }
 
 function Send-QaText($Target, [string]$Text) {
@@ -220,7 +230,7 @@ function Send-QaText($Target, [string]$Text) {
         })
     if (-not $events.Count) { return }
     $reason = Get-QaFrontRefusal $Target
-    if ($reason) { Stop-QaInput "nothing was sent, $reason" } else { & $script:QaBackend.Send $events $Target.Handle }
+    if ($reason) { Stop-QaInput "nothing was sent, $reason" } else { Invoke-QaBackendInput { & $script:QaBackend.Send $events $Target.Handle } }
 }
 
 function Send-QaShellKeys([string]$Keys) {
@@ -229,7 +239,7 @@ function Send-QaShellKeys([string]$Keys) {
     if (@('win+b', 'win+d') -notcontains $Keys.ToLowerInvariant()) { Stop-QaInput "'$Keys' is not Win+B or Win+D; it needs a target window"; return }
     $front = & $script:QaBackend.Foreground
     if (-not $front -or (Test-QaProtectedWindow $front)) { Stop-QaInput "nothing was sent, in front is '$($front.ProcessName)'; bring the desktop or the QA window to the front with a click first" }
-    else { & $script:QaBackend.Send @(ConvertTo-QaChord $Keys) $front.Handle }
+    else { Invoke-QaBackendInput { & $script:QaBackend.Send @(ConvertTo-QaChord $Keys) $front.Handle } }
 }
 
 function Invoke-QaClick($Target, [int]$X, [int]$Y, [switch]$Double) {
@@ -239,7 +249,7 @@ function Invoke-QaClick($Target, [int]$X, [int]$Y, [switch]$Double) {
         $under = & $script:QaBackend.RootAt $X $Y
         if (-not $under -or $under.Handle -ne $Target.Handle) { $reason = "the point $X,$Y belongs to '$($under.ProcessName)' ('$($under.Title)'), not the target window" }
     }
-    if ($reason) { Stop-QaInput "nothing was clicked, $reason" } else { & $script:QaBackend.Click $X $Y $Double.IsPresent $Target.Handle }
+    if ($reason) { Stop-QaInput "nothing was clicked, $reason" } else { Invoke-QaBackendInput { & $script:QaBackend.Click $X $Y $Double.IsPresent $Target.Handle } }
 }
 
 # ---- checkpointed steps: run the same script again to resume ----------------------------------------------------------------------
