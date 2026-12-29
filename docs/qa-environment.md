@@ -154,17 +154,17 @@ QA 동안 이 계정의 `%LOCALAPPDATA%\PRIVON`을 **삭제하지 않고 이름�
 QA AI의 터미널이 전경일 때 조작 스크립트가 보낸 `Esc`가 QA AI의 실행을 끊어, 회차가 사람이 알아챌 때까지 멈춘 일이 반복됐다(co5r, ext033co1). 그래서:
 
 - QA 스크립트는 `. in\tools\qa-ui.ps1`을 불러 **그 함수로만** 입력한다. `SendInput`을 직접 부르지 않는다.
-  - 키·글자: `New-QaTarget`으로 창의 신원(핸들·PID·프로세스 시작 시각·창 클래스·제목)을 잡고 `Send-QaKeys`/`Send-QaText`. 보내는 순간 그 창이 전경이 아니면 **아무것도 보내지 않고** `INVALID ATTEMPT`.
-  - Windows 자체가 받는 조합(`Win+B`, `Win+D`)만 `Send-QaShellKeys`. 터미널이 전경이면 거부한다(먼저 마우스로 바탕 화면·QA 창을 앞에 둔다).
-  - 클릭: `Invoke-QaClick`. 그 좌표의 창이 대상 프로세스의 것이 아니면 누르지 않는다.
-  - 터미널·셸·에이전트와 스크립트를 띄운 프로세스의 창은 대상이 될 수 없다.
+  - 키·글자: 창을 `Find-QaWindow`로 하나만 찾아 `New-QaTarget`(제목·프로세스·창 클래스 중 기대값을 반드시 준다)으로 신원(핸들·PID·프로세스 시작 시각·창 클래스·제목)을 잡고 `Send-QaKeys`/`Send-QaText`. 그 창이 전경이 아니면 **아무것도 보내지 않고** `INVALID ATTEMPT`. 보내기 직전에 전경을 한 번 더 대조하지만 그 뒤 1 ms 안쪽의 틈은 남는다. 구두점은 `Send-QaText`로 친다. 전경을 옮기는 조합(`Alt+Tab`, `Win+숫자`, `Ctrl+Esc` 등)은 보내지 않는다.
+  - 대상 없이 보낼 수 있는 것은 `Win+B`·`Win+D`뿐이다(`Send-QaShellKeys`). 터미널이 전경이면 거부한다(먼저 마우스로 바탕 화면·QA 창을 앞에 둔다).
+  - 클릭: `Invoke-QaClick`. 그 좌표의 창이 **대상 창 자체**가 아니면 누르지 않는다(팝업·메뉴·트레이 펼침 창은 그 창을 대상으로 잡는다).
+  - 터미널(프로세스 이름·창 클래스·제목), 에이전트, 신원을 알 수 없는 창, 스크립트를 띄운 프로세스의 창은 대상이 될 수 없다. `SendKeys`·`keybd_event`·`SendInput`·UI Automation의 `SetFocus`를 직접 쓰지 않는다.
 - 자동 입력을 시작하기 전에 한 번 `in\tools\qa-ui-probe.ps1 -Out out\evidence\ui-probe.txt`를 실행한다. `GUARD: PASS`가 아니면 자동 입력을 하지 않는다(`BLOCKED`).
 
 ### 7-2. 중단과 이어 하기
 
-- 회차는 `Open-QaRun`·`Invoke-QaStep`으로 감싼다. 끝난 단계(`done`)는 다시 실행하지 않는다. 실행 중에 세션이 끊긴 단계는 다음 실행 때 `interrupted`로 남고 **새 시도 폴더**에서 다시 한다. 앞 시도가 남긴 것은 지우지 않는다. `failed`·`invalid`는 그대로 두며 다시 하려면 `-Retry`로 분명히 한다. 판정은 최초 결과로 한다.
+- 회차는 `Open-QaRun`·`Invoke-QaStep`으로 감싼다. 끝난 단계(`done`)는 다시 실행하지 않는다. 실행 중에 세션이 끊긴 단계는 다음 실행 때 `interrupted`로 남고 **새 시도 폴더**에서 다시 한다. 앞 시도가 남긴 것은 지우지 않는다. `failed`·`invalid`는 그대로 두며 다시 하려면 `-Retry`로 분명히 한다. `Invoke-QaStep`의 반환값이 `done`이 아니면 그에 기대는 단계를 하지 않는다. 한 실행 폴더는 한 번에 한 스크립트만 잡는다(남아 있는 이전 스크립트가 있으면 먼저 끝낸다). 판정은 최초 결과로 한다.
 - 이어 하기 전에 `qa-env-check.ps1`로 남은 프로세스·저장소 상태를 확인한다.
-- 긴 대기는 `Wait-QaElapsed`(호출 제한보다 길면 `-SliceSeconds`)로 한다. 처음 시작한 시각부터 세므로 중간에 끊겨도 남은 시간만 기다린다.
+- 긴 대기는 조건을 만든 단계에서 `Start-QaWait`, 기다릴 때 `Wait-QaElapsed`(호출 제한보다 길면 `-SliceSeconds`). 처음 시작한 시각부터 세므로 중간에 끊겨도 남은 시간만 기다린다. 대기 뒤 단계는 **조건이 유지됐는지**(종료한 PRIVON이 다시 떠 있지 않은지 등) 먼저 확인하고, 아니면 조건부터 다시 만든다(`Start-QaWait`가 새로 센다).
 - 중단의 원인을 **도구(입력)**, **자원(메모리 부족 등 에이전트·OS가 작업을 끝냄)**, **사용자**, **제품**으로 나눠 적는다. 앞의 셋은 제품 결과(FAIL)가 아니다. 단계마다 남는 여유 메모리(`run-state.json`)를 함께 본다.
 
 ## 8. 성능 측정 (기존 방법 유지 — Controller 수용)
