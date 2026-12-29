@@ -52,7 +52,8 @@ internal sealed record LifetimeActions(
     Action<IReadOnlyList<string>> DeleteCopies,
     Func<Task<CleanupResult>> ReplaceClipboard,
     Action ForgetSession,
-    Action OpenClipboardSettings);
+    Action OpenClipboardSettings,
+    Func<bool> HoldsCopy);
 
 /// <summary>Connects the tray commands, the reminder and the one lifetime window to the app. Everything runs on the UI thread.</summary>
 internal sealed class LifetimeUiCoordinator : IDisposable

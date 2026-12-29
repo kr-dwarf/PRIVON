@@ -10,6 +10,10 @@ internal enum CleanupResult
     ClipboardUnavailable,
     /// <summary>The protected text was not confirmed on the clipboard.</summary>
     WriteFailed,
+    ReplacedWithoutUndo,
+    TooLongToUndo,
+    Unconfirmed,
+    MarkedToBeLeftAlone,
 }
 
 /// <summary>
@@ -32,7 +36,8 @@ internal sealed class ClipboardCleanupAction
 
     public ClipboardCleanupAction(
         IClipboardReadTransport read, IClipboardWriteTransport write, IClipboardOperationGate gate, IForegroundTargetCapture capture,
-        ClipboardPrivacyProcessor processor, Action<uint> noteOwnWrite, Func<TimeSpan, Task>? delay = null)
+        ClipboardPrivacyProcessor processor, Action<uint> noteOwnWrite, Action<uint>? noteUnconfirmedWrite = null, Func<bool>? isMarked = null,
+        Func<TimeSpan, Task>? delay = null)
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(write);
@@ -84,7 +89,7 @@ internal sealed class ClipboardCleanupAction
     }
 
     /// <summary>True only when the clipboard still holds the content with that sequence and something in it would be protected or asked about.</summary>
-    public async Task<bool> HoldsPersonalInformationAsync(uint sequence)
+    public async Task<bool> HoldsPersonalInformationAsync(uint sequence, Func<bool> stillWanted)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try

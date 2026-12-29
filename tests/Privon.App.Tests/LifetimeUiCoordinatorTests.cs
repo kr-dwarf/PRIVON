@@ -45,6 +45,7 @@ public sealed class LifetimeUiCoordinatorTests
         public int Forgotten;
         public readonly List<string> Deleted = [];
         public bool SaveFails;
+        public bool HoldsCopy;
 
         public Rig()
         {
@@ -58,7 +59,8 @@ public sealed class LifetimeUiCoordinatorTests
                 ids => Deleted.AddRange(ids),
                 () => Task.FromResult(Cleanup),
                 () => Forgotten++,
-                () => { });
+                () => { },
+                () => HoldsCopy);
             _ = new LifetimeUiCoordinator(Tray, actions, reminder: null, new FakeDispatcherScheduler { RunSynchronously = true }, () => { var window = new FakeWindow(); Windows.Add(window); return window; });
         }
     }
@@ -75,6 +77,18 @@ public sealed class LifetimeUiCoordinatorTests
         Assert.Equal(LifetimeSettings.Default, window.State!.Settings);
         Assert.Contains(window.State.Remaining, line => line.Contains('2'));
         Assert.Single(window.State.Copies);
+    }
+
+    // Review I-3: while a copy of original values may be on the clipboard, the screen says so, whatever the last check showed.
+    [Fact]
+    public void ARestoredCopyOnTheClipboardIsSaid()
+    {
+        var rig = new Rig { HoldsCopy = true };
+        rig.Tray.Open();
+
+        var first = rig.Windows[0].State!.Remaining[0];
+        Assert.Contains("original", first, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("protected text", first);
     }
 
     [Fact]
@@ -109,6 +123,9 @@ public sealed class LifetimeUiCoordinatorTests
     [InlineData((int)CleanupResult.NothingToProtect, false)]
     [InlineData((int)CleanupResult.WriteFailed, true)]
     [InlineData((int)CleanupResult.ClipboardUnavailable, true)]
+    [InlineData((int)CleanupResult.Unconfirmed, true)]
+    [InlineData((int)CleanupResult.ReplacedWithoutUndo, true)]
+    [InlineData((int)CleanupResult.TooLongToUndo, false)]
     public void TheCleanUpFromTheTraySaysWhatHappened(int result, bool warning)
     {
         var rig = new Rig { Cleanup = (CleanupResult)result };

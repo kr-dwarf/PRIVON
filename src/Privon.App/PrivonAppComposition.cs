@@ -605,7 +605,8 @@ internal sealed class PrivonAppComposition : IDisposable
             copies.Delete,
             cleanup.ReplaceWithProtectedAsync,
             restoration.ForgetAll,
-            () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:clipboard") { UseShellExecute = true })?.Dispose());
+            () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:clipboard") { UseShellExecute = true })?.Dispose(),
+            () => restoration.HoldsCopy);
 
     internal ConnectionService? Connections => _connections;
 
@@ -851,7 +852,7 @@ internal sealed class PrivonAppComposition : IDisposable
         // 0.6.0 (docs/lifetime.md §5): the reminder hears the same events as the protection status. It reads the clipboard only through the clean-up action.
         _reminder = new ResidualReminder(
             () => lifetimeSettings.Current, () => _monitor.CurrentSequenceNumber,
-            sequence => _cleanup is { } action ? action.HoldsPersonalInformationAsync(sequence) : Task.FromResult(false),
+            (sequence, stillWanted) => _cleanup is { } action ? action.HoldsPersonalInformationAsync(sequence, stillWanted) : Task.FromResult(false),
             () => _protectionPause?.IsPaused == true, _diagnostics);
         var reminder = _reminder;
         _monitor.Changed += (_, notification) => reminder.OnCopy(notification);

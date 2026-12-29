@@ -209,6 +209,34 @@ public sealed class SessionLifetimeTests
         Assert.True(first.Number > SessionVault.MaxStoredValues);
     }
 
+    // Review: the numbering remembers canonical values, so it has the same limits on one value and on their total as the map.
+    [Fact]
+    public void T_M4_TheNumberingDoesNotKeepAValueOverTheLengthLimit()
+    {
+        var vault = Vault(new Clock());
+        var value = new CanonicalValue(PiiType.Phone, new string('7', SessionVault.MaxStoredValueLength + 1));
+
+        var first = vault.CreateAliasMap(ReplacementLanguage.ContractDefault).GetOrAdd(value);
+        var later = vault.CreateAliasMap(ReplacementLanguage.ContractDefault).GetOrAdd(value);
+
+        Assert.NotEqual(first.Number, later.Number);   // not kept, so a later operation cannot know it was seen
+    }
+
+    [Fact]
+    public void T_M4_TheNumberingHasALimitOnTheTotalItKeeps()
+    {
+        var vault = Vault(new Clock());
+        int fit = SessionVault.MaxStoredCharacters / SessionVault.MaxStoredValueLength;
+        var map = vault.CreateAliasMap(ReplacementLanguage.ContractDefault);
+        for (int i = 0; i < fit; i++) map.GetOrAdd(new CanonicalValue(PiiType.Phone, i.ToString("D4") + new string('x', SessionVault.MaxStoredValueLength - 4)));
+        var beyond = new CanonicalValue(PiiType.Phone, new string('y', SessionVault.MaxStoredValueLength));
+
+        var first = vault.CreateAliasMap(ReplacementLanguage.ContractDefault).GetOrAdd(beyond);
+        var later = vault.CreateAliasMap(ReplacementLanguage.ContractDefault).GetOrAdd(beyond);
+
+        Assert.NotEqual(first.Number, later.Number);
+    }
+
     [Fact]
     public void T_M4_UserValuesHaveALimit()
     {

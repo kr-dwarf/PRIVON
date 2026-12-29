@@ -21,7 +21,7 @@ public sealed class ResidualReminderTests
         public Rig()
         {
             Reminder = new ResidualReminder(() => Settings, () => Sequence,
-                sequence => { Reads.Add(sequence); return Task.FromResult(Sensitive); },
+                (sequence, _) => { Reads.Add(sequence); return Task.FromResult(Sensitive); },
                 () => Paused, inner: null,
                 delay: (wait, cancelled) =>
                 {
@@ -181,6 +181,35 @@ public sealed class ResidualReminderTests
         rig.Copy(10);
         rig.Ends(ClipboardDiagnosticTerminalReason.WriteRejected);
         rig.Sequence = 12;   // PRIVON's own write, or a copy not yet announced
+
+        await rig.TimePasses();
+
+        Assert.Empty(rig.Due);
+    }
+
+    // Review MINOR 6: "once" means once for a copy, also when the same copy is checked again.
+    [Fact]
+    public async Task TheSameCopyIsSaidOnlyOnce()
+    {
+        var rig = new Rig();
+        rig.Copy();
+        rig.Ends(ClipboardDiagnosticTerminalReason.WriteRejected);
+        await rig.TimePasses();
+        rig.Ends(ClipboardDiagnosticTerminalReason.WriteRejected);
+        await rig.TimePasses();
+
+        Assert.Single(rig.Due);
+    }
+
+    // Review MINOR 7: a result of the attempt before, arriving between the copy and its own announcement, says nothing about the new copy.
+    [Fact]
+    public async Task ALateResultArrivingBeforeTheNewCopyIsAnnouncedTimesNothing()
+    {
+        var rig = new Rig();
+        rig.Copy(10);
+        rig.Sequence = 11;
+        rig.Reminder.OnCopy(new ClipboardChangeNotification(11, true, true));
+        rig.Ends(ClipboardDiagnosticTerminalReason.WriteRejected, generation: 1);
 
         await rig.TimePasses();
 

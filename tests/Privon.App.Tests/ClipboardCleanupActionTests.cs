@@ -16,12 +16,14 @@ public sealed class ClipboardCleanupActionTests
         public readonly FakeClipboardReadTransport Read = new();
         public readonly FakeClipboardWriteTransport Write = new();
         public readonly List<uint> Noted = [];
+        public readonly List<uint> Unconfirmed = [];
+        public bool Marked;
         public readonly ClipboardCleanupAction Action;
 
         public Rig()
         {
             var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: Vault);
-            Action = new ClipboardCleanupAction(Read, Write, new ClipboardOperationGate(), Capture, processor, Noted.Add, _ => Task.CompletedTask);
+            Action = new ClipboardCleanupAction(Read, Write, new ClipboardOperationGate(), Capture, processor, Noted.Add, Unconfirmed.Add, () => Marked, _ => Task.CompletedTask);
             Write.NextResult = ClipboardWriteResult.Success(11);
         }
 
@@ -86,8 +88,81 @@ public sealed class ClipboardCleanupActionTests
         rig.Read.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.Busy);
 
         Assert.Equal(CleanupResult.ClipboardUnavailable, await rig.Action.ReplaceWithProtectedAsync());
-        Assert.False(await rig.Action.HoldsPersonalInformationAsync(10));
+        Assert.False(await rig.Action.HoldsPersonalInformationAsync(10, () => true));
         Assert.Empty(rig.Write.ReceivedReplacementTexts);
+    }
+
+    // Review I-1: nothing is replaced when the original could not be kept for Undo.
+    [Fact]
+    public async Task ATextTooLongToUndoIsNotReplaced()
+    {
+        var rig = new Rig();
+        rig.OnClipboard(new string('a', SessionVault.MaxUndoLength) + " " + Phone);
+
+        Assert.Equal(CleanupResult.TooLongToUndo, await rig.Action.ReplaceWithProtectedAsync());
+        Assert.Empty(rig.Write.ReceivedReplacementTexts);
+    }
+
+    [Fact]
+    public async Task AWriteThatCouldNotBeReadBackKeepsTheOriginalForUndo_AndIsNotCalledDone()
+    {
+        var rig = new Rig();
+        rig.OnClipboard("연락처 " + Phone);
+        rig.Write.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.Busy, mutated: true);
+
+        Assert.Equal(CleanupResult.Unconfirmed, await rig.Action.ReplaceWithProtectedAsync());
+
+        Assert.True(rig.Vault.TryGetLastProtection(out var original, out _));
+        Assert.Equal("연락처 " + Phone, original);
+        Assert.Empty(rig.Noted);
+        Assert.Single(rig.Unconfirmed);
+    }
+
+    [Fact]
+    public async Task ASessionThatEndsDuringTheWriteIsNotSaidToBeUndoable()
+    {
+        var rig = new Rig();
+        rig.OnClipboard("연락처 " + Phone);
+        rig.Write.OnWrite = rig.Vault.Clear;
+
+        Assert.Equal(CleanupResult.ReplacedWithoutUndo, await rig.Action.ReplaceWithProtectedAsync());
+    }
+
+    // Review MINOR 3: a text another program marked to be left alone is not rewritten into an ordinary one.
+    [Fact]
+    public async Task ATextMarkedToBeLeftAloneIsNeitherReadNorReplaced()
+    {
+        var rig = new Rig { Marked = true };
+        rig.OnClipboard("연락처 " + Phone);
+
+        Assert.Equal(CleanupResult.MarkedToBeLeftAlone, await rig.Action.ReplaceWithProtectedAsync());
+        Assert.Equal(0, rig.Read.ReadCallCount);
+        Assert.Empty(rig.Write.ReceivedReplacementTexts);
+    }
+
+    // Review I-2: what is no longer wanted by the time the gate is free is not read.
+    [Fact]
+    public async Task TheCheckReadsNothingOnceItIsNoLongerWanted()
+    {
+        var rig = new Rig();
+        rig.OnClipboard("연락처 " + Phone);
+
+        Assert.False(await rig.Action.HoldsPersonalInformationAsync(10, () => false));
+        Assert.Equal(0, rig.Read.ReadCallCount);
+    }
+
+    [Fact]
+    public async Task TheCheckHandsTheReadACheckThatItIsStillWanted()
+    {
+        var rig = new Rig();
+        rig.OnClipboard("연락처 " + Phone);
+        bool wanted = true;
+
+        await rig.Action.HoldsPersonalInformationAsync(10, () => wanted);
+
+        var freshness = Assert.Single(rig.Read.ReceivedAuthorizationFreshness);
+        wanted = false;
+        Assert.False(freshness!.IsStillCurrent());   // the monitor asks this inside the open clipboard, before the text is copied
     }
 
     [Fact]
@@ -96,8 +171,8 @@ public sealed class ClipboardCleanupActionTests
         var rig = new Rig();
         rig.OnClipboard("연락처 " + Phone, sequence: 10);
 
-        Assert.True(await rig.Action.HoldsPersonalInformationAsync(10));
-        Assert.False(await rig.Action.HoldsPersonalInformationAsync(9));
+        Assert.True(await rig.Action.HoldsPersonalInformationAsync(10, () => true));
+        Assert.False(await rig.Action.HoldsPersonalInformationAsync(9, () => true));
         Assert.Empty(rig.Write.ReceivedReplacementTexts);
         Assert.False(rig.Vault.TryGetLastProtection(out _, out _));
     }

@@ -20,7 +20,7 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
 {
     private readonly Func<LifetimeSettings> _settings;
     private readonly Func<uint> _currentSequence;
-    private readonly Func<uint, Task<bool>> _holdsPersonalInformation;
+    private readonly Func<uint, Func<bool>, Task<bool>> _holdsPersonalInformation;
     private readonly Func<bool> _isPaused;
     private readonly IClipboardDiagnosticRecorder? _inner;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
@@ -31,7 +31,7 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
     private bool _disposed;
 
     public ResidualReminder(
-        Func<LifetimeSettings> settings, Func<uint> currentSequence, Func<uint, Task<bool>> holdsPersonalInformation, Func<bool> isPaused,
+        Func<LifetimeSettings> settings, Func<uint> currentSequence, Func<uint, Func<bool>, Task<bool>> holdsPersonalInformation, Func<bool> isPaused,
         IClipboardDiagnosticRecorder? inner = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -134,7 +134,7 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
             if (!StillStands(sequence, timer)) return;
             if (kind == ReminderKind.CopiedOutsideAiApps)
             {
-                if (!await _holdsPersonalInformation(sequence).ConfigureAwait(false) || !StillStands(sequence, timer)) return;
+                if (!await _holdsPersonalInformation(sequence, () => StillStands(sequence, timer)).ConfigureAwait(false) || !StillStands(sequence, timer)) return;
             }
 
             lock (_gate)
