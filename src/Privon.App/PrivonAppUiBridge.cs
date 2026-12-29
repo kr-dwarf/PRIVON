@@ -80,6 +80,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
     private readonly SettingsCoordinator _settingsCoordinator;
     private readonly ITrayIconSurface _traySurface;
     private readonly RestorationUiCoordinator? _restorationUi;
+    private readonly ConnectionUiCoordinator? _connectionUi;
     private readonly IDispatcherScheduler _scheduler;
 
     // Built for every composition. The status itself is read on the UI thread at render time, so a render
@@ -148,7 +149,9 @@ internal sealed class PrivonAppUiBridge : IDisposable
         RestorationController? restoration = null,
         ProtectionPause? protectionPause = null,
         Func<IRestoreWindow>? restoreWindowFactory = null,
-        UiLanguageService? uiLanguage = null)
+        UiLanguageService? uiLanguage = null,
+        ConnectionService? connections = null,
+        IConnectionDialogs? connectionDialogs = null)
     {
         ArgumentNullException.ThrowIfNull(sessionPublisher);
         ArgumentNullException.ThrowIfNull(lifecycle);
@@ -201,6 +204,9 @@ internal sealed class PrivonAppUiBridge : IDisposable
 
         if (restoration is not null && protectionPause is not null && restoreWindowFactory is not null && traySurface is IRestorationTraySurface commands)
             _restorationUi = new RestorationUiCoordinator(commands, restoration, protectionPause, scheduler, restoreWindowFactory);
+
+        if (connections is not null && connectionDialogs is not null && traySurface is IConnectionTraySurface connectionCommands)
+            _connectionUi = new ConnectionUiCoordinator(connectionCommands, connections, scheduler, connectionDialogs);
     }
 
     /// <summary>The only production construction path -- wires the real
@@ -249,7 +255,9 @@ internal sealed class PrivonAppUiBridge : IDisposable
             restoration: composition.Restoration,
             protectionPause: composition.ProtectionPause,
             restoreWindowFactory: () => new RestoreWindow(),
-            uiLanguage: composition.UiLanguageService);
+            uiLanguage: composition.UiLanguageService,
+            connections: composition.Connections,
+            connectionDialogs: new WpfConnectionDialogs());
     }
 
     private static IDisposable StartRealTimer(TimeSpan delay, Action action) =>
@@ -1020,6 +1028,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(StopAuReadinessDisplay);
         Safe(UnsubscribeCountryChoiceHandlers);
         Safe(() => _restorationUi?.Dispose());
+        Safe(() => _connectionUi?.Dispose());
         _promptCoordinator.Dispose();
         _settingsCoordinator.Dispose();
 

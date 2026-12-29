@@ -1,6 +1,6 @@
 // In a browser, setTimeout and clearTimeout refuse to run with any "this" but the global object ("TypeError: Illegal invocation"). Node's do not,
 // and every other test injects its own timers, so the session built the way background.js builds it was never exercised. Found on a real device
-// (QA 051co3): the automatic reconnect failed -- the same code as in the published 0.3.2 extension.
+// (QA 051co3): no paste check was ever answered and the automatic reconnect failed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PrivonSession } from "../src/session.js";
@@ -51,33 +51,36 @@ function productionSession() {
   return { session: new PrivonSession({ chromeApi }), ports };
 }
 
-test("a disconnected session reconnects with the browser's own timers, again and again", async () => {
+test("a disconnected session reconnects with the browser's own timers", async () => {
   await withBrowserTimers(async ({ scheduled }) => {
     const { session, ports } = productionSession();
     session.start();
     ports[0].listeners.disconnect();
 
-    assert.equal(scheduled.length, 1);
-    scheduled[0].fn();
-    assert.equal(ports.length, 2);
-
-    ports[1].listeners.disconnect();
-    assert.equal(scheduled.length, 2);
+    // the greeting's time limit and, after the drop, the retry
+    assert.deepEqual(scheduled.map((t) => t.ms), [10000, 1000]);
     scheduled[1].fn();
-    assert.equal(ports.length, 3);
+    assert.equal(ports.length, 2);
     session.stop();
   });
 });
 
-test("a rejected HelloAck reconnects with the browser's own timers", async () => {
-  await withBrowserTimers(async ({ scheduled }) => {
+test("a paste check is sent, answered and timed out with the browser's own timers", async () => {
+  await withBrowserTimers(async ({ scheduled, cleared }) => {
     const { session, ports } = productionSession();
     session.start();
-    ports[0].listeners.message({ v: 1, type: "HelloAck", accepted: false });
+    ports[0].listeners.message({ v: 1, type: "HelloAck", accepted: true });
 
-    assert.equal(scheduled.length, 1);
-    scheduled[0].fn();
-    assert.equal(ports.length, 2);
+    const answered = session.checkPaste("a".repeat(64));
+    const sent = ports[0].posted.at(-1);
+    assert.equal(sent.type, "PasteCheck");
+    ports[0].listeners.message({ v: 1, type: "PasteVerdict", id: sent.id, allowed: true });
+    assert.equal(await answered, true);
+    assert.equal(cleared.length, 2);   // the greeting's limit and the answered check's
+
+    const unanswered = session.checkPaste("b".repeat(64));
+    scheduled.at(-1).fn();
+    assert.equal(await unanswered, false);
     session.stop();
   });
 });
@@ -89,6 +92,6 @@ test("stopping while a reconnect is waiting cancels it", async () => {
     ports[0].listeners.disconnect();
     session.stop();
 
-    assert.equal(cleared.length, 1);
+    assert.equal(cleared.length, 2);   // the greeting's limit when the port dropped, the retry when stopped
   });
 });

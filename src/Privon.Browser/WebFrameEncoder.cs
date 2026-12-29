@@ -74,6 +74,21 @@ public static class WebFrameEncoder
         bool hasOriginResolution = message.OriginResolution is not null;
         bool hasOrigin = message.Origin is not null;
         bool hasNonce = message.Nonce is not null;
+        bool hasId = message.Id is not null;
+        bool hasHash = message.Hash is not null;
+        bool hasAllowed = message.Allowed is not null;
+
+        if (message.Type is WebProtocolMessageType.PasteCheck or WebProtocolMessageType.PasteVerdict)
+        {
+            if (hasAccepted || hasFocus || hasOriginResolution || hasOrigin || hasNonce || !hasId || !WebFrameDecoder.IsPasteId(message.Id!))
+                return false;
+            return message.Type == WebProtocolMessageType.PasteCheck
+                ? hasHash && !hasAllowed && WebFrameDecoder.IsPasteHash(message.Hash!)
+                : hasAllowed && !hasHash;
+        }
+
+        if (hasId || hasHash || hasAllowed)
+            return false;
 
         switch (message.Type)
         {
@@ -135,6 +150,16 @@ public static class WebFrameEncoder
                     WriteFocusAndOrigin(writer, message);
                     break;
 
+                case WebProtocolMessageType.PasteCheck:
+                    writer.WriteString("id", message.Id);
+                    writer.WriteString("hash", message.Hash);
+                    break;
+
+                case WebProtocolMessageType.PasteVerdict:
+                    writer.WriteString("id", message.Id);
+                    writer.WriteBoolean("allowed", message.Allowed!.Value);
+                    break;
+
                 case WebProtocolMessageType.ChallengeRequest:
                     writer.WriteString("nonce", message.Nonce);
                     break;
@@ -180,6 +205,8 @@ public static class WebFrameEncoder
             case WebProtocolMessageType.StateAssert: name = "StateAssert"; return true;
             case WebProtocolMessageType.ChallengeRequest: name = "ChallengeRequest"; return true;
             case WebProtocolMessageType.ChallengeResponse: name = "ChallengeResponse"; return true;
+            case WebProtocolMessageType.PasteCheck: name = "PasteCheck"; return true;
+            case WebProtocolMessageType.PasteVerdict: name = "PasteVerdict"; return true;
             default: name = null; return false;
         }
     }

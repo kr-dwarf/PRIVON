@@ -263,6 +263,7 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
 
             // M. SINGLE_EVALUATION_PROOF -- exactly one real current privacy evaluation, reusing
             // the same internal seam ClipboardPrivacyProcessor.Process itself calls.
+            var policy = _processor.PasteLedger?.Policy();   // 0.5.1: the settings this write was checked under
             var (_, assignments) = _processor.ProcessWithAssignments(target, snapshot);
 
             // N/O/P. WHOLE_PLAN_MATCH -- exact-set identity against scope.Items; a missing sibling,
@@ -344,7 +345,7 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             }
 
             // 0.5.0: the verified rewrite can now be taken back.
-            _processor.ConfirmWritten(snapshot.Text, replacementText, finalAssignments);
+            _processor.ConfirmWritten(snapshot.Text, replacementText, finalAssignments, policy);
 
             // AG. POST_WRITE_REVISION -- optional fail-fast before touching the scope's tracker again.
             if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale(clipboardMutated: true);

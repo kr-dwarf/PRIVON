@@ -37,6 +37,53 @@ public sealed class RestorationCoreTests
     private const string Phone = "010-0000-1111";
 
     [Fact]
+    public void PRE06_05_ATokenPastFiveDigitsIsStillOneOfTheSessions()
+    {
+        var vault = Vault();
+        var map = vault.CreateAliasMap(ReplacementLanguage.ContractDefault);
+        AliasToken last = default;
+        for (int i = 0; i < 100_000; i++) last = map.GetOrAdd(new CanonicalValue(PiiType.Phone, $"p{i}"));
+
+        Assert.Equal(100_000, last.Number);
+        Assert.DoesNotContain("KRTWMB", vault.Mask($"앞 {last.Value} 뒤"));
+    }
+
+    [Fact]
+    public void PRE06_05_AClockSetBackEndsTheSessionInsteadOfLengtheningIt()
+    {
+        var clock = new Clock();
+        var vault = Vault(clock);
+        var (text, _) = Protect(vault, Phone);
+
+        clock.Now -= TimeSpan.FromSeconds(30);   // a small correction is left alone
+        Assert.False(vault.ExpireIfIdle());
+        clock.Now -= TimeSpan.FromHours(5);
+
+        Assert.True(vault.ExpireIfIdle());
+        Assert.Equal(0, vault.Plan(text).RestoredCount);
+    }
+
+    [Fact]
+    public void PRE06_05_TheSessionIsAsOldAsTheTimeThatReallyPassed_WhateverTheSystemClockIsSetTo()
+    {
+        var wall = new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
+        long counter = 0;
+        var steady = new SteadyClock(() => wall, () => counter);
+        var vault = new SessionVault(steady.Now, () => "KRTWMB");
+        Protect(vault, Phone);
+
+        wall -= TimeSpan.FromHours(2);   // set back after three hours ...
+        counter += (long)TimeSpan.FromHours(3).TotalMilliseconds;
+        Assert.False(vault.ExpireIfIdle());
+        counter += (long)TimeSpan.FromHours(1).TotalMilliseconds;   // ... the fourth hour still ends it
+        Assert.True(vault.ExpireIfIdle());
+
+        var before = steady.Now();
+        wall = before + TimeSpan.FromHours(8);   // the computer slept: the system clock is followed forward
+        Assert.Equal(wall, steady.Now());
+    }
+
+    [Fact]
     public void M1_M2_TheSameValueKeepsItsToken_AcrossSeparateOperations()
     {
         var vault = Vault();

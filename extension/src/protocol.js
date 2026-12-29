@@ -88,6 +88,23 @@ export function buildChallengeResponse(nonce, focus, originResolution, origin) {
   return message;
 }
 
+/** 0.5.1 paste check: the pasted text's SHA-256 (lower-case hex) and a request id. The text itself is never sent. */
+export function buildPasteCheck(id, hash) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9]{1,16}$/.test(id)) throw new Error("Invalid paste check id.");
+  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) throw new Error("Invalid paste check hash.");
+  return { v: PROTOCOL_VERSION, type: "PasteCheck", id, hash };
+}
+
+/** Validates and extracts an inbound PasteVerdict. Returns { id, allowed } or null if malformed. */
+export function parsePasteVerdict(message) {
+  if (!isPlainObject(message)) return null;
+  if (message.v !== PROTOCOL_VERSION || message.type !== "PasteVerdict") return null;
+  if (typeof message.id !== "string" || typeof message.allowed !== "boolean") return null;
+  if (!hasOnlyKeys(message, ["v", "type", "id", "allowed"])) return null;
+
+  return { id: message.id, allowed: message.allowed };
+}
+
 /** Validates and extracts an inbound HelloAck. Returns { accepted } or null if malformed --
  * malformed pre-handshake traffic is never treated as an accepted (or even rejected) handshake. */
 export function parseHelloAck(message) {

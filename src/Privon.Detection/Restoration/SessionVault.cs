@@ -15,12 +15,15 @@ public enum UserValueKind { Name, Address }
 public sealed class SessionVault
 {
     public static readonly TimeSpan IdleLimit = TimeSpan.FromHours(4);
+    // the system clock set back further than a correction would be: how long it has really been is no longer known
+    private static readonly TimeSpan ClockSlack = TimeSpan.FromMinutes(1);
     public const int MinUserValueLength = 2;
     public const int MaxUserValueLength = 100;
     private const char MaskCharacter = '\u00A4';
 
     // Addresses, markdown link targets (with a title or in angle brackets) and href/src attributes. Wider than a URL grammar on purpose: a token there is not filled.
-    private static readonly Regex LinkPattern = new(
+    /// <summary>Where a value is not put back unless the user asks: shared by the answer restore and the file export.</summary>
+    public static Regex LinkPattern { get; } = new(
         @"(?:https?://|www\.|mailto:)[^\s<>]*|\]\((?:[^()\n]|\([^()\n]*\))*\)|(?:href|src)\s*=\s*(?:""[^""\n]*""|'[^'\n]*'|[^\s>]+)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
@@ -36,7 +39,7 @@ public sealed class SessionVault
     private DateTimeOffset _used;
     private bool _holdsSomething;
 
-    public SessionVault() : this(static () => DateTimeOffset.UtcNow, SessionLetters.Next) { }
+    public SessionVault() : this(new SteadyClock().Now, SessionLetters.Next) { }
 
     public SessionVault(Func<DateTimeOffset> clock, Func<string> letters)
     {
@@ -400,12 +403,13 @@ public sealed class SessionVault
         }
     }
 
-    /// <summary>True when the idle limit had passed and the session was ended.</summary>
+    /// <summary>True when the idle limit had passed -- or the clock was set back, so it may have -- and the session was ended.</summary>
     public bool ExpireIfIdle()
     {
         lock (_gate)
         {
-            if (!_holdsSomething || _clock() - _used < IdleLimit) return false;
+            var idle = _clock() - _used;
+            if (!_holdsSomething || (idle < IdleLimit && idle > -ClockSlack)) return false;
         }
 
         Clear();

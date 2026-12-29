@@ -422,6 +422,11 @@ internal sealed class WebChannelSession
                             return;
                         break;
 
+                    case WebProtocolMessageType.PasteCheck:
+                        // answered beside the read loop: a short wait for the check must not hold up a challenge response
+                        _ = AnswerPasteCheckAsync(message.Id!, message.Hash!);
+                        break;
+
                     case WebProtocolMessageType.ChallengeResponse:
                         // Gate 031F6L (E4) -- the one Accepted-state protocol extension. Dispatched to
                         // the pending-challenge correlation mechanism only; RunAsync never inspects
@@ -451,6 +456,49 @@ internal sealed class WebChannelSession
         finally
         {
             Close();
+        }
+    }
+
+    private const int MaxPasteChecks = 4;
+    private int _pasteChecks;
+
+    // 0.5.1 (docs/app-connections.md §5): no verdict ever reaching the page leaves the paste blocked there.
+    private async Task AnswerPasteCheckAsync(string id, string hash)
+    {
+        bool allowed = false;
+        try
+        {
+            if (Interlocked.Increment(ref _pasteChecks) <= MaxPasteChecks)
+                allowed = await _manager.CheckPasteAsync(hash).ConfigureAwait(false);
+        }
+        catch
+        {
+            allowed = false;
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _pasteChecks);
+        }
+
+        try
+        {
+            var message = new WebProtocolMessage(WebProtocolMessageType.PasteVerdict, null, null, null, null, null) { Id = id, Allowed = allowed };
+            if (WebFrameEncoder.Encode(message, out byte[]? frame) != WebFrameEncodeStatus.Ok || frame is null)
+                return;
+
+            await _writeGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await _transport.WriteAsync(frame).ConfigureAwait(false);
+                await _transport.FlushAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                _writeGate.Release();
+            }
+        }
+        catch
+        {
         }
     }
 

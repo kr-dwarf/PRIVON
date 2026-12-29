@@ -27,4 +27,14 @@ public readonly record struct WebProtocolMessage(
     BrowserFocus? Focus,
     OriginResolution? OriginResolution,
     string? Origin,
-    string? Nonce);
+    string? Nonce)
+{
+    /// <summary>0.5.1 paste check (docs/app-connections.md §5): the extension's request id, on PasteCheck and PasteVerdict only.</summary>
+    public string? Id { get; init; }
+
+    /// <summary>PasteCheck only: SHA-256 of the pasted text, 64 lower-case hex characters. The text itself never crosses the channel.</summary>
+    public string? Hash { get; init; }
+
+    /// <summary>PasteVerdict only.</summary>
+    public bool? Allowed { get; init; }
+}
