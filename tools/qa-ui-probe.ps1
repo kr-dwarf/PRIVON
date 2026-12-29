@@ -18,6 +18,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $Child) {
     $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
     $mark = 'qa-probe-' + [Guid]::NewGuid().ToString('N')
+    if (Test-Path -LiteralPath $full) { Remove-Item -LiteralPath $full -Force }          # an old PASS must not be read as this run's
     $p = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -Out `"$full`" -Child $mark" -PassThru
     if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; Set-Content -LiteralPath $full -Value 'NOT_RUN: the probe did not finish in 60 s' -Encoding UTF8 }
     Get-Content -LiteralPath $full -Encoding UTF8
@@ -44,9 +45,10 @@ if (-not $front -or $front.Title -notmatch $Child) { Note "NOT_RUN: the probe wi
 Note "probe window in front: process=$($front.ProcessName) class=$($front.ClassName)"
 while (Receive 300) { }
 
-# 1. the old way, only while this very window is in front
-if ((& $script:QaBackend.Foreground).Handle -ne $front.Handle) { Note 'NOT_RUN: the probe window left the front'; return }
-& $script:QaBackend.Send @(ConvertTo-QaChord 'esc')
+# 1. the old way, only while this very window (handle and its own title) is in front
+$now = & $script:QaBackend.Foreground
+if ($now.Handle -ne $front.Handle -or $now.Title -notmatch $Child) { Note 'NOT_RUN: the probe window left the front'; return }
+& $script:QaBackend.Send @(ConvertTo-QaChord 'esc') $front.Handle
 $got = Receive 2000
 Note "old way (send to the front window): the terminal received '$got' (Escape = reproduced)"
 
@@ -54,7 +56,7 @@ Note "old way (send to the front window): the terminal received '$got' (Escape =
 $refused = 0
 $identity = [pscustomobject]@{ Handle = $front.Handle; ProcessId = $front.ProcessId; ProcessStart = $front.ProcessStart; ClassName = $front.ClassName; ProcessName = $front.ProcessName; TitlePattern = '' }
 foreach ($attempt in @(
-        { New-QaTarget -Window $front },
+        { New-QaTarget -Window $front -TitlePattern $Child },
         { Send-QaKeys -Target $identity -Keys 'esc' },
         { Send-QaShellKeys -Keys 'win+b' })) {
     try { [void](& $attempt) } catch { if ("$_" -like 'INVALID ATTEMPT*') { $refused++; Note "refused: $_" } else { Note "error: $_" } }

@@ -75,25 +75,32 @@ foreach ($case in @(@{ h = 12; why = 'process name' }, @{ h = 13; why = 'title' 
     }
 }
 # Without a try around it, "throw" under SilentlyContinue is skipped over: this needs a process of its own, with no try anywhere.
+# Each input function runs in its own process, and whatever reaches the simulated Windows is written to a file.
 Test-Case 'a refusal sends nothing even when the script has turned errors off' {
-    $child = Join-Path (New-RunFolder) 'child.ps1'
+    $folder = New-RunFolder
+    $child = Join-Path $folder 'child.ps1'
     Set-Content -LiteralPath $child -Encoding UTF8 -Value @'
-param($Tool)
+param($Tool, $Call, $Log)
 . $Tool
 $w = [pscustomobject]@{ Handle = 12; ProcessId = 120; ProcessName = 'WindowsTerminal'; ProcessStart = 't1'; Title = 'shell'; ClassName = 'Frame' }
 $pad = [pscustomobject]@{ Handle = 20; ProcessId = 200; ProcessStart = 't1'; ClassName = 'Notepad'; ProcessName = 'Notepad'; TitlePattern = '' }
-$script:count = 0
 $script:QaBackend = @{ Foreground = { $w }; Describe = { param($h) $null }; RootAt = { param($x, $y) $w }; Windows = { @($w) }
-    Send = { param($events, $handle) $script:count++ }; Click = { param($x, $y, $double, $handle) $script:count++ }; Ancestors = { @() } }
+    Send = { param($events, $handle) Add-Content -LiteralPath $Log -Value 'sent' }; Click = { param($x, $y, $double, $handle) Add-Content -LiteralPath $Log -Value 'clicked' }; Ancestors = { @() } }
+Add-Content -LiteralPath $Log -Value "ran $Call"
 $ErrorActionPreference = 'SilentlyContinue'
-Send-QaKeys -Target $pad -Keys 'esc'
-Send-QaText -Target $pad -Text 'x'
-Send-QaShellKeys -Keys 'win+b'
-Invoke-QaClick -Target $pad -X 1 -Y 1
-"sent=$script:count"
+switch ($Call) {
+    'keys'  { Send-QaKeys -Target $pad -Keys 'esc' }
+    'text'  { Send-QaText -Target $pad -Text 'x' }
+    'shell' { Send-QaShellKeys -Keys 'win+b' }
+    'click' { Invoke-QaClick -Target $pad -X 1 -Y 1 }
+}
 '@
-    $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $child -Tool (Join-Path $PSScriptRoot 'qa-ui.ps1'))
-    Assert-That (($out | Select-Object -Last 1) -eq 'sent=0') ($out -join ' | ')
+    $log = Join-Path $folder 'log.txt'
+    $ErrorActionPreference = 'Continue'
+    foreach ($call in 'keys', 'text', 'shell', 'click') { [void](& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $child -Tool (Join-Path $PSScriptRoot 'qa-ui.ps1') -Call $call -Log $log 2>&1) }
+    $ErrorActionPreference = 'Stop'
+    $seen = (Get-Content -LiteralPath $log) -join ','
+    Assert-That ($seen -eq 'ran keys,ran text,ran shell,ran click') $seen
 }
 Test-Case 'a target needs something to expect of it' {
     Assert-Refused { New-QaTarget -Window $script:windows[[long]20] }
@@ -179,7 +186,7 @@ Test-Case 'a lost state file never makes finished evidence be written over' {
     $again = Open-Run $dir
     Assert-That ((Get-QaStepState -Run $again -Id 'S4').status -eq 'done') 'the leftover state was not recovered'
     Close-QaRun $again
-    Remove-Item (Join-Path $dir 'run-state.json')
+    Remove-Item (Join-Path $dir 'run-state.json*')
     Assert-Refused { Open-QaRun -Directory $dir }                                          # evidence without any state: a person looks first
     Assert-That ((Get-Content (Join-Path $dir 'steps\S4\attempt-1\e.txt')) -eq 'first') 'overwritten'
 }
