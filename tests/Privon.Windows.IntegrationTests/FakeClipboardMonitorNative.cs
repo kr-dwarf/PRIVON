@@ -115,6 +115,11 @@ internal sealed class FakeClipboardMonitorNative : IClipboardMonitorNative
         return UnicodeTextAvailable;
     }
 
+    public bool MarkedNotToBeProcessed { get; set; }
+
+    // Not logged: it reads no content and no existing ordering assertion is about it.
+    public bool IsMarkedNotToBeProcessed() => MarkedNotToBeProcessed;
+
     public bool PostShutdown(nint hwnd)
     {
         if (IgnoreShutdown) return true;

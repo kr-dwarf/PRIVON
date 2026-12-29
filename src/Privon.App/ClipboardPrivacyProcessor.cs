@@ -276,6 +276,29 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true, language, policy);
     }
 
+    /// <summary>
+    /// 0.6.0 (docs/lifetime.md §5) -- the write plan for the user's own "replace with the protected text": everything the policy protects or would ask
+    /// about is protected. Trusted values, exceptions and switched-off categories stay as they are. Null when there is nothing to protect.
+    /// </summary>
+    internal ClipboardWritePlan? ProtectEverything(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
+    {
+        var language = CurrentReplacementLanguage();
+        var policy = PasteLedger?.Policy();
+        var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
+        if (assignments is null || result.ProtectCount + result.NeedsDecisionCount == 0) return null;
+
+        if (result.NeedsDecisionCount > 0)
+        {
+            var decisions = assignments.Select(assignment => assignment.Decision.Disposition == CandidateDisposition.NeedsDecision
+                ? assignment.Decision with { Disposition = CandidateDisposition.Protect }
+                : assignment.Decision).ToList();
+            assignments = AliasAssigner.Assign(decisions, CreateAliasMap(language));
+        }
+
+        PasteLedger?.Forbid(snapshot.Text);
+        return Plan(snapshot.Text, AliasReplacer.Apply(snapshot.Text, assignments, language), assignments, policy);
+    }
+
     private ClipboardPrivacyProcessingOutcome BuildOutcome(
         ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3, ReplacementLanguage language, string? policy)
     {

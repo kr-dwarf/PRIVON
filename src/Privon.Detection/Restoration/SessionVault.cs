@@ -61,6 +61,9 @@ public sealed class SessionVault
 
     public SessionVault() : this(new SteadyClock().Now, SessionLetters.Next) { }
 
+    /// <summary>The app's session, with the user's choice of the longest it may last.</summary>
+    public SessionVault(Func<TimeSpan> absoluteLimit) : this(new SteadyClock().Now, SessionLetters.Next, absoluteLimit) { }
+
     /// <param name="absoluteLimit">The user's choice of the longest a session may last, read each time; the default when null.</param>
     public SessionVault(Func<DateTimeOffset> clock, Func<string> letters, Func<TimeSpan>? absoluteLimit = null)
     {

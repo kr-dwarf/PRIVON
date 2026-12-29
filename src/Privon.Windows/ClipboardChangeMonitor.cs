@@ -283,6 +283,9 @@ public sealed class ClipboardChangeMonitor : IDisposable
         return EnqueueRead(expectedTarget, authorizationFreshness);
     }
 
+    /// <summary>0.6.0: the clipboard's current sequence number (0 when Windows does not say). Reads no content; callable from any thread.</summary>
+    public uint CurrentSequenceNumber => _native.GetClipboardSequenceNumber();
+
     /// <summary>
     /// Phase 3A.4 STEP3 -- reads a self-consistent (sequence, text) snapshot of the current
     /// clipboard's CF_UNICODETEXT content, entirely on the dedicated owner thread this monitor
@@ -791,7 +794,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
         }
 
         bool hasUnicodeText = _native.IsUnicodeTextAvailable();
-        var notification = new ClipboardChangeNotification(sequence, reliable, hasUnicodeText);
+        var notification = new ClipboardChangeNotification(sequence, reliable, hasUnicodeText, _native.IsMarkedNotToBeProcessed());
 
         // Phase 3C STEP41.1: fired immediately before Changed itself, carrying the exact same
         // sequence/reliability that notification also carries -- see

@@ -53,6 +53,9 @@ internal sealed class FileClipboardDiagnosticRecorder : IClipboardDiagnosticReco
 {
     private static readonly TimeSpan ShutdownWaitTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>0.6.0: the first line of every log, by which the start-up clean-up knows a file is PRIVON's own.</summary>
+    internal const string Header = "privon-diagnostic|1";
+
     // TWO_LAYER_SINK (extended Phase 3C STEP41.2 to three): a small internal wrapper carrying
     // EXACTLY ONE of the three event types -- never more than one, never none (see the three
     // private factory methods below) -- so the single shared channel/background-writer
@@ -124,7 +127,9 @@ internal sealed class FileClipboardDiagnosticRecorder : IClipboardDiagnosticReco
         try
         {
             var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.Read);
-            return new StreamWriter(stream) { AutoFlush = true };
+            var writer = new StreamWriter(stream) { AutoFlush = true };
+            writer.WriteLine(Header);
+            return writer;
         }
         catch
         {

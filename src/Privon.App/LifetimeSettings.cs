@@ -13,6 +13,54 @@ internal sealed record LifetimeSettings(int SessionLimitHours, int RestoreCopySe
 
     public static readonly LifetimeSettings Default = new(12, 60, null, false);
 
-    public static LifetimeSettings From(PrivonSettings stored) => throw new NotImplementedException();
-    public PrivonSettings ApplyTo(PrivonSettings stored) => throw new NotImplementedException();
+    public static LifetimeSettings From(PrivonSettings stored)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        return new(
+            Offered(SessionLimitChoices, stored.SessionLimitHours) ?? Default.SessionLimitHours,
+            Offered(RestoreCopyChoices, stored.RestoreCopySeconds) ?? Default.RestoreCopySeconds,
+            Offered(ReminderChoices, stored.ReminderMinutes),
+            stored.CheckCopiesOutsideAiApps);
+    }
+
+    public PrivonSettings ApplyTo(PrivonSettings stored)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        return stored with
+        {
+            SessionLimitHours = SessionLimitHours,
+            RestoreCopySeconds = RestoreCopySeconds,
+            ReminderMinutes = ReminderMinutes,
+            CheckCopiesOutsideAiApps = CheckCopiesOutsideAiApps,
+        };
+    }
+
+    private static int? Offered(IReadOnlyList<int> choices, int? value) => value is { } chosen && choices.Contains(chosen) ? chosen : null;
+}
+
+/// <summary>Loads the choices once and keeps what was last saved, so that reading them on a timer or a clipboard notification costs no file access.</summary>
+internal sealed class LifetimeSettingsService
+{
+    private readonly PrivonLocalStore _store;
+    private volatile LifetimeSettings _current;
+
+    public LifetimeSettingsService(PrivonLocalStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _store = store;
+        _current = LifetimeSettings.From(store.LoadSettings());
+    }
+
+    public LifetimeSettings Current => _current;
+
+    /// <summary>Raised after a choice was saved.</summary>
+    public event EventHandler? Changed;
+
+    public void Save(LifetimeSettings chosen)
+    {
+        ArgumentNullException.ThrowIfNull(chosen);
+        _store.SaveSettings(chosen.ApplyTo(_store.LoadSettings()));
+        _current = LifetimeSettings.From(chosen.ApplyTo(PrivonSettings.SafeDefault));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 }

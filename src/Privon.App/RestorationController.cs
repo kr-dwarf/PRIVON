@@ -39,7 +39,7 @@ internal sealed record RestorePreview(string SourceText, uint Sequence, RestoreP
 /// <summary>
 /// 0.5.0 (docs/restoration.md §4-§7) -- the user's own actions on the session memory: preview and restore an AI answer, undo the last protection, add a value to
 /// protect, and take back every copy of original values PRIVON placed. Original values are written only while PRIVON's own window is in front, only with the
-/// private formats, and are replaced again after <see cref="CopyLifetime"/> or when the session ends. A copy stays tracked until the clipboard no longer carries
+/// private formats, and are replaced again after <see cref="CopyLifetime"/> (or the time the user chose) or when the session ends. A copy stays tracked until the clipboard no longer carries
 /// PRIVON's mark; while it cannot be removed it is retried and the user is told. The text left in a copy's place is never a text that holds original values.
 /// Clipboard actions run under the operation gate that the protection pipeline uses; taking a copy back does not wait for it.
 /// </summary>
@@ -58,6 +58,7 @@ internal sealed class RestorationController : IDisposable
     private readonly Action<uint> _noteOwnWrite;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly uint _ownProcessId;
+    private readonly Func<TimeSpan> _copyLifetime;
     private readonly CancellationTokenSource _stopped = new();
 
     private readonly object _sync = new();
@@ -80,7 +81,8 @@ internal sealed class RestorationController : IDisposable
         IPrivateClipboard clipboard,
         Action<uint> noteOwnWrite,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        uint? ownProcessId = null)
+        uint? ownProcessId = null,
+        Func<TimeSpan>? copyLifetime = null)
     {
         ArgumentNullException.ThrowIfNull(vault);
         ArgumentNullException.ThrowIfNull(gate);
@@ -96,6 +98,7 @@ internal sealed class RestorationController : IDisposable
         _noteOwnWrite = noteOwnWrite;
         _delay = delay ?? Task.Delay;
         _ownProcessId = ownProcessId ?? (uint)Environment.ProcessId;
+        _copyLifetime = copyLifetime ?? (static () => CopyLifetime);
         _vault.Ended += OnSessionEnded;
     }
 
@@ -294,7 +297,7 @@ internal sealed class RestorationController : IDisposable
         }
 
         _noteOwnWrite(result.ResultSequence ?? 0);
-        Arm(owner, originals, replacement, CopyLifetime);
+        Arm(owner, originals, replacement, _copyLifetime());
 
         // The session ended while the write was under way (a lock): the copy must not stay.
         if (session != Interlocked.Read(ref _endedSessions))

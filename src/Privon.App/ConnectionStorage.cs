@@ -132,16 +132,58 @@ internal sealed class CopyRecordStore(string directory)
         File.Move(path + ".tmp", path, overwrite: true);
     }
 
-    public IReadOnlyList<CopyManifest> LoadAll()
+    /// <summary>0.6.0 (docs/lifetime.md §7): how long the record of a copy whose folder is gone is kept.</summary>
+    public static readonly TimeSpan AbandonedAfter = TimeSpan.FromDays(90);
+
+    public IReadOnlyList<CopyManifest> LoadAll() => [.. LoadWithPaths().Select(record => record.Manifest)];
+
+    public IReadOnlyList<CopyRecordLine> List() =>
+        [.. LoadWithPaths().Select(record => new CopyRecordLine(record.Manifest.Id, record.Manifest.SourceRoot, record.Manifest.CopyRoot, File.GetLastWriteTime(record.Path)))
+            .OrderByDescending(line => line.Saved)];
+
+    /// <summary>Deletes PRIVON's records with these ids. No copy folder or file is touched.</summary>
+    public void Delete(IReadOnlyList<string> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        foreach (var (path, manifest) in LoadWithPaths())
+        {
+            if (ids.Contains(manifest.Id)) File.Delete(path);
+        }
+    }
+
+    /// <summary>Deletes records whose copy folder is gone -- while its drive is there, so that an unplugged drive is not taken for a deleted folder -- and
+    /// that have not changed for <see cref="AbandonedAfter"/>.</summary>
+    public int DeleteAbandoned(DateTime utcNow)
+    {
+        int removed = 0;
+        foreach (var (path, manifest) in LoadWithPaths())
+        {
+            try
+            {
+                if (utcNow - File.GetLastWriteTimeUtc(path) < AbandonedAfter) continue;
+                var drive = Path.GetPathRoot(manifest.CopyRoot);
+                if (string.IsNullOrEmpty(drive) || !Directory.Exists(drive) || Directory.Exists(manifest.CopyRoot)) continue;
+                File.Delete(path);
+                removed++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+            }
+        }
+
+        return removed;
+    }
+
+    private IReadOnlyList<(string Path, CopyManifest Manifest)> LoadWithPaths()
     {
         if (!Directory.Exists(directory)) return [];
-        var records = new List<CopyManifest>();
+        var records = new List<(string, CopyManifest)>();
         foreach (var path in Directory.EnumerateFiles(directory, "*.bin"))
         {
             try
             {
                 var bytes = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.CurrentUser);
-                if (JsonSerializer.Deserialize<CopyManifest>(bytes) is { Version: CopyManifest.CurrentVersion } manifest) records.Add(manifest);
+                if (JsonSerializer.Deserialize<CopyManifest>(bytes) is { Version: CopyManifest.CurrentVersion } manifest) records.Add((path, manifest));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException)
             {

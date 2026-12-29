@@ -81,6 +81,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
     private readonly ITrayIconSurface _traySurface;
     private readonly RestorationUiCoordinator? _restorationUi;
     private readonly ConnectionUiCoordinator? _connectionUi;
+    private readonly LifetimeUiCoordinator? _lifetimeUi;
     private readonly IDispatcherScheduler _scheduler;
 
     // Built for every composition. The status itself is read on the UI thread at render time, so a render
@@ -147,6 +148,9 @@ internal sealed class PrivonAppUiBridge : IDisposable
         IForegroundTargetCapture? foregroundTargetCapture = null,
         ReplacementLanguageService? replacementLanguage = null,
         RestorationController? restoration = null,
+        LifetimeActions? lifetime = null,
+        ResidualReminder? reminder = null,
+        Func<ILifetimeWindow>? lifetimeWindowFactory = null,
         ProtectionPause? protectionPause = null,
         Func<IRestoreWindow>? restoreWindowFactory = null,
         UiLanguageService? uiLanguage = null,
@@ -205,6 +209,9 @@ internal sealed class PrivonAppUiBridge : IDisposable
         if (restoration is not null && protectionPause is not null && restoreWindowFactory is not null && traySurface is IRestorationTraySurface commands)
             _restorationUi = new RestorationUiCoordinator(commands, restoration, protectionPause, scheduler, restoreWindowFactory);
 
+        if (lifetime is not null && lifetimeWindowFactory is not null && traySurface is ILifetimeTraySurface lifetimeCommands)
+            _lifetimeUi = new LifetimeUiCoordinator(lifetimeCommands, lifetime, reminder, scheduler, lifetimeWindowFactory);
+
         if (connections is not null && connectionDialogs is not null && traySurface is IConnectionTraySurface connectionCommands)
             _connectionUi = new ConnectionUiCoordinator(connectionCommands, connections, scheduler, connectionDialogs);
     }
@@ -253,6 +260,9 @@ internal sealed class PrivonAppUiBridge : IDisposable
             foregroundTargetCapture: composition.TargetCapture,
             replacementLanguage: composition.ReplacementLanguageService,
             restoration: composition.Restoration,
+            lifetime: composition.LifetimeActions,
+            reminder: composition.Reminder,
+            lifetimeWindowFactory: () => new LifetimeWindow(),
             protectionPause: composition.ProtectionPause,
             restoreWindowFactory: () => new RestoreWindow(),
             uiLanguage: composition.UiLanguageService,
@@ -1029,6 +1039,7 @@ internal sealed class PrivonAppUiBridge : IDisposable
         Safe(UnsubscribeCountryChoiceHandlers);
         Safe(() => _restorationUi?.Dispose());
         Safe(() => _connectionUi?.Dispose());
+        Safe(() => _lifetimeUi?.Dispose());
         _promptCoordinator.Dispose();
         _settingsCoordinator.Dispose();
 

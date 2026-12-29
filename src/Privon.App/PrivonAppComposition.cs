@@ -267,6 +267,10 @@ internal sealed class PrivonAppComposition : IDisposable
     private RestorationController? _restoration;
     private ProtectionPause? _protectionPause;
     private System.Threading.Timer? _idleTimer;
+    private LifetimeSettingsService? _lifetimeSettings;
+    private ResidualReminder? _reminder;
+    private ClipboardCleanupAction? _cleanup;
+    private CopyRecordStore? _copyRecords;
 
     // PRIVON 0.4.0 T-1 -- EXPLICIT OPT-IN (false unless a gated owner or the experimental host asks for it): offer the United States ON/OFF choice in Settings. Only when set does
     // BuildGraph create the service that stores it (over the SAME store instance as the other services); otherwise Settings shows no country control.
@@ -583,6 +587,26 @@ internal sealed class PrivonAppComposition : IDisposable
 
     internal RestorationController? Restoration => _restoration;
 
+    internal ResidualReminder? Reminder => _reminder;
+
+    /// <summary>0.6.0: what the lifetime screen needs, once <see cref="Start"/> has completed; null before.</summary>
+    internal LifetimeActions? LifetimeActions => _lifetimeSettings is not { } settings || _sessionVault is not { } vault || _cleanup is not { } cleanup
+        || _copyRecords is not { } copies || _restoration is not { } restoration ? null : new LifetimeActions(
+            () => settings.Current,
+            chosen =>
+            {
+                vault.ExpireIfIdle();   // a session already past its limit is not brought back by a longer one
+                settings.Save(chosen);
+            },
+            vault.Describe,
+            () => _protectionStatus?.Current,
+            () => (_sessionLockNotification as SessionLockNotificationAdapter)?.CoversSuspend ?? true,
+            copies.List,
+            copies.Delete,
+            cleanup.ReplaceWithProtectedAsync,
+            restoration.ForgetAll,
+            () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:clipboard") { UseShellExecute = true })?.Dispose());
+
     internal ConnectionService? Connections => _connections;
 
     // 0.5.1: everything that decides what must be protected -- the settings, exceptions, trusted values and country choices PRIVON keeps, and the
@@ -700,6 +724,14 @@ internal sealed class PrivonAppComposition : IDisposable
         _ = _restoration!.CleanUpLeftoverAsync();
         var vault = _sessionVault!;
         _idleTimer = new System.Threading.Timer(_ => vault.ExpireIfIdle(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+
+        // 0.6.0 (docs/lifetime.md §7): old records and logs of PRIVON's own, off the start-up path.
+        var copies = _copyRecords!;
+        _ = Task.Run(() =>
+        {
+            Safe(() => copies.DeleteAbandoned(DateTime.UtcNow));
+            Safe(() => DiagnosticLogCleanup.Run(Path.GetTempPath(), DateTime.UtcNow));
+        });
     }
 
     // Constructs the complete object graph -- store/processor first (so a storage-construction
@@ -721,8 +753,10 @@ internal sealed class PrivonAppComposition : IDisposable
         _replacementLanguageService = new ReplacementLanguageService(store);
         _uiLanguageService = new UiLanguageService(store);
         Ui.Language = _uiLanguageService.Load();
-        // 0.5.0 (docs/restoration.md §2): one session memory for this run, never stored.
-        _sessionVault = new SessionVault();
+        // 0.5.0 (docs/restoration.md §2): one session memory for this run, never stored. 0.6.0 (docs/lifetime.md §2): with the user's choice of its longest life.
+        var lifetimeSettings = new LifetimeSettingsService(store);
+        _lifetimeSettings = lifetimeSettings;
+        _sessionVault = new SessionVault(() => TimeSpan.FromHours(lifetimeSettings.Current.SessionLimitHours));
         _protectionPause = new ProtectionPause();
         var processor = _detectionPipelineSource is null
             ? new ClipboardPrivacyProcessor(trustExceptionProvider, categorySettingsProvider, userExceptionProvider, _replacementLanguageService, _sessionVault)
@@ -739,9 +773,9 @@ internal sealed class PrivonAppComposition : IDisposable
         _pasteLedger = pasteLedger;
         _sessionVault!.Ended += (_, _) => pasteLedger.Clear();   // "forget now" and the idle limit end what was checked too
         var replacementLanguage = _replacementLanguageService;
+        _copyRecords = new CopyRecordStore(Path.Combine(_storageRootPath, "copies"));
         _connections = new ConnectionService(
-            processor.FindSensitive, replacementLanguage.Load, new DiskWorkspaceFiles(),
-            new CopyRecordStore(Path.Combine(_storageRootPath, "copies")), ClaudeSettingsFile.ForCurrentUser(), Environment.ProcessPath);
+            processor.FindSensitive, replacementLanguage.Load, new DiskWorkspaceFiles(), _copyRecords, ClaudeSettingsFile.ForCurrentUser(), Environment.ProcessPath);
         _userExceptionService = new UserExceptionService(store);
         _countryChoiceService = !_offerUnitedStatesChoice
             ? null
@@ -814,7 +848,18 @@ internal sealed class PrivonAppComposition : IDisposable
             _foregroundChangeMonitor.DiagnosticObserved += (_, foregroundEvent) => _diagnostics.RecordForegroundEvent(foregroundEvent);
         }
 
-        _protectionStatus = new ClipboardProtectionStatusTracker(_diagnostics);
+        // 0.6.0 (docs/lifetime.md §5): the reminder hears the same events as the protection status. It reads the clipboard only through the clean-up action.
+        _reminder = new ResidualReminder(
+            () => lifetimeSettings.Current, () => _monitor.CurrentSequenceNumber,
+            sequence => _cleanup is { } action ? action.HoldsPersonalInformationAsync(sequence) : Task.FromResult(false),
+            () => _protectionPause?.IsPaused == true, _diagnostics);
+        var reminder = _reminder;
+        _monitor.Changed += (_, notification) => reminder.OnCopy(notification);
+        _sessionVault.Ended += (_, _) => reminder.Cancel();
+        lifetimeSettings.Changed += (_, _) => reminder.Cancel();
+        _protectionPause.Changed += (_, _) => { if (_protectionPause?.IsPaused == true) reminder.Cancel(); };
+
+        _protectionStatus = new ClipboardProtectionStatusTracker(reminder);
 
         _coordinator = new ClipboardPrivacyCoordinator(
             readTransport,
@@ -834,7 +879,9 @@ internal sealed class PrivonAppComposition : IDisposable
 
         var coordinator = _coordinator;
         _restoration = new RestorationController(
-            _sessionVault, _operationGate, _targetCapture, readTransport, new MonitorPrivateClipboard(_monitor), coordinator.NoteOwnClipboardWrite);
+            _sessionVault, _operationGate, _targetCapture, readTransport, new MonitorPrivateClipboard(_monitor), coordinator.NoteOwnClipboardWrite,
+            copyLifetime: () => TimeSpan.FromSeconds(lifetimeSettings.Current.RestoreCopySeconds));
+        _cleanup = new ClipboardCleanupAction(readTransport, writeTransport, _operationGate, _targetCapture, processor, coordinator.NoteOwnClipboardWrite);
         _protectionPause.Resumed += (_, _) => coordinator.Reevaluate();
 
         _resolver = new ClipboardDecisionActionResolver(
@@ -902,6 +949,7 @@ internal sealed class PrivonAppComposition : IDisposable
             _sessionLockNotification.Locked -= OnSessionLocked;
             _sessionLockNotification.Stop();
         });
+        Safe(() => _reminder?.Dispose());
         Safe(() => _restoration?.Dispose());
         Safe(() => _protectionPause?.Dispose());
         Safe(() => _idleTimer?.Dispose());
@@ -922,6 +970,10 @@ internal sealed class PrivonAppComposition : IDisposable
         _protectionPause = null;
         _sessionVault = null;
         _idleTimer = null;
+        _lifetimeSettings = null;
+        _reminder = null;
+        _cleanup = null;
+        _copyRecords = null;
         _epochTracker = null;
         _resolver = null;
         _sessionPublisher = null;
@@ -977,6 +1029,7 @@ internal sealed class PrivonAppComposition : IDisposable
             _sessionLockNotification.Locked -= OnSessionLocked;
             _sessionLockNotification.Stop();
         });
+        Step(() => _reminder?.Dispose());
         Step(() => _ = EndSession());   // while the clipboard monitor still runs
         Step(() => _restoration?.Dispose());
         Step(() => _protectionPause?.Dispose());

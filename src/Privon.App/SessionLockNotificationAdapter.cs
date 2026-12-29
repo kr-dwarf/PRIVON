@@ -33,4 +33,7 @@ internal sealed class SessionLockNotificationAdapter : ISessionLockNotification,
     public void Stop() => _monitor.Stop();
 
     public void Dispose() => _monitor.Dispose();
+
+    /// <summary>0.6.0: false when Windows would not tell this process about a suspend.</summary>
+    public bool CoversSuspend => _monitor.CoversSuspend;
 }

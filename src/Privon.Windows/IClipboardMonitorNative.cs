@@ -45,6 +45,9 @@ internal interface IClipboardMonitorNative
     uint GetClipboardSequenceNumber();
 
     bool IsUnicodeTextAvailable();
+
+    /// <summary>0.6.0: true when the content on the clipboard carries a mark asking monitors and history to leave it alone. Reads no content.</summary>
+    bool IsMarkedNotToBeProcessed();
     bool PostShutdown(nint hwnd);
 
     /// <summary>
