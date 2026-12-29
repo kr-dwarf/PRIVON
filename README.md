@@ -295,7 +295,7 @@ open for lack of rights is not blocked.
 supported site was then brought to the front, most reliably so for the first copy after Chrome or PRIVON was started. The source now
 asks the extension again for that same copy, and the extension in this source tells PRIVON a focus change the browser had not
 reported. The published extension 0.3.2 does not, so with it such a copy can still be left as it is (and it does not reconnect after
-PRIVON is restarted). Not yet confirmed on a real device. **Do not rely on the web path: paste into a plain editor and look before
+PRIVON is restarted). Confirmed in isolated QA with real Chrome only with the extension in this source. **Do not rely on the web path: paste into a plain editor and look before
 you send.**
 
 ### Replacement language (v0.4.9-beta)

@@ -1074,7 +1074,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             {
                 freshTarget = later.Target;
                 freshAuthorization = later.Authorization;
-                requiredSequence = later.Sequence ?? requiredSequence;
+                requiredSequence = later.Sequence;
             }
 
             if (freshAuthorization.Kind == ClipboardAuthorizationKind.Outside)
@@ -1176,7 +1176,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             // results, once more to the decision-session publisher -- see below).
             var snapshot = result.Snapshot!.Value;
 
-            // 041-JP-TRIGGER-08 (foreground re-evaluation path only; requiredSequence is null everywhere else): the clipboard must still be the one the notification that
+            // 041-JP-TRIGGER-08 (the re-evaluated and asked-again paths; requiredSequence is null elsewhere): the clipboard must still be the one the notification that
             // created this generation announced. A different (or unreliable) sequence means a newer change whose own notification has not arrived yet -- abandon before
             // anything is processed; that notification starts its own attempt.
             if (requiredSequence is { } required && (!snapshot.HasReliableSequence || snapshot.SequenceNumber != required))
@@ -1382,12 +1382,13 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         catch { return 0; }
     }
 
-    private sealed record RecoveredForeground(ForegroundTargetSnapshot Target, ClipboardAuthorization Authorization, long Generation, uint? Sequence);
+    private sealed record RecoveredForeground(ForegroundTargetSnapshot Target, ClipboardAuthorization Authorization, long Generation, uint Sequence);
 
     /// <summary>
     /// PRE06 (co4) -- see <see cref="WebAskAgainDelaysContractDefault"/>. Before each new question: the coordinator still runs and is not paused, no other item
     /// waits, the copy is still the one this item was for and still unevaluated; after the pause a fresh capture must still be the same process. It stops at the first answer that is not
-    /// one of state only. A known clipboard sequence of that copy is required of the guarded read, as on the other re-evaluated path. Null: nothing changes for the
+    /// one of state only. A known clipboard sequence of that copy is required before asking, and of
+    /// the guarded read, as on the other re-evaluated path. Null: nothing changes for the
     /// caller -- nothing was read, claimed or written, and nothing is reported as protected.
     /// </summary>
     private async Task<RecoveredForeground?> TryAskWebAgainAsync(ClipboardCoordinatorWorkItem item, ForegroundTargetSnapshot refused, long generation)
@@ -1397,8 +1398,10 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         if (_notificationLifecycle is IClipboardEvaluationStateProbe view && view.EvaluationState != ClipboardEvaluationState.NotEvaluated)
             return null;
 
+        // "The same copy" after a wait can only be shown by its clipboard sequence: without a known one nothing is asked again (as TryRecoverForegroundAsync).
         var notified = Volatile.Read(ref _lastNotified);
-        uint? sequence = notified is not null && notified.Generation == generation ? notified.Sequence : null;
+        if (notified is null || notified.Generation != generation)
+            return null;
 
         foreach (var pause in WebAskAgainDelaysContractDefault)
         {
@@ -1425,7 +1428,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             }
 
             if (authorization.Kind != ClipboardAuthorizationKind.Outside)
-                return _notificationLifecycle.CurrentGeneration == generation ? new RecoveredForeground(fresh, authorization, generation, sequence) : null;
+                return _notificationLifecycle.CurrentGeneration == generation ? new RecoveredForeground(fresh, authorization, generation, notified.Sequence) : null;
             if (!mayAskAgain)
                 return null;
         }
