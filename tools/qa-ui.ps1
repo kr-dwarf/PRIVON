@@ -15,13 +15,16 @@ Rules it enforces:
   - A chord is sent in one SendInput call, so nothing can come in between its keys. Keys that move the focus are not sent.
   - One allowance, for a target taken with New-QaMenuTarget (an open tray menu): while the menu is showing, Windows keeps an invisible
     window of the same process in front and hands it the keys. That window counts only if it is invisible and of the same process.
-  - Alt+F4 is not sent to the shell, a menu or Notepad. Notepad tabs are closed only with Close-QaNoteTab: a file QA made, once saved.
-    Nothing here closes a Notepad window or answers a "save?" question, so tabs that were already there stay.
+  - Alt+F4 is not sent to the shell, a menu or Notepad.
+  - Notepad gets input only while it shows a file this run made with New-QaNoteFile (the name carries a random part, so an older tab
+    cannot pass for it): no key, text or click otherwise, no menu or closing chord ever, and nothing in it is clicked. Such a tab is
+    closed only with Close-QaNoteTab, once saved. Tabs that were already there are not typed into, saved or closed.
   - A click is made only when the point belongs to the target window itself.
   - A step that finished is never run again. A step that was running when the session ended is marked "interrupted" and runs as a new
     attempt; what the earlier attempt left stays where it is. One driver at a time holds a run.
-  - A step ends as "done", "failed" (a check did not hold: Assert-Qa), "invalid" (input was refused, nothing was tried) or "error" (the
-    script or the tool broke). Every attempt stays in the history and in its own folder.
+  - A step ends as "done", "failed" (a check did not hold: Assert-Qa), "invalid" (an input was refused), "absent" (the window looked
+    for was not there: that can be the product) or "error" (the script or the tool broke). The number of inputs already sent is
+    recorded. Every attempt stays in the history and in its own folder.
 This is QA tooling: it is not part of the product and is never packaged.
 #>
 
@@ -33,7 +36,9 @@ $script:QaVk = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; win = 0x5B; enter = 0x0
 $script:QaExtendedVk = @(0x5B, 0x24, 0x23, 0x25, 0x26, 0x27, 0x28, 0x5D)
 # closing one of these closes the desktop, the taskbar or a menu's host (Alt+F4 on the desktop asks to shut Windows down)
 $script:QaShellClasses = @('Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Progman', 'WorkerW', 'TopLevelWindowForOverflowXamlIsland', 'Xaml_WindowedPopupClass')
-$script:QaNotMenuClasses = @('SysShadow', 'tooltips_class32')
+$script:QaMenuOwners = @('PRIVON', 'Privon.App')          # the one menu that needs the allowance: PRIVON's tray menu (a WinForms popup)
+$script:QaNoteNames = @{}          # the files New-QaNoteFile made: the only tabs of Notepad that get input
+$script:QaInputs = 0               # inputs delivered so far
 
 # ---- what touches Windows: replaced by the tests, and compiled only when first used -------------------------------------------------
 function Initialize-QaNative {
@@ -150,7 +155,7 @@ function Stop-QaInput([string]$Why) { $ErrorActionPreference = 'Stop'; throw "IN
 function Invoke-QaBackendInput([scriptblock]$Call) {
     # A refusal thrown inside .NET arrives wrapped: it is thrown again as it was said, so that a step records it as "invalid".
     $ErrorActionPreference = 'Stop'
-    try { & $Call } catch {
+    try { & $Call; $script:QaInputs++ } catch {
         $said = $_.Exception.GetBaseException().Message
         if ($said -like 'INVALID ATTEMPT*') { throw $said }
         throw
@@ -172,7 +177,8 @@ function Find-QaWindow {
     if (-not ($ProcessName -or $TitlePattern -or $ClassName)) { Stop-QaInput 'say which window: -ProcessName, -TitlePattern or -ClassName' }
     $found = @(& $script:QaBackend.Windows | Where-Object {
             $_ -and (-not $ProcessName -or $_.ProcessName -eq $ProcessName) -and (-not $TitlePattern -or $_.Title -match $TitlePattern) -and (-not $ClassName -or $_.ClassName -eq $ClassName) })
-    if ($found.Count -ne 1) { Stop-QaInput "$($found.Count) windows match process='$ProcessName' title='$TitlePattern' class='$ClassName'" } else { $found[0] }
+    $asked = "process='$ProcessName' title='$TitlePattern' class='$ClassName'"
+    if ($found.Count -eq 0) { Stop-QaInput "not found, 0 windows match $asked" } elseif ($found.Count -ne 1) { Stop-QaInput "$($found.Count) windows match $asked" } else { $found[0] }
 }
 
 function New-QaTarget {
@@ -192,7 +198,8 @@ function New-QaTarget {
 }
 
 function Test-QaMenuWindow($Window) {
-    return [bool]($Window -and $Window.Visible -and $Window.Popup -and -not $Window.Title -and $script:QaNotMenuClasses -notcontains $Window.ClassName)
+    return [bool]($Window -and $Window.Visible -and $Window.Popup -and -not $Window.Title -and $script:QaMenuOwners -contains $Window.ProcessName -and
+        $Window.ClassName -match '^WindowsForms10\.')
 }
 
 function Find-QaMenu {
@@ -201,7 +208,7 @@ function Find-QaMenu {
     $ErrorActionPreference = 'Stop'
     if (-not $ProcessName) { Stop-QaInput 'say whose menu: -ProcessName'; return }
     $found = @(& $script:QaBackend.Windows | Where-Object { $_ -and $_.ProcessName -eq $ProcessName -and (Test-QaMenuWindow $_) })
-    if ($found.Count -ne 1) { Stop-QaInput "$($found.Count) open menus of '$ProcessName'" } else { $found[0] }
+    if ($found.Count -eq 0) { Stop-QaInput "not found, 0 open menus of '$ProcessName'" } elseif ($found.Count -ne 1) { Stop-QaInput "$($found.Count) open menus of '$ProcessName'" } else { $found[0] }
 }
 
 function New-QaMenuTarget {
@@ -214,6 +221,10 @@ function New-QaMenuTarget {
     $target | Add-Member -NotePropertyName Menu -NotePropertyValue $true -PassThru
 }
 
+function Test-QaOwnNoteTitle([string]$Title) {
+    return $Title -match '^\*?(?<file>qa-[0-9a-f]{8}-[A-Za-z0-9-]+\.txt) - ' -and $script:QaNoteNames.ContainsKey($Matches['file'])
+}
+
 function Get-QaTargetRefusal($Target) {
     # Why the target may not receive input now; $null when it is still the same, unprotected window.
     $now = & $script:QaBackend.Describe $Target.Handle
@@ -222,6 +233,7 @@ function Get-QaTargetRefusal($Target) {
     if (Test-QaProtectedWindow $now) { return 'it is a terminal, the agent or unidentified' }
     if ($Target.Menu -and -not (Test-QaMenuWindow $now)) { return 'the menu is not open' }
     if ($Target.TitlePattern -and $now.Title -notmatch $Target.TitlePattern) { return "it now shows '$($now.Title)'" }
+    if ($now.ProcessName -eq 'Notepad' -and -not (Test-QaOwnNoteTitle $now.Title)) { return "Notepad shows '$($now.Title)', not a file this run made (New-QaNoteFile)" }
     return $null
 }
 
@@ -260,6 +272,9 @@ function Send-QaKeys($Target, [string]$Keys) {
     if ($Target.ProcessName -eq 'Notepad' -and $parts -contains 'ctrl' -and ($parts -contains 'w' -or $parts -contains 'f4')) {
         Stop-QaInput "'$Keys' closes Notepad tabs; use Close-QaNoteTab"; return
     }
+    if ($Target.ProcessName -eq 'Notepad' -and ($parts -contains 'alt' -or $parts -contains 'apps' -or $parts -contains 'f10')) {
+        Stop-QaInput "'$Keys' opens a Notepad menu and is not sent"; return
+    }
     Send-QaChordTo $Target $Keys
 }
 
@@ -284,24 +299,40 @@ function Send-QaText($Target, [string]$Text) {
 }
 
 # ---- Notepad and text files -------------------------------------------------------------------------------------------------------
+function New-QaNoteFile($Run, [string]$Folder, [string]$Name, [string]$Text) {
+    # A file for Notepad under a name nothing else can have. It is noted in the run, so that a resumed script still knows its tab.
+    $ErrorActionPreference = 'Stop'
+    if ($Name -notmatch '^[A-Za-z0-9-]+$') { Stop-QaInput "a note name is letters, digits and '-': '$Name'"; return }
+    $file = "qa-$([Guid]::NewGuid().ToString('N').Substring(0, 8))-$Name.txt"
+    $path = Join-Path (Resolve-Path -LiteralPath $Folder).ProviderPath $file
+    $Run.Notes = [string[]](@($Run.Notes | Where-Object { $_ }) + $file)
+    Save-QaRun $Run
+    $script:QaNoteNames[$file] = $true
+    Write-QaFile $path $Text
+    [pscustomobject]@{ Name = $file; Path = $path }
+}
+
 function Close-QaNoteTab($Target, [string]$FileName) {
-    # Closes the tab that shows a file QA made (qa-...), after saving it. No other tab is saved, closed or discarded.
+    # Closes the tab that shows a file this run made, after saving it. No other tab is saved, closed or discarded.
     $ErrorActionPreference = 'Stop'
     if ($Target.ProcessName -ne 'Notepad') { Stop-QaInput 'the target is not Notepad'; return }
-    if ($FileName -notmatch '^qa-[A-Za-z0-9._-]+$') { Stop-QaInput "'$FileName' is not a QA file (its name starts with qa-)"; return }
+    if (-not $script:QaNoteNames.ContainsKey($FileName)) { Stop-QaInput "'$FileName' is not a file this run made (New-QaNoteFile)"; return }
     $name = [regex]::Escape($FileName)
-    $now = & $script:QaBackend.Describe $Target.Handle
-    if (-not $now -or $now.Title -notmatch "^\*?$name - ") { Stop-QaInput "nothing was sent, the window does not show '$FileName'"; return }
+    $tab = $Target.PSObject.Copy()
+    $tab.TitlePattern = "^\*?$name - "          # this file, saved or not
+    $now = & $script:QaBackend.Describe $tab.Handle
+    if (-not $now -or $now.Title -notmatch $tab.TitlePattern) { Stop-QaInput "nothing was sent, the window does not show '$FileName'"; return }
     if ($now.Title.StartsWith('*')) {
-        Send-QaChordTo $Target 'ctrl+s'
+        Send-QaChordTo $tab 'ctrl+s'
         for ($i = 0; $i -lt 25; $i++) {
-            $now = & $script:QaBackend.Describe $Target.Handle
+            $now = & $script:QaBackend.Describe $tab.Handle
             if (-not $now -or -not $now.Title.StartsWith('*')) { break }
             & $script:QaBackend.Sleep 200
         }
     }
-    if (-not $now -or $now.Title -notmatch "^$name - ") { Stop-QaInput "'$FileName' is not shown as saved; it is left open"; return }
-    Send-QaChordTo $Target 'ctrl+w'
+    $tab.TitlePattern = "^$name - "              # saved: checked again as Ctrl+W is sent
+    if (-not $now -or $now.Title -notmatch $tab.TitlePattern) { Stop-QaInput "'$FileName' is not shown as saved; it is left open"; return }
+    Send-QaChordTo $tab 'ctrl+w'
 }
 
 function Remove-QaLineEnd([string]$Text) { [regex]::Replace($Text, '(\r\n|\r|\n)\z', '') }
@@ -341,6 +372,7 @@ function Send-QaShellKeys([string]$Keys) {
 
 function Invoke-QaClick($Target, [int]$X, [int]$Y, [switch]$Double) {
     $ErrorActionPreference = 'Stop'
+    if ($Target.ProcessName -eq 'Notepad') { Stop-QaInput 'nothing in Notepad is clicked (a click can close a tab); bring it forward with its taskbar button'; return }
     $reason = Get-QaTargetRefusal $Target
     if (-not $reason) {
         $under = & $script:QaBackend.RootAt $X $Y
@@ -354,7 +386,7 @@ function Save-QaRun($Run) {
     $ErrorActionPreference = 'Stop'
     $path = Join-Path $Run.Directory 'run-state.json'
     $temp = "$path.tmp"
-    [IO.File]::WriteAllText($temp, (@{ steps = $Run.Steps; waits = $Run.Waits } | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText($temp, (@{ steps = $Run.Steps; waits = $Run.Waits; notes = [string[]]@($Run.Notes | Where-Object { $_ }) } | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
     if ([IO.File]::Exists($path)) { [IO.File]::Replace($temp, $path, "$path.bak") } else { [IO.File]::Move($temp, $path) }
 }
 
@@ -366,7 +398,7 @@ function Open-QaRun([string]$Directory) {
     $folder = (Resolve-Path -LiteralPath $Directory).Path
     try { $lock = [IO.File]::Open((Join-Path $folder 'run.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
     catch { Stop-QaInput 'another driver holds this run; stop it before starting again' }
-    $run = [pscustomobject]@{ Directory = $folder; Steps = @{}; Waits = @{}; Lock = $lock }
+    $run = [pscustomobject]@{ Directory = $folder; Steps = @{}; Waits = @{}; Notes = [string[]]@(); Lock = $lock }
     try {
         $path = Join-Path $folder 'run-state.json'
         # the saved state, or what a save that was cut off left behind; a half-written file is passed over
@@ -378,9 +410,11 @@ function Open-QaRun([string]$Directory) {
         if ($source) {
             foreach ($p in @($saved.steps.PSObject.Properties)) {
                 $run.Steps[$p.Name] = @{ status = $p.Value.status; attempt = [int]$p.Value.attempt; note = [string]$p.Value.note; started = [string]$p.Value.started; ended = [string]$p.Value.ended; freeMemoryMB = $p.Value.freeMemoryMB
-                    history = [string[]]@($p.Value.history | Where-Object { $_ }) }
+                    history = [string[]]@($p.Value.history | Where-Object { $_ }); inputs = [int]$p.Value.inputs }
             }
             foreach ($p in @($saved.waits.PSObject.Properties)) { $run.Waits[$p.Name] = [string]$p.Value }
+            $run.Notes = [string[]]@($saved.notes | Where-Object { $_ })
+            foreach ($n in $run.Notes) { $script:QaNoteNames[$n] = $true }
             if ($source -ne $path) { Save-QaRun $run }
         } elseif (Get-ChildItem -LiteralPath (Join-Path $folder 'steps') -ErrorAction SilentlyContinue) {
             Stop-QaInput "$folder has step evidence but no run state; look at it before running again"
@@ -391,17 +425,22 @@ function Open-QaRun([string]$Directory) {
             $run.Steps[$id].note = "the session ended during attempt $($run.Steps[$id].attempt); found at $((& $script:QaBackend.Now).ToString('o'))"
             Add-QaStepHistory $run $id
         }
-        if ($left.Count) { Save-QaRun $run }
+        if ($left.Count) { Save-QaRun $run; foreach ($id in $left) { Write-QaStepOutcome $run $id } }
     } catch { $run.Lock.Dispose(); throw }
     $run
 }
 
 function Add-QaStepHistory($Run, [string]$Id) {
-    # One line per attempt that ended, kept in the run state and in the attempt's own folder.
+    # One line per attempt that ended, kept in the run state.
     $step = $Run.Steps[$Id]
     $step.history = [string[]](@($step.history | Where-Object { $_ }) + "$($step.attempt) $($step.status) $($step.note)".TrimEnd())
+}
+
+function Write-QaStepOutcome($Run, [string]$Id) {
+    # The same, in the attempt's own folder; written after the run state, so that a failed write cannot leave the step "running".
+    $step = $Run.Steps[$Id]
     $folder = Join-Path $Run.Directory "steps\$Id\attempt-$($step.attempt)"
-    if (Test-Path -LiteralPath $folder) { Write-QaFile (Join-Path $folder 'outcome.txt') "$($step.status)`r`n$($step.note)`r`n" }
+    if (Test-Path -LiteralPath $folder) { Write-QaFile (Join-Path $folder 'qa-step-outcome.txt') "$($step.status)`r`n$($step.note)`r`ninputs sent: $($step.inputs)`r`n" }
 }
 
 function Close-QaRun($Run) { if ($Run.Lock) { $Run.Lock.Dispose() } }
@@ -421,29 +460,33 @@ function Start-QaStepRecord($Run, [string]$Id) {
     [void](New-Item -ItemType Directory -Path $folder)
     $history = [string[]]@()
     if ($Run.Steps.ContainsKey($Id)) { $history = [string[]]@($Run.Steps[$Id].history | Where-Object { $_ }) }
-    $Run.Steps[$Id] = @{ status = 'running'; attempt = $attempt; note = ''; started = (& $script:QaBackend.Now).ToString('o'); ended = ''; freeMemoryMB = (& $script:QaBackend.FreeMemoryMB); history = $history }
+    $Run.Steps[$Id] = @{ status = 'running'; attempt = $attempt; note = ''; started = (& $script:QaBackend.Now).ToString('o'); ended = ''; freeMemoryMB = (& $script:QaBackend.FreeMemoryMB); history = $history; inputs = 0 }
     Save-QaRun $Run
     $folder
 }
 
 function Invoke-QaStep($Run, [string]$Id, [scriptblock]$Body, [switch]$Retry) {
-    # Returns the step's status: 'done', or 'failed' / 'invalid' / 'error' for a step kept from before (the caller decides what may still run).
+    # Returns the step's status: 'done', or 'failed' / 'invalid' / 'absent' / 'error' for a step kept from before (the caller decides what may still run).
     # A failure in this call is thrown. What the body writes is shown, not returned.
     $ErrorActionPreference = 'Stop'
     $status = (Get-QaStepState $Run $Id).status
     if ($status -eq 'done') { Write-Host "step $Id is done already; not run again"; return 'done' }
-    if ((@('failed', 'invalid', 'error') -contains $status) -and -not $Retry) { Write-Host "step $Id is recorded as $status and kept; use -Retry for another attempt"; return $status }
+    if ((@('failed', 'invalid', 'absent', 'error') -contains $status) -and -not $Retry) { Write-Host "step $Id is recorded as $status and kept; use -Retry for another attempt"; return $status }
     $folder = Start-QaStepRecord $Run $Id
+    $sentBefore = $script:QaInputs
     try {
         & $Body $folder | Out-Host
         $Run.Steps[$Id].status = 'done'
     } catch {
-        $Run.Steps[$Id].status = if ("$_" -like 'INVALID ATTEMPT*') { 'invalid' } elseif ("$_" -like 'CHECK FAILED*') { 'failed' } else { 'error' }
+        $Run.Steps[$Id].status = if ("$_" -like 'INVALID ATTEMPT: not found*') { 'absent' } elseif ("$_" -like 'INVALID ATTEMPT*') { 'invalid' } elseif ("$_" -like 'CHECK FAILED*') { 'failed' } else { 'error' }
         $Run.Steps[$Id].note = "$_"
         throw
     } finally {
         # not reached when the session is killed: the step then stays "running" and the next Open-QaRun marks it "interrupted"
-        if ($Run.Steps[$Id].status -ne 'running') { $Run.Steps[$Id].ended = (& $script:QaBackend.Now).ToString('o'); Add-QaStepHistory $Run $Id; Save-QaRun $Run }
+        if ($Run.Steps[$Id].status -ne 'running') {
+            $Run.Steps[$Id].ended = (& $script:QaBackend.Now).ToString('o'); $Run.Steps[$Id].inputs = $script:QaInputs - $sentBefore
+            Add-QaStepHistory $Run $Id; Save-QaRun $Run; Write-QaStepOutcome $Run $Id
+        }
     }
     'done'
 }

@@ -17,6 +17,8 @@
     Run it at the start and at the end of a QA session and keep the output with the QA report.
 
       -Register -ProcessId <id> [-Role <text>]
+          Only the kinds of process QA itself starts: PRIVON.exe and its own script hosts (powershell, pwsh, cmd). Notepad and
+          other applications are refused here and by -Cleanup, whatever the record says: they may hold someone's documents.
           Records one process that QA itself started (PRIVON.exe or a background script): pid, start time, session, owner SID, name and
           executable path. Only a process of the CURRENT user in the CURRENT session, not this script's own process, can be registered.
       -Cleanup [-Execute]
@@ -155,13 +157,20 @@ function Get-SessionReport($processes, [int]$mine) {
     }
 }
 
+function Test-QaOwnProcessName([string]$Name) { @('PRIVON', 'Privon.App', 'powershell', 'pwsh', 'cmd') -contains $Name }
+
+function Save-QaRegistry($Keep, [string]$Path, [bool]$Execute) {
+    if (-not $Execute) { return }
+    if (@($Keep).Count -gt 0) { @($Keep) | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $Path } elseif (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force }
+}
+
 # Keep: the records that stay registered. Lines: what is reported. Without -Execute nothing is stopped and every record stays.
 function Invoke-QaCleanup($Records, [bool]$Execute) {
     $anc = AncestorPids
     $keep = @(); $lines = @()
     foreach ($r in @($Records)) {
         $id = [int]$r.Pid
-        $why = $null
+        $why = $null; $handle = $null; $f = $null
         if ($anc.ContainsKey($id)) { $why = 'it is this script or one of its parents' }
         $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
         if (-not $why -and -not $proc) {
@@ -178,6 +187,7 @@ function Invoke-QaCleanup($Records, [bool]$Execute) {
             elseif ($f.OwnerSid -ne $r.OwnerSid -or $f.OwnerSid -ne $mySid) { $why = 'owner differs or cannot be read' }
             elseif ($f.Name -ne $r.Name) { $why = 'process name differs' }
             elseif ($f.Path -ne $r.Path) { $why = 'executable path differs' }
+            elseif (-not (Test-QaOwnProcessName $f.Name)) { $why = 'QA does not stop this kind of process; close it yourself' }
         }
         if ($why) { $lines += "REFUSED pid ${id} $($r.Name): $why (record kept)"; $keep += $r; continue }
         if (-not $Execute) { $lines += "DRY RUN: would stop pid ${id} $($r.Name) role='$($r.Role)' (all recorded facts match); re-run with -Execute to stop it"; $keep += $r; continue }
@@ -210,6 +220,7 @@ if ($Register) {
     if ((AncestorPids).ContainsKey($ProcessId)) { Write-Host 'REFUSED: that is this script or one of its parent processes.' -ForegroundColor Red; exit 1 }
     $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
     if (-not $proc) { Write-Host "REFUSED: no process $ProcessId." -ForegroundColor Red; exit 1 }
+    if (-not (Test-QaOwnProcessName $proc.ProcessName)) { Write-Host "REFUSED: '$($proc.ProcessName)' is not a kind of process QA starts (PRIVON, powershell, pwsh, cmd)." -ForegroundColor Red; exit 1 }
     try { $f = Facts $proc } catch { Write-Host 'REFUSED: the process facts cannot be read (not a process of the current user).' -ForegroundColor Red; exit 1 }
     if ($f.OwnerSid -ne $mySid) { Write-Host 'REFUSED: the process is not owned by the current user (or its owner cannot be read).' -ForegroundColor Red; exit 1 }
     if ($f.Session -ne $mySession) { Write-Host 'REFUSED: the process is in another session.' -ForegroundColor Red; exit 1 }
@@ -303,7 +314,7 @@ if ($Cleanup) {
     $result.Lines
     if (-not $Execute) { 'DRY RUN: nothing was stopped and nothing was written' }
     else {
-        if ($result.Keep.Count -gt 0) { $result.Keep | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $stateFile } elseif (Test-Path $stateFile) { Remove-Item $stateFile -Force }
+        Save-QaRegistry -Keep $result.Keep -Path $stateFile -Execute $true
         'cleanup done (storage folders were NOT touched; restore them by hand per docs/qa-environment.md)'
     }
 }
