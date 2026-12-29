@@ -44,14 +44,15 @@ public sealed class ResidualReminderTests
         public void Ends(ClipboardDiagnosticTerminalReason reason, long? generation = null) =>
             Reminder.Record(ClipboardDiagnosticEvent.AttemptTerminal(generation ?? _generation, reason));
 
-        public void TimePasses()
+        public async Task TimePasses()
         {
             foreach (var (_, source) in Timers.ToArray()) source.TrySetResult();
+            await Reminder.Settled.WaitAsync(TimeSpan.FromSeconds(10));
         }
     }
 
     [Fact]
-    public void T_L1_WithTheReminderOff_NothingIsTimedReadOrSaid()
+    public async Task T_L1_WithTheReminderOff_NothingIsTimedReadOrSaid()
     {
         var rig = new Rig { Settings = LifetimeSettings.Default };
         rig.Copy();
@@ -66,14 +67,14 @@ public sealed class ResidualReminderTests
     [InlineData((int)ClipboardDiagnosticTerminalReason.WriteRejected)]
     [InlineData((int)ClipboardDiagnosticTerminalReason.WriteSkippedUnreliableSequence)]
     [InlineData((int)ClipboardDiagnosticTerminalReason.DecisionPending)]
-    public void T_L9_AnOriginalConfirmedToRemainIsSaidOnce_WithoutReadingAgain(int reason)
+    public async Task T_L9_AnOriginalConfirmedToRemainIsSaidOnce_WithoutReadingAgain(int reason)
     {
         var rig = new Rig();
         rig.Copy();
         rig.Ends((ClipboardDiagnosticTerminalReason)reason);
         Assert.Empty(rig.Due);
 
-        rig.TimePasses();
+        await rig.TimePasses();
 
         Assert.Equal([ReminderKind.OriginalRemains], rig.Due);
         Assert.Empty(rig.Reads);
@@ -84,52 +85,52 @@ public sealed class ResidualReminderTests
     [InlineData((int)ClipboardDiagnosticTerminalReason.Success)]
     [InlineData((int)ClipboardDiagnosticTerminalReason.NoActionRequired)]
     [InlineData((int)ClipboardDiagnosticTerminalReason.DecisionKeptOriginal)]
-    public void T_L10_ProtectedNothingFoundOrKeptByChoice_IsNeverSaid(int reason)
+    public async Task T_L10_ProtectedNothingFoundOrKeptByChoice_IsNeverSaid(int reason)
     {
         var rig = new Rig { Settings = LifetimeSettings.Default with { ReminderMinutes = 2, CheckCopiesOutsideAiApps = true } };
         rig.Copy();
         rig.Ends(ClipboardDiagnosticTerminalReason.DecisionPending);
         rig.Ends((ClipboardDiagnosticTerminalReason)reason);
 
-        rig.TimePasses();
+        await rig.TimePasses();
 
         Assert.Empty(rig.Due);
         Assert.Empty(rig.Reads);
     }
 
     [Fact]
-    public void T_L2_ACopyMadeOutsideAiAppsIsReadOnce_AtTheTime_OnlyWhenAskedFor()
+    public async Task T_L2_ACopyMadeOutsideAiAppsIsReadOnce_AtTheTime_OnlyWhenAskedFor()
     {
         var rig = new Rig { Settings = LifetimeSettings.Default with { ReminderMinutes = 10, CheckCopiesOutsideAiApps = true } };
         rig.Copy();
         rig.Ends(ClipboardDiagnosticTerminalReason.UnauthorizedTarget);
         Assert.Empty(rig.Reads);
 
-        rig.TimePasses();
+        await rig.TimePasses();
 
         Assert.Equal([10u], rig.Reads);
         Assert.Equal([ReminderKind.CopiedOutsideAiApps], rig.Due);
     }
 
     [Fact]
-    public void T_L2_WithoutThatChoice_ACopyOutsideAiAppsIsNeverRead()
+    public async Task T_L2_WithoutThatChoice_ACopyOutsideAiAppsIsNeverRead()
     {
         var rig = new Rig();
         rig.Copy();
         rig.Ends(ClipboardDiagnosticTerminalReason.UnauthorizedTarget);
 
-        rig.TimePasses();
+        await rig.TimePasses();
 
         Assert.Empty(rig.Reads);
         Assert.Empty(rig.Due);
     }
 
     [Fact]
-    public void T_L3_NothingPersonalIsNotSaid()
+    public async Task T_L3_NothingPersonalIsNotSaid()
     {
         var rig = new Rig { Settings = LifetimeSettings.Default with { ReminderMinutes = 2, CheckCopiesOutsideAiApps = true }, Sensitive = false };
         rig.Copy();
-        rig.TimePasses();
+        await rig.TimePasses();
         Assert.Single(rig.Reads);
         Assert.Empty(rig.Due);
     }
@@ -137,70 +138,70 @@ public sealed class ResidualReminderTests
     [Theory]
     [InlineData(false, false)]   // files or a picture
     [InlineData(true, true)]     // marked not to be processed by monitors
-    public void T_L6_L7_WhatIsNotTextOrIsMarkedExcluded_IsNeverRead(bool text, bool excluded)
+    public async Task T_L6_L7_WhatIsNotTextOrIsMarkedExcluded_IsNeverRead(bool text, bool excluded)
     {
         var rig = new Rig { Settings = LifetimeSettings.Default with { ReminderMinutes = 2, CheckCopiesOutsideAiApps = true } };
         rig.Copy(text: text, excluded: excluded);
-        rig.TimePasses();
+        await rig.TimePasses();
         Assert.Empty(rig.Reads);
         Assert.Empty(rig.Due);
     }
 
     [Fact]
-    public void T_L4_ANewCopyCancelsWhatWasTimed()
+    public async Task T_L4_ANewCopyCancelsWhatWasTimed()
     {
         var rig = new Rig { Settings = LifetimeSettings.Default with { ReminderMinutes = 2, CheckCopiesOutsideAiApps = true } };
         rig.Copy(10);
         rig.Ends(ClipboardDiagnosticTerminalReason.WriteRejected);
         rig.Copy(11, text: false);
 
-        rig.TimePasses();
+        await rig.TimePasses();
 
         Assert.Empty(rig.Reads);
         Assert.Empty(rig.Due);
     }
 
     [Fact]
-    public void T_L4_ALateResultOfAnOlderCopyTimesNothing()
+    public async Task T_L4_ALateResultOfAnOlderCopyTimesNothing()
     {
         var rig = new Rig();
         rig.Copy(10);
         rig.Copy(11);
         rig.Ends(ClipboardDiagnosticTerminalReason.WriteRejected, generation: 1);
 
-        rig.TimePasses();
+        await rig.TimePasses();
 
         Assert.Empty(rig.Due);
     }
 
     [Fact]
-    public void T_L5_AChangeNoticedOnlyByItsSequenceStopsTheReminder()
+    public async Task T_L5_AChangeNoticedOnlyByItsSequenceStopsTheReminder()
     {
         var rig = new Rig();
         rig.Copy(10);
         rig.Ends(ClipboardDiagnosticTerminalReason.WriteRejected);
         rig.Sequence = 12;   // PRIVON's own write, or a copy not yet announced
 
-        rig.TimePasses();
+        await rig.TimePasses();
 
         Assert.Empty(rig.Due);
     }
 
     [Fact]
-    public void T_L9_APauseStopsIt_AndCancelStopsIt()
+    public async Task T_L9_APauseStopsIt_AndCancelStopsIt()
     {
         var paused = new Rig();
         paused.Copy();
         paused.Ends(ClipboardDiagnosticTerminalReason.WriteRejected);
         paused.Paused = true;
-        paused.TimePasses();
+        await paused.TimePasses();
         Assert.Empty(paused.Due);
 
         var cancelled = new Rig();
         cancelled.Copy();
         cancelled.Ends(ClipboardDiagnosticTerminalReason.WriteRejected);
         cancelled.Reminder.Cancel();
-        cancelled.TimePasses();
+        await cancelled.TimePasses();
         Assert.Empty(cancelled.Due);
     }
 }

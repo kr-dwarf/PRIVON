@@ -26,6 +26,7 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly object _gate = new();
     private CancellationTokenSource? _timer;
+    private Task _timed = Task.CompletedTask;
     private long _latestAttempt;
     private bool _disposed;
 
@@ -46,6 +47,12 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
     }
 
     public event EventHandler<ReminderKind>? Due;
+
+    /// <summary>Completes when everything timed so far has run or been cancelled.</summary>
+    internal Task Settled
+    {
+        get { lock (_gate) return _timed; }
+    }
 
     /// <summary>A new copy: what was timed no longer describes the clipboard. A copy of text may be checked later, if the user asked for that.</summary>
     public void OnCopy(ClipboardChangeNotification notification)
@@ -115,7 +122,8 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
             _timer = timer = new CancellationTokenSource();
         }
 
-        _ = FireAsync(kind, sequence, TimeSpan.FromMinutes(minutes), timer);
+        var fired = FireAsync(kind, sequence, TimeSpan.FromMinutes(minutes), timer);
+        lock (_gate) _timed = Task.WhenAll(_timed, fired);
     }
 
     private async Task FireAsync(ReminderKind kind, uint sequence, TimeSpan wait, CancellationTokenSource timer)

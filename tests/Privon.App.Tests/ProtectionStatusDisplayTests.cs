@@ -607,7 +607,8 @@ public sealed class ProtectionStatusDisplayTests : IDisposable
         // that a STARTED shipped composition has one is ShippedProtectionWarningTests.TheShippedComposition_BuildsTheProtectionStatusTracker.
         string normalized = AppSource("PrivonAppComposition.cs").Replace("\r\n", "\n");
 
-        Assert.Contains("_protectionStatus = new ClipboardProtectionStatusTracker(_diagnostics);", normalized);
+        // 0.6.0: the reminder about originals left behind stands between the tracker and the diagnostic recorder; both are still built for every composition.
+        Assert.Contains("_protectionStatus = new ClipboardProtectionStatusTracker(reminder);", normalized);
         Assert.DoesNotContain("if (_detectionPipelineSource is not null)\n        {\n            _protectionStatus", normalized);
     }
 }

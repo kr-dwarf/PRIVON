@@ -246,7 +246,7 @@ public class ClipboardChangeMonitorTests
 
     // ---- 13. Notification carries no clipboard-text-shaped field ----
     [Fact]
-    public void Notification_HasExactlyTheThreeMetadataFields_NoStringMember()
+    public void Notification_CarriesMetadataOnly_NoStringMember()
     {
         var properties = typeof(ClipboardChangeNotification)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -255,7 +255,8 @@ public class ClipboardChangeMonitorTests
             .ToArray();
 
         Assert.Equal(
-            new[] { "HasReliableSequence", "HasUnicodeText", "SequenceNumber" },
+            // 0.6.0 adds the mark that asks monitors to leave the content alone: still metadata, no content.
+            new[] { "ExcludedFromMonitoring", "HasReliableSequence", "HasUnicodeText", "SequenceNumber" },
             properties);
         Assert.DoesNotContain(
             typeof(ClipboardChangeNotification).GetProperties(),

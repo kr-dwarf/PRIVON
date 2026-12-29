@@ -730,7 +730,7 @@ internal sealed class PrivonAppComposition : IDisposable
         _ = Task.Run(() =>
         {
             Safe(() => copies.DeleteAbandoned(DateTime.UtcNow));
-            Safe(() => DiagnosticLogCleanup.Run(Path.GetTempPath(), DateTime.UtcNow));
+            Safe(() => DiagnosticLogCleanup.RunForThisUser());
         });
     }
 
