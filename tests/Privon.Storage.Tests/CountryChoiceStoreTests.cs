@@ -301,7 +301,8 @@ public sealed class CountryChoiceStoreTests : IDisposable
     {
         // PRIVON 0.4.9 adds the display language of the replacement tokens; it is not a country field.
         // 0.5.0 adds the screen language, also not a country field.
-        Assert.Equal(["Categories", "PausedUntilUtc", "ProtectionEnabled", "ReplacementLanguage", "UiLanguage"],
+        // 0.6.0 adds the lifetime choices (docs/lifetime.md); none of them is a country field.
+        Assert.Equal(["Categories", "CheckCopiesOutsideAiApps", "PausedUntilUtc", "ProtectionEnabled", "ReminderMinutes", "ReplacementLanguage", "RestoreCopySeconds", "SessionLimitHours", "UiLanguage"],
             typeof(PrivonSettings).GetProperties().Where(p => p.Name != "EqualityContract" && p.Name != "SafeDefault").Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 
