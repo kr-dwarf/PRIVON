@@ -16,4 +16,5 @@ namespace Privon.Windows;
 public readonly record struct ClipboardChangeNotification(
     uint SequenceNumber,
     bool HasReliableSequence,
-    bool HasUnicodeText);
+    bool HasUnicodeText,
+    bool ExcludedFromMonitoring = false);

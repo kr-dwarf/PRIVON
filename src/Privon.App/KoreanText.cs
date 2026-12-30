@@ -220,6 +220,8 @@ internal static class KoreanText
 
         // Decision prompt, startup entry and notifications
         Line("Personal information detected.\nSelect Protect All to protect the clipboard content.", "개인정보를 찾았습니다.\n‘모두 보호’를 누르면 클립보드 내용을 보호합니다.");
+        Line("Personal information detected. There is too much to keep item by item.\nSelect Protect All to check the whole copy again and protect it. A very long text cannot be undone.",
+            "개인정보를 찾았습니다. 양이 많아 항목을 따로 보관하지 않았습니다.\n‘모두 보호’를 누르면 복사 전체를 다시 검사해 보호합니다. 아주 긴 글은 되돌릴 수 없습니다.");
         Label("Protect All", "모두 보호");
         Line("Could not process this. Please copy again.", "처리하지 못했습니다. 다시 복사하세요.");
         Line("Launch at Windows Startup", "Windows 시작 때 실행");

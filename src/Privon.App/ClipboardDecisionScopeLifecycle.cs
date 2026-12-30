@@ -232,6 +232,20 @@ internal sealed class ClipboardDecisionScopeLifecycle :
         }
     }
 
+    public void ResetIfCurrent(long generation)
+    {
+        ClipboardDecisionScope? dropped;
+        lock (_gate)
+        {
+            if (generation != _generation) return;
+            _generation++;
+            dropped = _activeScope;
+            _activeScope = null;
+            _evaluationState = ClipboardEvaluationState.NotEvaluated;
+        }
+        RaiseActiveScopeEnded(dropped);
+    }
+
     public void Reset()
     {
         ClipboardDecisionScope? dropped;

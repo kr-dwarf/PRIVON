@@ -66,7 +66,7 @@ namespace Privon.App;
 ///      independent Win32 concepts; this window remains visible on top of ChatGPT throughout,
 ///      exactly as before, it simply never becomes the "active"/foreground window while doing so.
 /// </summary>
-internal sealed class DecisionPromptWindow : Window, IDecisionPromptSurface
+internal sealed class DecisionPromptWindow : Window, IDecisionPromptSurface, IWholeCopyQuestionSurface
 {
     // NATIVE_INTEROP_BOUNDARY: narrow, capability-scoped P/Invoke, exactly like every other native
     // seam in this codebase (e.g. Win32ForegroundTargetSource.NativeMethods) -- never a shared/god
@@ -151,6 +151,13 @@ internal sealed class DecisionPromptWindow : Window, IDecisionPromptSurface
         Content = panel;
 
         SourceInitialized += OnSourceInitialized;
+    }
+
+    public void ShowWholeCopyQuestion()
+    {
+        _messageText.Text = KoreanText.Show(
+            "Personal information detected. There is too much to keep item by item.\nSelect Protect All to check the whole copy again and protect it. A very long text cannot be undone.");
+        SizeToContent = SizeToContent.Height;   // the longer sentence, also with enlarged text
     }
 
     // Fires once this window's real HWND has been created (before Show() actually paints it) --

@@ -31,4 +31,8 @@ internal sealed class FakeSessionLockNotification : ISessionLockNotification
     /// <see cref="Privon.Windows.SessionLockMonitor.Locked"/> itself would -- synchronously, on
     /// whatever thread calls this (the test's own thread, standing in for the real owner thread).</summary>
     public void RaiseLocked() => Locked?.Invoke(this, EventArgs.Empty);
+
+    public event EventHandler? Suspending;
+
+    public void RaiseSuspending() => Suspending?.Invoke(this, EventArgs.Empty);
 }

@@ -24,4 +24,8 @@ internal interface IClipboardDecisionResolver
     Task<ClipboardDecisionActionResult> ResolveAsync(
         ClipboardDecisionScope scope, ClipboardDecisionItem item, ClipboardDecisionIntent intent, DecisionPromptForegroundContext? promptContext) =>
         ResolveAsync(scope, item, intent);
+
+    /// <summary>0.6.0: the user approved protecting a whole copy (<see cref="ClipboardDecisionScope.WholeCopy"/>).</summary>
+    Task<ClipboardDecisionActionResult> ProtectWholeCopyAsync(ClipboardDecisionScope scope, DecisionPromptForegroundContext? promptContext) =>
+        Task.FromResult(ClipboardDecisionActionResult.Stale());
 }

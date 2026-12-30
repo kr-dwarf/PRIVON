@@ -1,4 +1,5 @@
 using Privon.Core;
+using Privon.Detection.Restoration;
 
 namespace Privon.App;
 
@@ -60,30 +61,67 @@ namespace Privon.App;
 internal sealed class ClipboardDecisionSessionPublisher : IClipboardDecisionSessionPublisher
 {
     private readonly IClipboardDecisionScopeLifecycle _lifecycle;
+    private readonly Func<long>? _sessionEnds;
 
-    public ClipboardDecisionSessionPublisher(IClipboardDecisionScopeLifecycle lifecycle)
+    public ClipboardDecisionSessionPublisher(IClipboardDecisionScopeLifecycle lifecycle, Func<long>? sessionEnds = null)
     {
         ArgumentNullException.ThrowIfNull(lifecycle);
         _lifecycle = lifecycle;
+        _sessionEnds = sessionEnds;
     }
 
     /// <summary>Fires only after a successful (generation-bound) scope publication -- see this
     /// type's own SCOPE_PUBLISHED doc. Never fires for a stale/failed publication.</summary>
     public event EventHandler<ClipboardDecisionScope>? ScopePublished;
 
+    /// <summary>0.6.0 (docs/lifetime.md §3): whether the values a decision is about are few and short enough to be kept while it waits -- the same bounds as
+    /// the session map.</summary>
+    internal static bool Fits(ClipboardDecisionPlan decisionPlan)
+    {
+        ArgumentNullException.ThrowIfNull(decisionPlan);
+        if (decisionPlan.Items.Count > SessionVault.MaxStoredValues) return false;
+        long characters = 0;
+        foreach (var item in decisionPlan.Items)
+        {
+            int length = item.Canonical.Value?.Length ?? 0;
+            if (length > SessionVault.MaxStoredValueLength) return false;
+            characters += length;
+        }
+
+        return characters <= SessionVault.MaxStoredCharacters;
+    }
+
     public bool TryPublish(long expectedGeneration, string currentRawText, ClipboardDecisionPlan decisionPlan)
     {
         ArgumentNullException.ThrowIfNull(currentRawText);
         ArgumentNullException.ThrowIfNull(decisionPlan);
+        // 0.6.0 (docs/lifetime.md §3): "forget now" or a limit while the copy was being looked at. The values are not kept; the reset -- only if no newer copy
+        // has arrived -- lets the next switch to a supported app look at the clipboard afresh.
+        static bool Ended(Func<long>? ends, ClipboardDecisionPlan plan) => ends is not null && plan.SessionEnds is { } at && ends() != at;
+        if (Ended(_sessionEnds, decisionPlan))
+        {
+            _lifecycle.ResetIfCurrent(expectedGeneration);
+            return false;
+        }
+
 
         // OUTSIDE the lifecycle lock: fresh per-session tracker, its one Observe call against the
         // exact raw text (this type's only raw-text touch point -- never stored anywhere), and the
         // resulting proposal, fully constructed before the single TryPublish call below.
         var tracker = new RevisionTracker();
         var initialStamp = tracker.Observe(currentRawText);
-        var proposedScope = new ClipboardDecisionScope(tracker, initialStamp, decisionPlan.Items, expectedGeneration);
+        // 0.6.0: too much to keep while waiting -- no value is held; only whether to protect the whole copy is asked.
+        var proposedScope = Fits(decisionPlan)
+            ? new ClipboardDecisionScope(tracker, initialStamp, decisionPlan.Items, expectedGeneration)
+            : new ClipboardDecisionScope(tracker, initialStamp, [], expectedGeneration);
 
         var published = _lifecycle.TryPublish(expectedGeneration, proposedScope);
+        // asked again after publishing: an end between the two checks found no scope to drop
+        if (published && Ended(_sessionEnds, decisionPlan))
+        {
+            _lifecycle.ResetIfCurrent(expectedGeneration);
+            return false;
+        }
         if (published)
         {
             try

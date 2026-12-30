@@ -33,6 +33,8 @@ public class SessionLockMonitorTests
                 nameof(FakeSessionLockNative.RegisterWindowClass),
                 nameof(FakeSessionLockNative.CreateMessageOnlyWindow),
                 nameof(FakeSessionLockNative.RegisterSessionNotification),
+                nameof(FakeSessionLockNative.RegisterSuspendNotification),
+                nameof(FakeSessionLockNative.UnregisterSuspendNotification),
                 nameof(FakeSessionLockNative.UnregisterSessionNotification),
                 nameof(FakeSessionLockNative.DestroyWindow),
                 nameof(FakeSessionLockNative.UnregisterWindowClass),
@@ -79,6 +81,58 @@ public class SessionLockMonitorTests
 
         await WaitUntilAsync(() => Volatile.Read(ref raised) == 1);
 
+        monitor.Stop();
+    }
+
+    // 0.6.0 (docs/lifetime.md T-X1): every way the session is taken from the user counts as the lock does; coming back does not.
+    [Theory]
+    [InlineData(0x2B1u, 0x7, true)]    // lock
+    [InlineData(0x2B1u, 0x2, true)]    // console disconnect, also a user switch
+    [InlineData(0x2B1u, 0x4, true)]    // remote disconnect
+    [InlineData(0x2B1u, 0x6, true)]    // logoff
+    [InlineData(0x2B1u, 0x1, false)]   // console connect
+    [InlineData(0x2B1u, 0x3, false)]   // remote connect
+    [InlineData(0x2B1u, 0x5, false)]   // logon
+    [InlineData(0x2B1u, 0x8, false)]   // unlock
+    [InlineData(0x0010u, 0x7, false)]  // another message
+    public void TheSessionChangesThatTakeTheSessionAwayAreRecognised(uint message, int reason, bool away) =>
+        Assert.Equal(away ? SessionLockMessageKind.Locked : SessionLockMessageKind.Other, Win32SessionLockNative.Classify(message, reason));
+
+    [Fact]
+    public void ASuspendRaisesLockedBeforeTheCallbackReturns_AndNotAfterStop()
+    {
+        var native = new FakeSessionLockNative();
+        var monitor = new SessionLockMonitor(native);
+        var raised = 0;
+        monitor.Locked += (_, _) => Interlocked.Increment(ref raised);
+
+        var suspending = 0;
+        var lockedFirst = false;
+        monitor.Suspending += (_, _) => { lockedFirst = raised == 1; suspending++; };   // after Locked, and only for a suspend
+
+        monitor.Start();
+        Assert.True(monitor.CoversSuspend);
+        native.RaiseSuspend();
+        Assert.Equal((1, 1), (raised, suspending));
+        Assert.True(lockedFirst);
+
+        monitor.Stop();
+        native.RaiseSuspend();
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public async Task WithoutSuspendNoticesTheMonitorStillStartsAndSaysSo()
+    {
+        var native = new FakeSessionLockNative { RegisterSuspendNotificationResult = false };
+        var monitor = new SessionLockMonitor(native);
+        var raised = 0;
+        monitor.Locked += (_, _) => Interlocked.Increment(ref raised);
+
+        monitor.Start();
+        Assert.False(monitor.CoversSuspend);
+        native.RaiseLocked();
+        await WaitUntilAsync(() => Volatile.Read(ref raised) == 1);
         monitor.Stop();
     }
 

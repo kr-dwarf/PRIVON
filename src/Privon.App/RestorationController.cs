@@ -20,6 +20,8 @@ internal enum RestorationResult
     WriteFailed,
     /// <summary>The copied text cannot be added as a value to protect.</summary>
     InvalidValue,
+    /// <summary>0.6.0: longer than the text PRIVON keeps (docs/lifetime.md §3); nothing was taken into a preview or written.</summary>
+    TooLarge,
 }
 
 internal enum RestorationNotice
@@ -39,7 +41,7 @@ internal sealed record RestorePreview(string SourceText, uint Sequence, RestoreP
 /// <summary>
 /// 0.5.0 (docs/restoration.md §4-§7) -- the user's own actions on the session memory: preview and restore an AI answer, undo the last protection, add a value to
 /// protect, and take back every copy of original values PRIVON placed. Original values are written only while PRIVON's own window is in front, only with the
-/// private formats, and are replaced again after <see cref="CopyLifetime"/> or when the session ends. A copy stays tracked until the clipboard no longer carries
+/// private formats, and are replaced again after <see cref="CopyLifetime"/> (or the time the user chose) or when the session ends. A copy stays tracked until the clipboard no longer carries
 /// PRIVON's mark; while it cannot be removed it is retried and the user is told. The text left in a copy's place is never a text that holds original values.
 /// Clipboard actions run under the operation gate that the protection pipeline uses; taking a copy back does not wait for it.
 /// </summary>
@@ -58,6 +60,7 @@ internal sealed class RestorationController : IDisposable
     private readonly Action<uint> _noteOwnWrite;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly uint _ownProcessId;
+    private readonly Func<TimeSpan> _copyLifetime;
     private readonly CancellationTokenSource _stopped = new();
 
     private readonly object _sync = new();
@@ -80,7 +83,8 @@ internal sealed class RestorationController : IDisposable
         IPrivateClipboard clipboard,
         Action<uint> noteOwnWrite,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        uint? ownProcessId = null)
+        uint? ownProcessId = null,
+        Func<TimeSpan>? copyLifetime = null)
     {
         ArgumentNullException.ThrowIfNull(vault);
         ArgumentNullException.ThrowIfNull(gate);
@@ -96,6 +100,7 @@ internal sealed class RestorationController : IDisposable
         _noteOwnWrite = noteOwnWrite;
         _delay = delay ?? Task.Delay;
         _ownProcessId = ownProcessId ?? (uint)Environment.ProcessId;
+        _copyLifetime = copyLifetime ?? (static () => CopyLifetime);
         _vault.Ended += OnSessionEnded;
     }
 
@@ -140,6 +145,7 @@ internal sealed class RestorationController : IDisposable
             if (read is not { } snapshot) return (RestorationResult.ClipboardUnavailable, null);
 
             var source = WithoutOwnCopy(snapshot.Text);
+            if (source.Length > SessionVault.MaxUndoLength) return (RestorationResult.TooLarge, null);
             return (RestorationResult.Done, new RestorePreview(source, snapshot.SequenceNumber, _vault.Plan(source)));
         }
         finally
@@ -168,8 +174,10 @@ internal sealed class RestorationController : IDisposable
             long session = Interlocked.Read(ref _endedSessions);
             var plan = _vault.Plan(source, options);
             if (plan.RestoredCount == 0) return RestorationResult.NothingToRestore;
+            if (plan.ResultText.Length > SessionVault.MaxUndoLength) return RestorationResult.TooLarge;
 
-            return await WriteOriginalsAsync(target, snapshot.SequenceNumber, plan.ResultText, source, session).ConfigureAwait(false);
+            return await WriteOriginalsAsync(owner => _clipboard.WriteAsync(target, snapshot.SequenceNumber, plan.ResultText, owner), plan.ResultText, source,
+                session).ConfigureAwait(false);
         }
         finally
         {
@@ -188,11 +196,21 @@ internal sealed class RestorationController : IDisposable
             if (!IsOwnWindow(target)) return RestorationResult.NotInFront;
 
             long session = Interlocked.Read(ref _endedSessions);
-            if (!_vault.TryGetLastProtection(out var original, out var written)) return RestorationResult.NothingToUndo;
-            if (await ReadAsync(target).ConfigureAwait(false) is not { } snapshot) return RestorationResult.ClipboardUnavailable;
+            if (!_vault.TryGetLastProtection(out var original, out var written, out uint emptied)) return RestorationResult.NothingToUndo;
+            if (await ReadAsync(target).ConfigureAwait(false) is not { } snapshot)
+            {
+                // Nothing readable. Only when the last write failed and left the clipboard empty may the original go back there -- into that same empty
+                // clipboard: a copy, or an emptying since then, refuses it.
+                if (emptied == 0) return RestorationResult.ClipboardUnavailable;
+                return await WriteOriginalsAsync(owner => _clipboard.WriteIfEmptyAsync(target, emptied, original, owner), original, written, session,
+                    untouched: RestorationResult.ClipboardUnavailable, leftEmpty: _vault.NoteEmptied).ConfigureAwait(false);
+            }
+
             if (!string.Equals(WithoutOwnCopy(snapshot.Text), written, StringComparison.Ordinal)) return RestorationResult.ClipboardNoLongerProtected;
 
-            return await WriteOriginalsAsync(target, snapshot.SequenceNumber, original, written, session).ConfigureAwait(false);
+            return await WriteOriginalsAsync(owner => _clipboard.WriteAsync(target, snapshot.SequenceNumber, original, owner), original, written, session,
+                    leftEmpty: _vault.NoteEmptied)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -276,11 +294,16 @@ internal sealed class RestorationController : IDisposable
 
     private bool IsOwnWindow(ForegroundTargetSnapshot target) => target.IsResolved && target.ProcessId == _ownProcessId;
 
-    private async Task<RestorationResult> WriteOriginalsAsync(ForegroundTargetSnapshot target, uint sequence, string originals, string replacement, long session)
+    // untouched: what to say when the write changed nothing.
+    private async Task<RestorationResult> WriteOriginalsAsync(
+        Func<Guid, Task<ClipboardWriteResult>> write, string originals, string replacement, long session,
+        RestorationResult untouched = RestorationResult.WriteFailed, Action<uint>? leftEmpty = null)
     {
         var owner = Guid.NewGuid();
         // An earlier copy stays tracked until this write is known to have changed the clipboard.
-        var result = await _clipboard.WriteAsync(target, sequence, originals, owner).ConfigureAwait(false);
+        var result = await write(owner).ConfigureAwait(false);
+        // This write is now the one that left the clipboard empty, if it did: the kept original can be tried again into that state.
+        if (result.EmptiedSequence is { } nowEmpty) leftEmpty?.Invoke(nowEmpty);
         if (!ClipboardWriteResultClassifier.IsRewriteVerified(result))
         {
             // Whatever part of it did reach the clipboard is taken back at once.
@@ -288,13 +311,14 @@ internal sealed class RestorationController : IDisposable
             {
                 Arm(owner, originals, replacement, lifetime: null);
                 await TakeBackAsync().ConfigureAwait(false);
+                return RestorationResult.WriteFailed;
             }
 
-            return RestorationResult.WriteFailed;
+            return untouched;
         }
 
         _noteOwnWrite(result.ResultSequence ?? 0);
-        Arm(owner, originals, replacement, CopyLifetime);
+        Arm(owner, originals, replacement, _copyLifetime());
 
         // The session ended while the write was under way (a lock): the copy must not stay.
         if (session != Interlocked.Read(ref _endedSessions))

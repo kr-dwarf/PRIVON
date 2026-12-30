@@ -231,35 +231,9 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             if (scope.Committed) return ClipboardDecisionActionResult.Stale();
             if (!scope.Items.Contains(item)) return ClipboardDecisionActionResult.Stale();
 
-            // I. FRESH_TARGET -- never the original session target, never reused from anywhere else.
-            // Gate 031F5C -- this is the resolver's OWN fresh authorization moment: a human decision
-            // delay is unbounded, so the coordinator attempt's (if any) Web authorization/freshness
-            // verifier is NEVER passed in or reused here -- the router is asked again, fresh.
-            var target = _targetCapture.Capture();
-            var authorization = await ClipboardAuthorizationRouter.AuthorizeAsync(target, _webAuthorizationSource).ConfigureAwait(false);
-            ForegroundTargetSnapshot? handoffTarget = target;   // the target the composer verification is told about (none for a manual decision)
-            if (authorization.Kind == ClipboardAuthorizationKind.Outside)
-            {
-                // PROMPT_FOREGROUND_CARVE_OUT: see this type's class doc. Every condition below must hold; any other outside target stays Stale.
-                if (!TryAuthorizeFromOwnPrompt(promptContext, target, out authorization)) return ClipboardDecisionActionResult.Stale();
-                handoffTarget = promptContext!.Basis == DecisionPromptAuthorityBasis.PreviousAppWasOriginalTarget ? promptContext.OriginalTarget : null;
-            }
-
-            IClipboardAuthorizationFreshness? freshness =
-                authorization.TryGetWeb(out _, out var webFreshness) ? webFreshness : null;
-
-            // J. FRESH_GUARDED_READ -- never the original raw text, never reconstructed.
-            var readResult = await _readTransport.ReadTextSnapshotAsync(target, freshness).ConfigureAwait(false);
-            if (readResult.Outcome != ClipboardReadOutcome.Success) return ClipboardDecisionActionResult.Stale();
-
-            // K. POST_READ_ACTIVE_CHECK
-            if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale();
-
-            var snapshot = readResult.Snapshot!.Value;
-
-            // L. REVISION_REVALIDATION -- the SAME scope-owned tracker, never a new one.
-            var currentStamp = scope.ObserveCurrent(snapshot.Text);
-            if (!currentStamp.Matches(scope.InitialStamp)) return ClipboardDecisionActionResult.Stale();
+            // I-L. FRESH_TARGET, FRESH_GUARDED_READ, POST_READ_ACTIVE_CHECK, REVISION_REVALIDATION -- shared with ProtectWholeCopyAsync (below).
+            if (await ReadTheDecidedCopyAsync(scope, promptContext).ConfigureAwait(false) is not { } copy) return ClipboardDecisionActionResult.Stale();
+            var (target, handoffTarget, authorization, freshness, snapshot, currentStamp) = copy;
 
             // M. SINGLE_EVALUATION_PROOF -- exactly one real current privacy evaluation, reusing
             // the same internal seam ClipboardPrivacyProcessor.Process itself calls.
@@ -339,6 +313,7 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             if (!ClipboardWriteResultClassifier.IsRewriteVerified(writeResult))
             {
                 ReportTerminal(scope, ClipboardDiagnosticTerminalReason.WriteRejected);
+                if (writeResult.ClipboardMutated) _processor.KeepForUndo(snapshot.Text, replacementText, finalAssignments, writeResult.EmptiedSequence ?? 0);
                 return writeResult.ClipboardMutated
                     ? ClipboardDecisionActionResult.MutatedUnverified()
                     : ClipboardDecisionActionResult.WriteFailed();
@@ -440,6 +415,106 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
         catch
         {
             return ClipboardOneRevisionPassResult.Failed();
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    // What the decision was asked about, read again from scratch: a fresh authorized target, a guarded read, and the same content as when it was asked.
+    // Null: it is no longer that (or it may not be read), and nothing is done.
+    private async Task<DecidedCopy?> ReadTheDecidedCopyAsync(ClipboardDecisionScope scope, DecisionPromptForegroundContext? promptContext)
+    {
+            // I. FRESH_TARGET -- never the original session target, never reused from anywhere else.
+            // Gate 031F5C -- this is the resolver's OWN fresh authorization moment: a human decision
+            // delay is unbounded, so the coordinator attempt's (if any) Web authorization/freshness
+            // verifier is NEVER passed in or reused here -- the router is asked again, fresh.
+            var target = _targetCapture.Capture();
+            var authorization = await ClipboardAuthorizationRouter.AuthorizeAsync(target, _webAuthorizationSource).ConfigureAwait(false);
+            ForegroundTargetSnapshot? handoffTarget = target;   // the target the composer verification is told about (none for a manual decision)
+            if (authorization.Kind == ClipboardAuthorizationKind.Outside)
+            {
+                // PROMPT_FOREGROUND_CARVE_OUT: see this type's class doc. Every condition below must hold; any other outside target stays Stale.
+                if (!TryAuthorizeFromOwnPrompt(promptContext, target, out authorization)) return null;
+                handoffTarget = promptContext!.Basis == DecisionPromptAuthorityBasis.PreviousAppWasOriginalTarget ? promptContext.OriginalTarget : null;
+            }
+
+            IClipboardAuthorizationFreshness? freshness =
+                authorization.TryGetWeb(out _, out var webFreshness) ? webFreshness : null;
+
+            // J. FRESH_GUARDED_READ -- never the original raw text, never reconstructed.
+            var readResult = await _readTransport.ReadTextSnapshotAsync(target, freshness).ConfigureAwait(false);
+            if (readResult.Outcome != ClipboardReadOutcome.Success) return null;
+
+            // K. POST_READ_ACTIVE_CHECK
+            if (!_lifecycle.IsActive(scope)) return null;
+
+            var snapshot = readResult.Snapshot!.Value;
+
+            // L. REVISION_REVALIDATION -- the SAME scope-owned tracker, never a new one.
+            var currentStamp = scope.ObserveCurrent(snapshot.Text);
+            if (!currentStamp.Matches(scope.InitialStamp)) return null;
+
+            return new DecidedCopy(target, handoffTarget, authorization, freshness, snapshot, currentStamp);
+    }
+
+    private readonly record struct DecidedCopy(
+        ForegroundTargetSnapshot Target, ForegroundTargetSnapshot? HandoffTarget, ClipboardAuthorization Authorization, IClipboardAuthorizationFreshness? Freshness,
+        ClipboardTextSnapshot Snapshot, Privon.Core.RevisionStamp Stamp);
+
+    /// <summary>
+    /// 0.6.0 (docs/lifetime.md §3) -- the user approved protecting a whole copy whose values were too many or too long to keep while waiting. The copy is read
+    /// and checked to be the same as for any decision, then examined again with the settings in force now, and everything that would be protected or asked
+    /// about is protected. Exceptions, trusted values and switched-off categories stay as they are.
+    /// </summary>
+    public async Task<ClipboardDecisionActionResult> ProtectWholeCopyAsync(ClipboardDecisionScope scope, DecisionPromptForegroundContext? promptContext)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        await _operationGate.WaitAsync().ConfigureAwait(false);
+        bool clipboardMutated = false;
+        try
+        {
+            if (!scope.WholeCopy || scope.Committed || !_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale();
+            if (await ReadTheDecidedCopyAsync(scope, promptContext).ConfigureAwait(false) is not { } copy) return ClipboardDecisionActionResult.Stale();
+            var (target, handoffTarget, authorization, freshness, snapshot, _) = copy;
+
+            if (!snapshot.HasReliableSequence)
+            {
+                ReportTerminal(scope, ClipboardDiagnosticTerminalReason.WriteSkippedUnreliableSequence);
+                return ClipboardDecisionActionResult.WriteFailed();
+            }
+
+            // Nothing left to protect under the settings in force now: nothing is written, and it is not said to be protected.
+            if (_processor.ProtectEverything(target, snapshot) is not { } plan) return ClipboardDecisionActionResult.Stale();
+            if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale();
+
+            var result = await _writeTransport.WriteTextIfSequenceMatchesAsync(target, snapshot.SequenceNumber, plan.ReplacementText, freshness)
+                .ConfigureAwait(false);
+            clipboardMutated = result.ClipboardMutated;
+            if (!ClipboardWriteResultClassifier.IsRewriteVerified(result))
+            {
+                ReportTerminal(scope, ClipboardDiagnosticTerminalReason.WriteRejected);
+                if (!result.ClipboardMutated) return ClipboardDecisionActionResult.WriteFailed();
+                plan.KeepForUndo?.Invoke(result.EmptiedSequence ?? 0);
+                return ClipboardDecisionActionResult.MutatedUnverified();
+            }
+
+            plan.Confirmed?.Invoke();
+            if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale(clipboardMutated: true);
+            scope.CommitWholeCopy();
+            if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale(clipboardMutated: true);
+
+            if (authorization.Kind != ClipboardAuthorizationKind.WebTarget && handoffTarget is { } verifyAgainst)
+                _ = _verificationHandoff.Publish(verifyAgainst, plan.ReplacementText, scope.Generation);
+            ReportTerminal(scope, ClipboardDiagnosticTerminalReason.Success);
+            return ClipboardDecisionActionResult.Applied(clipboardMutated: true, scopeCommitted: true);
+        }
+        catch (Exception ex)
+        {
+            ReportTerminal(scope, ClipboardDiagnosticTerminalReason.ProcessingException, ex.GetType().Name);
+            return ClipboardDecisionActionResult.Failed(clipboardMutated);
         }
         finally
         {

@@ -29,15 +29,19 @@ namespace Privon.App;
 /// </summary>
 internal sealed class ClipboardWritePlan
 {
-    public ClipboardWritePlan(string replacementText, Action? confirmed = null)
+    public ClipboardWritePlan(string replacementText, Action? confirmed = null, Action<uint>? keepForUndo = null)
     {
         ArgumentNullException.ThrowIfNull(replacementText);
         ReplacementText = replacementText;
         Confirmed = confirmed;
+        KeepForUndo = keepForUndo;
     }
 
     /// <summary>0.5.0: to be run once, and only after this text is confirmed on the clipboard -- it records what can be restored. Never throws.</summary>
     public Action? Confirmed { get; }
+
+    /// <summary>0.6.0: keeps the original for Undo without saying the write happened (the clipboard was changed but not read back).</summary>
+    public Action<uint>? KeepForUndo { get; }
 
     public string ReplacementText { get; }
 

@@ -100,6 +100,20 @@ internal sealed class Win32ClipboardMonitorNative : IClipboardMonitorNative
 
     public bool IsUnicodeTextAvailable() => NativeMethods.IsClipboardFormatAvailable(CF_UNICODETEXT);
 
+    // The formats password managers and others use to say "not for history, not for monitors". Presence is enough: erring towards not reading.
+    private static readonly string[] LeaveAloneFormats = ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "Clipboard Viewer Ignore"];
+
+    public bool IsMarkedNotToBeProcessed()
+    {
+        foreach (var name in LeaveAloneFormats)
+        {
+            uint format = NativeMethods.RegisterClipboardFormatW(name);
+            if (format != 0 && NativeMethods.IsClipboardFormatAvailable(format)) return true;
+        }
+
+        return false;
+    }
+
     public bool PostShutdown(nint hwnd) =>
         NativeMethods.PostMessageW(hwnd, ShutdownMessageId, IntPtr.Zero, IntPtr.Zero);
 
@@ -209,6 +223,9 @@ internal sealed class Win32ClipboardMonitorNative : IClipboardMonitorNative
 
         [DllImport("user32.dll")]
         public static extern bool IsClipboardFormatAvailable(uint format);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern uint RegisterClipboardFormatW(string name);
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool PostMessageW(nint hWnd, uint msg, nint wParam, nint lParam);

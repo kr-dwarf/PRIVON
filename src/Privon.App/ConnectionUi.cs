@@ -85,6 +85,8 @@ internal static class ConnectionText
         }
 
         var text = Ui.T($"Exported {result.FilesWritten} files, {result.Restored} values put back.", $"파일 {result.FilesWritten}개를 내보냈고 값 {result.Restored}곳을 되돌렸습니다.");
+        // 0.6.0 (docs/lifetime.md §7): said at once, because nothing takes these files back.
+        if (result.Restored > 0) text += "\n" + Ui.T("The exported folder holds original values. PRIVON does not delete it later.", "내보낸 폴더에는 원래 값이 들어 있습니다. PRIVON은 나중에 지우지 않습니다.");
         if (result.LeftLevel3 > 0) text += "\n" + Ui.T($"Left as placeholders (highest sensitivity): {result.LeftLevel3}.", $"가장 민감한 값이라 표시로 남김: {result.LeftLevel3}곳.");
         if (result.LeftInLinks > 0) text += "\n" + Ui.T($"Left as placeholders (inside links): {result.LeftInLinks}.", $"링크 안이라 표시로 남김: {result.LeftInLinks}곳.");
         if (result.LeftSourceChanged > 0) text += "\n" + Ui.T($"Left as placeholders because the original file changed or is gone: {result.LeftSourceChanged}.", $"원본 파일이 바뀌었거나 없어 표시로 남김: {result.LeftSourceChanged}곳.");

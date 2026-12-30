@@ -5,19 +5,16 @@ namespace Privon.Windows;
 /// <summary>
 /// Phase 3C STEP37/STEP37.1/STEP38 -- the production Windows session-lock detection capability.
 /// Owns ONE dedicated background owner thread and ONE message-only Win32 window, registers for
-/// THIS session's WTS notifications only, and raises <see cref="Locked"/> synchronously on that
-/// owner thread whenever <c>WM_WTSSESSION_CHANGE</c> carries <c>WTS_SESSION_LOCK</c>. Mirrors
+/// THIS session's WTS notifications and for suspend notices, and raises <see cref="Locked"/> whenever
+/// the session is taken away from the user (docs/lifetime.md §4). Mirrors
 /// <see cref="ClipboardChangeMonitor"/>'s own public shape/lifecycle discipline wherever the two
 /// capabilities' actual mechanics allow it (single-use <see cref="Start"/>, idempotent-on-success
 /// <see cref="Stop"/>/<see cref="Dispose"/>, a bounded shutdown join, cleanup only for startup steps
 /// that actually succeeded, in reverse order).
 ///
-/// 0.1_SCOPE (Phase 3C STEP37 audit, frozen): <c>WTS_SESSION_LOCK</c> is the ONLY 0.1 trigger.
-/// <c>WTS_SESSION_UNLOCK</c> and every other WTS reason code (logon/logoff, console/remote
-/// connect/disconnect, ...) are observed at the native layer (see <see cref="ISessionLockNative.WaitForNextMessage"/>)
-/// but never raise <see cref="Locked"/> or any other public notification -- 0.1 App policy for all
-/// of them is "no action" (see the STEP37 audit's SESSION_DISCONNECT_HARDENING, left OPEN/optional/
-/// deferred, never silently implemented here). This type knows nothing about
+/// TRIGGERS (0.6.0, replacing the 0.1 scope of the lock alone): lock, console disconnect (also a user
+/// switch), remote disconnect, logoff and the computer going to sleep or hibernating. Unlock, logon and
+/// connect raise nothing. This type knows nothing about
 /// <c>ClipboardDecisionScopeLifecycle</c>/<c>ClipboardComposerVerifier</c>/"Reset"/"InvalidatePending"/
 /// any App policy of any kind -- exactly the same Windows/App boundary already established for
 /// <c>ClipboardChangeMonitor</c>/<c>ComposerTextReader</c> (OS event detection here, policy action
@@ -27,9 +24,9 @@ namespace Privon.Windows;
 /// username, session name, session ID, process info, or clipboard/composer content of any kind is
 /// ever exposed (the narrowest possible notification, per the STEP37 audit's EVENT_MODEL finding).
 ///
-/// CALLBACK_THREAD_CONTRACT: <see cref="Locked"/> is raised synchronously on the dedicated owner
-/// thread -- never marshaled, never invoked via the thread pool -- exactly mirroring
-/// <see cref="ClipboardChangeMonitor.Changed"/>'s own identical contract. A subscriber MUST return
+/// CALLBACK_THREAD_CONTRACT: <see cref="Locked"/> is raised synchronously -- on the dedicated owner
+/// thread for a session change, on the system's notification thread for a suspend (so that it is done
+/// before the computer sleeps) -- never by two threads at once. A subscriber MUST return
 /// promptly; a subscriber exception is caught and dropped here so it can never corrupt this owner
 /// thread's message loop or skip native resource cleanup.
 /// </summary>
@@ -43,6 +40,7 @@ public sealed class SessionLockMonitor : IDisposable
     private readonly TimeSpan _stopTimeout;
     private readonly string _windowClassName = "PrivonSessionLockMonitor_" + Guid.NewGuid().ToString("N");
     private readonly object _gate = new();
+    private readonly object _raising = new();
     private readonly ManualResetEventSlim _startupSignal = new(initialState: false);
 
     private bool _startCalled;
@@ -54,6 +52,12 @@ public sealed class SessionLockMonitor : IDisposable
 
     /// <summary>See this type's own CALLBACK_THREAD_CONTRACT/EVENT_MODEL doc above.</summary>
     public event EventHandler? Locked;
+
+    /// <summary>False when Windows would not tell this process about a suspend (the lock and disconnect notices still arrive).</summary>
+    public bool CoversSuspend { get; private set; }
+
+    /// <summary>0.6.0: raised after <see cref="Locked"/> for a suspend only, on the same thread, so that a subscriber may take a short moment to finish.</summary>
+    public event EventHandler? Suspending;
 
     public SessionLockMonitor() : this(new Win32SessionLockNative())
     {
@@ -164,6 +168,9 @@ public sealed class SessionLockMonitor : IDisposable
                 throw new InvalidOperationException($"WTSRegisterSessionNotification failed (Win32 error {registerError}).");
             notificationRegistered = true;
 
+            // Not being told about a suspend does not stop PRIVON: the other notices stay, and CoversSuspend says so.
+            CoversSuspend = _native.RegisterSuspendNotification(RaiseSuspending, out _);
+
             _running = true;
             _startupSignal.Set();
 
@@ -184,7 +191,11 @@ public sealed class SessionLockMonitor : IDisposable
             // Reverse-order cleanup, only for steps that actually succeeded -- notification
             // unregistered before the window is destroyed, window destroyed before the class is
             // unregistered, matching Win32ClipboardMonitorNative's own required teardown order.
-            if (notificationRegistered) _native.UnregisterSessionNotification(hwnd, out _);
+            if (notificationRegistered)
+            {
+                _native.UnregisterSuspendNotification();
+                _native.UnregisterSessionNotification(hwnd, out _);
+            }
             if (windowCreated) _native.DestroyWindow(hwnd, out _);
             if (classRegistered) _native.UnregisterWindowClass(_windowClassName, out _);
 
@@ -210,9 +221,21 @@ public sealed class SessionLockMonitor : IDisposable
                     RaiseLocked();
                     break;
 
-                // SessionLockMessageKind.Other (unlock, logon/logoff, connect/disconnect, ...):
-                // silently ignored -- 0.1's frozen scope is WTS_SESSION_LOCK only.
+                // SessionLockMessageKind.Other (unlock, logon, connect, ...): silently ignored.
             }
+        }
+    }
+
+    private void RaiseSuspending()
+    {
+        RaiseLocked();
+        try
+        {
+            Suspending?.Invoke(this, EventArgs.Empty);
+        }
+        catch
+        {
+            // the same isolation as for Locked
         }
     }
 
@@ -220,7 +243,7 @@ public sealed class SessionLockMonitor : IDisposable
     {
         try
         {
-            Locked?.Invoke(this, EventArgs.Empty);
+            lock (_raising) Locked?.Invoke(this, EventArgs.Empty);
         }
         catch
         {

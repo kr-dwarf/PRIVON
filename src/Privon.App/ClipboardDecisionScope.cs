@@ -114,6 +114,9 @@ internal sealed class ClipboardDecisionScope
     /// correct, race-free source of identity for a future composer-verification handoff.</summary>
     public long Generation { get; }
 
+    /// <summary>0.6.0: a decision about more than PRIVON keeps while waiting: no item and no value is held, only whether to protect the whole copy.</summary>
+    public bool WholeCopy => Items.Count == 0;   // an ordinary decision always has at least one item
+
     /// <summary>The NeedsDecision candidate identities this session covers -- exactly what the
     /// <c>ClipboardDecisionPlan</c> that produced this session carried, reused as-is (that type's
     /// own <c>Items</c> is already defensively materialized/immutable, so no further copy is made
@@ -287,6 +290,16 @@ internal sealed class ClipboardDecisionScope
         // Compare-and-swap, never a blind write: a commit that lost a race must not be able to install a fresh grant set over a state
         // in which a grant has already been consumed (a consumed grant must never come back).
         if (!ReferenceEquals(Interlocked.CompareExchange(ref _resolutionState, state.WithCommit(grants), state), state))
+            throw new InvalidOperationException("This scope's resolution state was changed concurrently.");
+    }
+
+    /// <summary>0.6.0: a whole-copy decision has no item to resolve; it is committed once its protected text is confirmed. No pass is ever issued.</summary>
+    internal void CommitWholeCopy()
+    {
+        var state = Volatile.Read(ref _resolutionState);
+        if (!WholeCopy || state.Committed)
+            throw new InvalidOperationException("This scope is not an uncommitted whole-copy decision.");
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref _resolutionState, state.WithCommit(new HashSet<ClipboardBypassGrant>()), state), state))
             throw new InvalidOperationException("This scope's resolution state was changed concurrently.");
     }
 

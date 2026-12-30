@@ -42,7 +42,7 @@ namespace Privon.App;
 /// routes through the SAME <see cref="PrivonAppUiBridge"/>-owned dispatcher hand-off as every other
 /// tray command here.
 /// </summary>
-internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface, IInReadinessSurface, ICaReadinessSurface, IAuReadinessSurface, IRestorationTraySurface, IConnectionTraySurface
+internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionStatusSurface, IUsReadinessSurface, IJapanReadinessSurface, IUkReadinessSurface, IBrReadinessSurface, IInReadinessSurface, ICaReadinessSurface, IAuReadinessSurface, IRestorationTraySurface, IConnectionTraySurface, ILifetimeTraySurface
 {
     private readonly Icon _brandIcon;
     private readonly NotifyIcon _icon;
@@ -68,6 +68,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     private readonly ToolStripMenuItem _protectNameItem = new();
     private readonly ToolStripMenuItem _protectAddressItem = new();
     private readonly ToolStripMenuItem _forgetItem = new();
+    private readonly ToolStripMenuItem _replaceClipboardItem = new();
+    private readonly ToolStripMenuItem _lifetimeItem = new();
     private readonly ToolStripMenuItem _pauseItem = new();
     private readonly ToolStripMenuItem _connectionsItem = new();
     private readonly ToolStripMenuItem _protectedCopyItem = new();
@@ -134,6 +136,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _protectNameItem.Click += (_, _) => ProtectNameRequested?.Invoke(this, EventArgs.Empty);
         _protectAddressItem.Click += (_, _) => ProtectAddressRequested?.Invoke(this, EventArgs.Empty);
         _forgetItem.Click += (_, _) => ForgetRequested?.Invoke(this, EventArgs.Empty);
+        _replaceClipboardItem.Click += (_, _) => ReplaceClipboardRequested?.Invoke(this, EventArgs.Empty);
+        _lifetimeItem.Click += (_, _) => LifetimeRequested?.Invoke(this, EventArgs.Empty);
         _pauseItem.Click += (_, _) => PauseToggleRequested?.Invoke(this, EventArgs.Empty);
         _protectItem.DropDownItems.Add(_protectNameItem);
         _protectItem.DropDownItems.Add(_protectAddressItem);
@@ -161,7 +165,9 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _menu.Items.Add(_restoreItem);
         _menu.Items.Add(_undoItem);
         _menu.Items.Add(_protectItem);
+        _menu.Items.Add(_replaceClipboardItem);
         _menu.Items.Add(_forgetItem);
+        _menu.Items.Add(_lifetimeItem);
         _menu.Items.Add(_pauseItem);
         _protectedCopyItem.Click += (_, _) => ProtectedCopyRequested?.Invoke(this, EventArgs.Empty);
         _exportItem.Click += (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty);
@@ -208,6 +214,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     public event EventHandler? ProtectAddressRequested;
     public event EventHandler? ForgetRequested;
     public event EventHandler? PauseToggleRequested;
+    public event EventHandler? LifetimeRequested;
+    public event EventHandler? ReplaceClipboardRequested;
 
     private static string PausedTooltip => Ui.T("PRIVON — Paused: nothing is protected", "PRIVON — 일시정지: 보호하지 않음");
 
@@ -220,6 +228,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _protectNameItem.Text = Ui.T("as a name", "이름으로");
         _protectAddressItem.Text = Ui.T("as an address", "주소로");
         _forgetItem.Text = Ui.T("Forget session values now", "세션 값 지금 지우기");
+        _replaceClipboardItem.Text = Ui.T("Replace the clipboard with protected text", "클립보드를 보호본으로 바꾸기");
+        _lifetimeItem.Text = Ui.T("What remains, and how long...", "남아 있는 것과 수명...");
         _pauseItem.Text = _paused ? Ui.T("Resume protection", "보호 다시 시작") : Ui.T("Pause protection for 10 minutes", "10분 동안 보호 일시정지");
         _connectionsItem.Text = Ui.T("AI tools and files", "AI 도구·파일");
         _protectedCopyItem.Text = Ui.T("Make a protected copy of a folder...", "폴더의 보호 사본 만들기...");

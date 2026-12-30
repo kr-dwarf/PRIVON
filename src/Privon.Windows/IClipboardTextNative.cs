@@ -63,6 +63,9 @@ internal interface IClipboardTextNative
     /// </summary>
     bool EmptyClipboard(out int win32Error);
 
+    /// <summary>True when the open clipboard holds no format at all. A failure to count is not "empty".</summary>
+    bool IsClipboardEmpty();
+
     /// <summary>
     /// Phase 3A.4 STEP4 -- wraps SetClipboardData(CF_UNICODETEXT, handle). A true return means
     /// the system now owns <paramref name="handle"/> -- <see cref="TryGlobalFree"/> must never be

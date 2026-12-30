@@ -67,6 +67,54 @@ public sealed class PrivateClipboardCopyTests
         Assert.Null(text.CurrentText);
     }
 
+    // 0.6.0: an original whose write and rollback both failed goes back only into a clipboard that holds nothing.
+    [Fact]
+    public async Task AWriteIntoAnEmptyClipboard_PlacesThePrivateCopy()
+    {
+        var (monitor, _, text) = Start();
+        text.EmptyByAnotherProgram();
+        var owner = Guid.NewGuid();
+
+        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, 10, "synthetic original", owner).WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.Equal(ClipboardWriteOutcome.Success, result.Outcome);
+        Assert.Equal("synthetic original", text.CurrentText);
+        Assert.Equal(owner.ToByteArray(), text.FormatData("PRIVON.PrivateCopy"));
+        Assert.Equal(new byte[4], text.FormatData("CanIncludeInClipboardHistory"));
+    }
+
+    [Fact]
+    public async Task AWriteIntoAnEmptyClipboard_RefusesOneThatHoldsAnything()
+    {
+        var (monitor, _, text) = Start();
+
+        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, 10, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
+        Assert.False(result.ClipboardMutated);
+        Assert.Equal("ORIGINAL-CLIPBOARD-TEXT", text.CurrentText);
+        Assert.DoesNotContain("EmptyClipboard", text.CallLog);
+    }
+
+    [Fact]
+    public async Task AWriteIntoAnEmptyClipboardThatFails_LeavesItEmpty()
+    {
+        var (monitor, _, text) = Start();
+        text.EmptyByAnotherProgram();
+        text.QueueSetClipboardDataResults((false, 5));
+
+        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, 10, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
+        Assert.False(result.ClipboardMutated);
+        Assert.Null(text.CurrentText);
+        Assert.Null(text.FormatData("PRIVON.PrivateCopy"));
+        Assert.Equal(10u, result.EmptiedSequence);
+    }
+
     [Fact]
     public async Task OnlyACopyStillCarryingTheMarkIsReplaced()
     {
@@ -104,5 +152,47 @@ public sealed class PrivateClipboardCopyTests
 
         Assert.Equal(PrivateCopyOutcome.Unavailable, await monitor.ReplacePrivateCopyAsync(owner, "protected").WaitAsync(Wait));
         monitor.Stop();
+    }
+
+    // 0.6.0: the recovery write is only for the empty clipboard that failed write left -- not for one emptied later.
+    [Fact]
+    public async Task AWriteIntoAnEmptyClipboard_RefusesOneEmptiedSinceTheFailure()
+    {
+        var (monitor, native, text) = Start();
+        text.EmptyByAnotherProgram();
+        native.SequenceNumber = 12;
+
+        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, 10, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
+        Assert.Null(text.CurrentText);
+    }
+
+    [Fact]
+    public async Task AWriteWhoseOldTextCouldNotBePutBack_SaysTheClipboardWasLeftEmpty()
+    {
+        var (monitor, _, text) = Start();
+        text.QueueSetClipboardDataResults((false, 5), (false, 5));
+
+        var result = await monitor.WriteTextIfSequenceMatchesAsync(Target, 10, "protected").WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.True(result.ClipboardMutated);
+        Assert.Null(text.CurrentText);
+        Assert.Equal(10u, result.EmptiedSequence);
+    }
+
+    [Fact]
+    public async Task AWriteWhoseOldTextWasPutBack_DoesNotSaySo()
+    {
+        var (monitor, _, text) = Start();
+        text.QueueSetClipboardDataResults((false, 5), (true, 0));
+
+        var result = await monitor.WriteTextIfSequenceMatchesAsync(Target, 10, "protected").WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
+        Assert.Null(result.EmptiedSequence);
     }
 }

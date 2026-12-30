@@ -22,4 +22,7 @@ internal interface ISessionLockNotification
 
     void Start();
     void Stop();
+
+    /// <summary>0.6.0: raised after <see cref="Locked"/> when the reason is that the computer is about to sleep.</summary>
+    event EventHandler? Suspending;
 }

@@ -77,6 +77,26 @@ internal sealed class FakeSessionLockNative : ISessionLockNative
         return UnregisterSessionNotificationResult;
     }
 
+    public bool RegisterSuspendNotificationResult { get; set; } = true;
+    private Action? _suspending;
+
+    public bool RegisterSuspendNotification(Action suspending, out int win32Error)
+    {
+        Log(nameof(RegisterSuspendNotification));
+        win32Error = RegisterSuspendNotificationResult ? 0 : 5;
+        if (RegisterSuspendNotificationResult) _suspending = suspending;
+        return RegisterSuspendNotificationResult;
+    }
+
+    public void UnregisterSuspendNotification()
+    {
+        Log(nameof(UnregisterSuspendNotification));
+        _suspending = null;
+    }
+
+    /// <summary>The computer is about to sleep: the registered callback runs on the calling thread, as the system's does on its own.</summary>
+    public void RaiseSuspend() => _suspending?.Invoke();
+
     public bool PostShutdown(nint hwnd)
     {
         if (IgnoreShutdown) return true;

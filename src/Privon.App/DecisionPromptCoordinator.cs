@@ -205,13 +205,15 @@ internal sealed class DecisionPromptCoordinator : IDisposable
         var protectAllInFlight = false;
 
         surface.Closed += (_, _) => OnSurfaceClosed(surface);
+        // The prompt's own handler keeps the decision only while it is alive (released below when it ended during an attempt).
+        ClipboardDecisionScope? held = scope;
         surface.ProtectAllRequested += (_, _) =>
         {
             // Double-action prevention (Phase 3C STEP40 instruction): guarded here, on this
             // per-surface closure-captured flag, rather than relying solely on a real WPF button's
             // own disabled-state click suppression (which a fake surface would not otherwise
             // exercise).
-            if (protectAllInFlight) return;
+            if (protectAllInFlight || held is not { } pending) return;
             protectAllInFlight = true;
             lock (_gate)
             {
@@ -223,7 +225,7 @@ internal sealed class DecisionPromptCoordinator : IDisposable
             var promptContext = originalTarget is { } original ? BuildPromptContext(original, SafeCaptureInvocation(surface)) : null;
 
             surface.DisableProtectAction();
-            _ = RunProtectAllAsync(scope, surface, promptContext);
+            _ = RunProtectAllAsync(pending, surface, promptContext, () => held = null);
         };
 
         lock (_gate)
@@ -238,6 +240,7 @@ internal sealed class DecisionPromptCoordinator : IDisposable
             _attemptRunning = false;
         }
 
+        if (scope.WholeCopy && surface is IWholeCopyQuestionSurface whole) whole.ShowWholeCopyQuestion();
         surface.Show();
     }
 
@@ -304,10 +307,20 @@ internal sealed class DecisionPromptCoordinator : IDisposable
         return null;
     }
 
-    private async Task RunProtectAllAsync(ClipboardDecisionScope scope, IDecisionPromptSurface surface, DecisionPromptForegroundContext? promptContext)
+    private async Task RunProtectAllAsync(
+        ClipboardDecisionScope scope, IDecisionPromptSurface surface, DecisionPromptForegroundContext? promptContext, Action release)
     {
         try
         {
+            // 0.6.0: nothing was kept to resolve one by one -- the whole copy is examined again and protected.
+            if (scope.WholeCopy)
+            {
+                var whole = await _resolver.ProtectWholeCopyAsync(scope, promptContext).ConfigureAwait(false);
+                if (whole.Outcome == ClipboardDecisionActionOutcome.Applied && whole.ScopeCommitted) _scheduler.Post(surface.Close);
+                else _scheduler.Post(() => surface.ShowNeutralFailure(NeutralFailureMessage));
+                return;
+            }
+
             foreach (var item in scope.Items)
             {
                 var result = await _resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect, promptContext).ConfigureAwait(false);
@@ -345,9 +358,17 @@ internal sealed class DecisionPromptCoordinator : IDisposable
         finally
         {
             // the attempt is over (its Close / failure message is already queued ahead of anything a later scope end can queue)
+            // 0.6.0: a decision that ended while its attempt ran (forget now, a limit, a newer copy) is let go; the window keeps only its message.
+            // Asked after the attempt is marked over, under the same lock: an end that came before this is seen here, one after it closes the window.
             lock (_gate)
             {
-                if (ReferenceEquals(_currentSurface, surface)) _attemptRunning = false;
+                bool current = ReferenceEquals(_currentSurface, surface);
+                if (current) _attemptRunning = false;
+                if (!_lifecycle.IsActive(scope))
+                {
+                    release();
+                    if (current) _currentScope = null;
+                }
             }
         }
     }

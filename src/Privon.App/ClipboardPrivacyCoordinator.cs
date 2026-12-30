@@ -1260,6 +1260,9 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 // is retryable by nature and did not touch the clipboard. Only then, and only when the SAME copy is proven to still be there, the user's existing decision prompt is
                 // offered as the fallback -- exactly what the clipboard coordinator did before this revision for every such copy. Any other failure (a changed sequence or target, a mutated
                 // or unverified clipboard, a rolled-back write, Stop, a newer generation) offers nothing and is reported below as a rejected write: never as protected, never as a prompt.
+                // 0.6.0: the clipboard was changed and not confirmed (a write and its rollback may both have failed): the original stays within reach of Undo.
+                if (writeResult.ClipboardMutated) outcome.WritePlan.KeepForUndo?.Invoke(writeResult.EmptiedSequence ?? 0);
+
                 if (finalAttempt
                     && outcome.DecisionPlan is not null
                     && !writeResult.ClipboardMutated
@@ -1321,15 +1324,28 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     /// 0.5.0: PRIVON itself put new content on the clipboard (a restored or undone copy, or its protected replacement). The monitor reports no notification for
     /// its own writes, so the generation is advanced here: bringing a supported AI to the front then evaluates that content like any copy.
     /// </summary>
-    internal void NoteOwnClipboardWrite(uint sequence)
+    internal void NoteOwnClipboardWrite(uint sequence) => AdvanceForOwnWrite(sequence);
+
+    // The generation given to PRIVON's own write; null when a newer copy already announced itself.
+    private long? AdvanceForOwnWrite(uint sequence)
     {
         // A newer copy already announced itself (clipboard sequence numbers only grow): it must not be made stale by this note.
         if (sequence != 0 && Volatile.Read(ref _lastNotified) is { } newer && newer.Sequence > sequence)
-            return;
+            return null;
 
         var generation = _notificationLifecycle.AdvanceOnClipboardNotification();
         Volatile.Write(ref _lastNotified, sequence != 0 ? new NotifiedSequence(generation, sequence) : null);
         _verificationInvalidation.InvalidatePending();
+        return generation;
+    }
+
+    /// <summary>0.6.0: the user's own clean-up replaced the clipboard with protected text and read it back. The status says so, as after any verified rewrite,
+    /// instead of keeping what it said about the content that is gone.</summary>
+    internal void NoteOwnProtectedWrite(uint sequence)
+    {
+        // the success is said for this write's own generation, never for a copy that arrived meanwhile
+        if (AdvanceForOwnWrite(sequence) is { } generation)
+            Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(generation, ClipboardDiagnosticTerminalReason.Success));
     }
 
     /// <summary>0.5.0: evaluate the current clipboard now, as a foreground change would (used when a pause ends).</summary>

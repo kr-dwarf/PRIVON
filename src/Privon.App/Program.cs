@@ -20,6 +20,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // 0.6.0 (docs/lifetime.md §8): before any text is read, in every mode -- a failure report of this process must not carry its memory.
+        Privon.Windows.ErrorReporting.ExcludeHeapFromReports();
+
         // 0.5.1: the Claude Code hook. Decided before anything else, so it can never fall through to "nothing to do, exit 0", which would let the call go on.
         if (args.Length > 0 && args[0] == "--hook")
             return HookClient.Run(args, Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.OpenStandardError(), HookPipeName.ForThisCopy());

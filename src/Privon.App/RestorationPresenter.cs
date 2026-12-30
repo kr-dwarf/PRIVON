@@ -31,6 +31,7 @@ internal static class RestorationPresenter
     {
         RestoreItemStatus.Restored => $"{item.Token} → {item.Value}",
         RestoreItemStatus.OtherSession => $"{item.Token} — " + Ui.T("another session: left as written", "다른 세션: 그대로 둠"),
+        RestoreItemStatus.NotKept => $"{item.Token} — " + Ui.T("over this session's limit, not kept: left as written", "이번 세션의 한도를 넘어 보관하지 않음: 그대로 둠"),
         RestoreItemStatus.Unknown => $"{item.Token} — " + Ui.T("not one PRIVON made: left as written", "PRIVON이 만든 표시가 아님: 그대로 둠"),
         RestoreItemStatus.Legacy => $"{item.Token} — " + Ui.T("made by an earlier version: never restored", "이전 버전의 표시: 복원하지 않음"),
         RestoreItemStatus.Malformed => $"{item.Token} — " + Ui.T("looks changed: left as written", "모양이 바뀐 표시: 그대로 둠"),
@@ -42,8 +43,9 @@ internal static class RestorationPresenter
 
     public static string Status(RestorationResult result) => result switch
     {
-        RestorationResult.Done => Ui.T("Copied. Click the app you want to paste into. After 60 seconds the clipboard goes back to the protected text.",
-                                       "복사했습니다. 붙여 넣을 앱을 클릭하세요. 60초 뒤 클립보드는 보호본으로 돌아갑니다."),
+        RestorationResult.Done => Ui.T("Copied. Click the app you want to paste into. After a short time (60 seconds unless you chose otherwise) the clipboard goes back to the protected text.",
+                                       "복사했습니다. 붙여 넣을 앱을 클릭하세요. 잠시 뒤(따로 고르지 않았으면 60초) 클립보드는 보호본으로 돌아갑니다."),
+        RestorationResult.TooLarge => Ui.T("This text is too long to restore.", "글이 너무 길어 복원할 수 없습니다."),
         RestorationResult.NothingToRestore => Ui.T("Nothing in this text can be filled in.", "이 글에서 채울 수 있는 표시가 없습니다."),
         RestorationResult.NothingToUndo => Ui.T("There is nothing to undo in this session.", "이번 세션에서 되돌릴 것이 없습니다."),
         RestorationResult.ClipboardNoLongerProtected => Ui.T("The clipboard no longer holds the last protected text. Nothing was changed.",

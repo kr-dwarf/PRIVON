@@ -1117,4 +1117,20 @@ public class PrivonAppCompositionTests
             "has already advanced when the coordinator handles the same foreground event. Actual " +
             $"invocation-list positions: tracker={trackerIndex}, coordinator={coordinatorIndex}.");
     }
+
+    // 0.6.0: the real graph drops a pending decision when the session values are forgotten.
+    [Fact]
+    public void ForgettingTheSession_DropsAPendingDecision()
+    {
+        using var composition = CreateWithRealGraph();
+        composition.Start();
+        var lifecycle = (ClipboardDecisionScopeLifecycle)GetField(composition, "_lifecycle")!;
+        var plan = new ClipboardDecisionPlan([new ClipboardDecisionItem(
+            new Privon.Detection.CanonicalValue(Privon.Detection.PiiType.GpsCoordinate, "37.5665,126.9780"), Privon.Core.RiskLevel.Level1)]);
+        Assert.True(composition.SessionPublisher!.TryPublish(lifecycle.CurrentGeneration, "37.5665,126.9780", plan));
+
+        composition.Restoration!.ForgetAll();
+
+        Assert.False(lifecycle.HasActiveScope);
+    }
 }

@@ -6,15 +6,29 @@ namespace Privon.Detection.Restoration;
 
 public enum UserValueKind { Name, Address }
 
+/// <summary>0.6.0 -- what the session holds right now, as counts and times only: never a value.</summary>
+/// <param name="EndsIn">How long until the session ends if nothing more is done; null when it holds nothing.</param>
+/// <param name="UndoEndsIn">How long the last protection can still be undone; null when it cannot.</param>
+public sealed record SessionSummary(int Values, int NotKept, int UserValues, TimeSpan? EndsIn, TimeSpan? UndoEndsIn);
+
 /// <summary>
-/// Everything one PRIVON session remembers so that a replacement can be taken back (docs/restoration.md §2): the numbers, the letters, the written form of each value
-/// that reached the clipboard, the last protected text and the values the user added. MEMORY ONLY -- nothing here is written to disk, a log or a notification.
-/// The session ends on <see cref="Clear"/> or after <see cref="IdleLimit"/> without use; the next use starts another with new letters and numbers from 1.
-/// Thread-safe. No method raises <see cref="Ended"/> while holding the lock.
+/// Everything one PRIVON session remembers so that a replacement can be taken back (docs/restoration.md §2, docs/lifetime.md): the numbers, the letters, the written
+/// form of each value that reached the clipboard, the last protected text and the values the user added. MEMORY ONLY -- nothing here is written to disk, a log or a
+/// notification. The session ends on <see cref="Clear"/>, after <see cref="IdleLimit"/> without use, or when it is as old as its absolute limit, however much it is
+/// used; the next use starts another with new letters and numbers from 1. Whether it is over is decided and the session discarded in one step, under one lock.
+/// Every store is bounded. Thread-safe. No method raises <see cref="Ended"/> while holding the lock.
 /// </summary>
 public sealed class SessionVault
 {
     public static readonly TimeSpan IdleLimit = TimeSpan.FromHours(4);
+    public static readonly TimeSpan DefaultAbsoluteLimit = TimeSpan.FromHours(12);
+    /// <summary>How long the whole original of the last protection is kept for Undo.</summary>
+    public static readonly TimeSpan UndoLifetime = TimeSpan.FromMinutes(10);
+    public const int MaxStoredValues = 5_000;
+    public const int MaxStoredValueLength = 4_096;
+    public const int MaxStoredCharacters = 1_000_000;
+    public const int MaxUndoLength = 1_000_000;
+    public const int MaxUserValues = 200;
     // the system clock set back further than a correction would be: how long it has really been is no longer known
     private static readonly TimeSpan ClockSlack = TimeSpan.FromMinutes(1);
     public const int MinUserValueLength = 2;
@@ -31,22 +45,34 @@ public sealed class SessionVault
     private readonly Func<DateTimeOffset> _clock;
     private readonly Func<string> _letters;
 
-    private AliasNumbering _numbering = new();
+    private readonly Func<TimeSpan> _absoluteLimit;
+
+    private AliasNumbering _numbering = NewNumbering();
     private readonly Dictionary<(PiiType Type, int Number), (string Written, RiskLevel Level)> _values = [];
+    // tokens written to the clipboard whose value was not kept because a limit was reached (type and number only)
+    private readonly HashSet<(PiiType Type, int Number)> _notKept = [];
+    private int _storedCharacters;
     private readonly List<(UserValueKind Kind, string Value)> _userValues = [];
-    private (string Original, string Written)? _last;
+    private (string Original, string Written, DateTimeOffset At, uint Emptied)? _last;
     private string _session;
     private DateTimeOffset _used;
+    private DateTimeOffset _started;
     private bool _holdsSomething;
+    private long _ends;
 
     public SessionVault() : this(new SteadyClock().Now, SessionLetters.Next) { }
 
-    public SessionVault(Func<DateTimeOffset> clock, Func<string> letters)
+    /// <summary>The app's session, with the user's choice of the longest it may last.</summary>
+    public SessionVault(Func<TimeSpan> absoluteLimit) : this(new SteadyClock().Now, SessionLetters.Next, absoluteLimit) { }
+
+    /// <param name="absoluteLimit">The user's choice of the longest a session may last, read each time; the default when null.</param>
+    public SessionVault(Func<DateTimeOffset> clock, Func<string> letters, Func<TimeSpan>? absoluteLimit = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(letters);
         _clock = clock;
         _letters = letters;
+        _absoluteLimit = absoluteLimit ?? (static () => DefaultAbsoluteLimit);
         _session = letters();
         _used = clock();
     }
@@ -56,13 +82,17 @@ public sealed class SessionVault
 
     public AliasMap CreateAliasMap(ReplacementLanguage language)
     {
-        ExpireIfIdle();
+        bool ended;
+        AliasMap map;
         lock (_gate)
         {
-            _used = _clock();
-            _holdsSomething = true;
-            return new AliasMap(_numbering, language, _session);
+            ended = ExpireLocked();
+            Hold();
+            map = new AliasMap(_numbering, language, _session);
         }
+
+        RaiseIf(ended);
+        return map;
     }
 
     /// <summary>
@@ -159,31 +189,45 @@ public sealed class SessionVault
     private bool IsIssued(FoundToken token) => token.Session == _session && _numbering.IsIssued(token.Type, token.Number);
 
     /// <summary>
-    /// Call only after <paramref name="written"/> is confirmed on the clipboard: only those tokens can be restored, and it is what Undo takes back. A write made
+    /// Call after <paramref name="written"/> is confirmed on the clipboard -- or when a write changed the clipboard and could not be
+    /// read back, so that the original can still be taken back: only those tokens can be restored, and it is what Undo takes back. A write made
     /// with the letters of a session that has since ended records nothing.
     /// </summary>
-    public void RecordWrite(string rawText, string written, IReadOnlyList<AliasAssignment> assignments)
+    public void RecordWrite(string rawText, string written, IReadOnlyList<AliasAssignment> assignments, uint emptiedSequence = 0)
     {
         ArgumentNullException.ThrowIfNull(rawText);
         ArgumentNullException.ThrowIfNull(written);
         ArgumentNullException.ThrowIfNull(assignments);
+        bool ended;
         lock (_gate)
         {
-            if (!assignments.Any(assignment => assignment.Alias?.Session == _session)) return;
-            _used = _clock();
-            _last = (rawText, written);
-            _holdsSomething = true;
-            foreach (var assignment in assignments)
+            ended = ExpireLocked();
+            if (assignments.Any(assignment => assignment.Alias?.Session == _session)) Remember(rawText, written, assignments, emptiedSequence);
+        }
+
+        RaiseIf(ended);
+    }
+
+    private void Remember(string rawText, string written, IReadOnlyList<AliasAssignment> assignments, uint emptiedSequence)
+    {
+        Hold();
+        _last = rawText.Length <= MaxUndoLength ? (rawText, written, _used, emptiedSequence) : null;
+        foreach (var assignment in assignments)
+        {
+            if (assignment.Alias is not { } alias || alias.Session != _session) continue;
+            var candidate = assignment.Decision.Candidate.Candidate;
+            var key = (alias.PiiType, alias.Number);
+            var level = candidate.RiskLevel;
+            if (_values.TryGetValue(key, out var known))
+                _values[key] = (known.Written, level > known.Level ? level : known.Level);
+            else if (_values.Count < MaxStoredValues && candidate.Span.Length <= MaxStoredValueLength && _storedCharacters + candidate.Span.Length <= MaxStoredCharacters)
             {
-                if (assignment.Alias is not { } alias || alias.Session != _session) continue;
-                var candidate = assignment.Decision.Candidate.Candidate;
-                var key = (alias.PiiType, alias.Number);
-                var level = candidate.RiskLevel;
-                if (_values.TryGetValue(key, out var known))
-                    _values[key] = (known.Written, level > known.Level ? level : known.Level);
-                else
-                    _values[key] = (rawText.Substring(candidate.Span.Start, candidate.Span.Length), level);
+                _values[key] = (rawText.Substring(candidate.Span.Start, candidate.Span.Length), level);
+                _storedCharacters += candidate.Span.Length;
+                _notKept.Remove(key);
             }
+            else if (_notKept.Count < MaxStoredValues)
+                _notKept.Add(key);
         }
     }
 
@@ -196,9 +240,13 @@ public sealed class SessionVault
         ExpireIfIdle();
         lock (_gate)
         {
-            _used = _clock();
-            _holdsSomething = true;
-            if (!_userValues.Contains((kind, normalized))) _userValues.Add((kind, normalized));
+            if (!_userValues.Contains((kind, normalized)))
+            {
+                if (_userValues.Count >= MaxUserValues) return false;
+                _userValues.Add((kind, normalized));
+            }
+
+            Hold();
             return true;
         }
     }
@@ -299,7 +347,8 @@ public sealed class SessionVault
 
                 if (token.Session is null) status = RestoreItemStatus.Legacy;
                 else if (token.Session != _session) status = RestoreItemStatus.OtherSession;
-                else if (!_values.TryGetValue((token.Type, token.Number), out var known)) status = RestoreItemStatus.Unknown;
+                else if (!_values.TryGetValue((token.Type, token.Number), out var known))
+                    status = _notKept.Contains((token.Type, token.Number)) ? RestoreItemStatus.NotKept : RestoreItemStatus.Unknown;
                 else
                 {
                     value = known.Written;
@@ -393,44 +442,117 @@ public sealed class SessionVault
         }
     }
 
-    public bool TryGetLastProtection(out string original, out string written)
+    /// <summary>0.6.0: also the clipboard sequence of the empty clipboard a failed write left, 0 when there is none.</summary>
+    public bool TryGetLastProtection(out string original, out string written, out uint emptiedSequence)
     {
         ExpireIfIdle();
         lock (_gate)
         {
-            (original, written) = _last is { } last ? last : (string.Empty, string.Empty);
+            (original, written, emptiedSequence) = _last is { } last ? (last.Original, last.Written, last.Emptied) : (string.Empty, string.Empty, 0u);
             return _last is not null;
         }
     }
 
-    /// <summary>True when the idle limit had passed -- or the clock was set back, so it may have -- and the session was ended.</summary>
-    public bool ExpireIfIdle()
+    /// <summary>0.6.0: how many sessions have ended. A decision evaluated before an end is not kept after it.</summary>
+    public long Ends
+    {
+        get { lock (_gate) return _ends; }
+    }
+
+    /// <summary>0.6.0: a write of the kept original left the clipboard empty: the recovery is for that empty clipboard now.</summary>
+    public void NoteEmptied(uint emptiedSequence)
     {
         lock (_gate)
         {
-            var idle = _clock() - _used;
-            if (!_holdsSomething || (idle < IdleLimit && idle > -ClockSlack)) return false;
+            if (_last is { } last) _last = last with { Emptied = emptiedSequence };
+        }
+    }
+
+    public bool TryGetLastProtection(out string original, out string written) => TryGetLastProtection(out original, out written, out _);
+
+    /// <summary>
+    /// True when the session was over and has been ended: the idle limit or the absolute limit had passed, or the clock was set back so far that they may
+    /// have. An original kept for Undo longer than <see cref="UndoLifetime"/> is dropped here too.
+    /// </summary>
+    public bool ExpireIfIdle()
+    {
+        bool ended;
+        lock (_gate) ended = ExpireLocked();
+        RaiseIf(ended);
+        return ended;
+    }
+
+    /// <summary>What is held right now, for display. Looking is not use: it keeps nothing alive.</summary>
+    public SessionSummary Describe()
+    {
+        bool ended;
+        SessionSummary summary;
+        lock (_gate)
+        {
+            ended = ExpireLocked();
+            var now = _clock();
+            TimeSpan? endsIn = null;
+            if (_holdsSomething)
+            {
+                var idle = IdleLimit - (now - _used);
+                var absolute = _absoluteLimit() - (now - _started);
+                endsIn = idle < absolute ? idle : absolute;
+            }
+
+            summary = new SessionSummary(_values.Count, _notKept.Count, _userValues.Count, endsIn, _last is { } last ? UndoLifetime - (now - last.At) : null);
         }
 
-        Clear();
-        return true;
+        RaiseIf(ended);
+        return summary;
     }
 
     public void Clear()
     {
-        lock (_gate)
-        {
-            var previous = _session;
-            _numbering = new AliasNumbering();
-            _values.Clear();
-            _userValues.Clear();
-            _last = null;
-            _session = _letters();
-            if (_session == previous) _session = SessionLetters.Next();
-            _used = _clock();
-            _holdsSomething = false;
-        }
-
+        lock (_gate) DiscardLocked();
         Ended?.Invoke(this, EventArgs.Empty);
+    }
+
+    // Under _gate. The decision and the discard are one step: a session started meanwhile by another thread is never the one discarded.
+    private bool ExpireLocked()
+    {
+        var now = _clock();
+        if (_last is { } last && !Within(now - last.At, UndoLifetime)) _last = null;
+        if (!_holdsSomething || (Within(now - _used, IdleLimit) && Within(now - _started, _absoluteLimit()))) return false;
+        DiscardLocked();
+        return true;
+    }
+
+    // Also false for a time that runs backwards by more than a correction: how long it has really been is then not known.
+    private static bool Within(TimeSpan passed, TimeSpan limit) => passed < limit && passed > -ClockSlack;
+
+    private void Hold()
+    {
+        _used = _clock();
+        if (_holdsSomething) return;
+        _started = _used;
+        _holdsSomething = true;
+    }
+
+    private static AliasNumbering NewNumbering() => new(MaxStoredValues, MaxStoredValueLength, MaxStoredCharacters);
+
+    private void DiscardLocked()
+    {
+        _ends++;
+        var previous = _session;
+        _numbering = NewNumbering();
+        _values.Clear();
+        _notKept.Clear();
+        _storedCharacters = 0;
+        _userValues.Clear();
+        _last = null;
+        _session = _letters();
+        if (_session == previous) _session = SessionLetters.Next();
+        _used = _clock();
+        _holdsSomething = false;
+    }
+
+    private void RaiseIf(bool ended)
+    {
+        if (ended) Ended?.Invoke(this, EventArgs.Empty);
     }
 }

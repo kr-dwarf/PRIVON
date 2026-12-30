@@ -67,4 +67,8 @@ internal interface IClipboardDecisionScopeLifecycle
     /// shutdown/explicit composition reset) -- no such caller exists yet in this STEP.
     /// </summary>
     void Reset();
+
+    /// <summary>0.6.0: <see cref="Reset"/>, only while <paramref name="generation"/> is still the current one -- one step, so that a newer copy that has
+    /// arrived is never made stale.</summary>
+    void ResetIfCurrent(long generation);
 }

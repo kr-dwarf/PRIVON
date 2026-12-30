@@ -48,3 +48,10 @@ internal interface IDecisionPromptSurface
     /// <see cref="Closed"/> at most once.</summary>
     void Close();
 }
+
+/// <summary>0.6.0: implemented by a prompt that can also say that its question is about a whole copy whose items were not kept, and that a very long text
+/// cannot be undone. A separate interface: the prompt's one action and its events stay as they are.</summary>
+internal interface IWholeCopyQuestionSurface
+{
+    void ShowWholeCopyQuestion();
+}

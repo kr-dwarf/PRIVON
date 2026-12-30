@@ -238,10 +238,16 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     internal void ConfirmWritten(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments, string? policyAtCheck = null)
     {
         PasteLedger?.Allow(writtenText, policyAtCheck);   // every verified write, the decision prompt's included
+        KeepForUndo(rawText, writtenText, assignments);
+    }
+
+    /// <summary>0.6.0: keeps the pair for Undo without saying that the write happened. <paramref name="emptiedSequence"/>: the write left the clipboard empty.</summary>
+    internal void KeepForUndo(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments, uint emptiedSequence = 0)
+    {
         if (_vault is null) return;
         try
         {
-            _vault.RecordWrite(rawText, writtenText, assignments);
+            _vault.RecordWrite(rawText, writtenText, assignments, emptiedSequence);
         }
         catch
         {
@@ -251,14 +257,29 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     }
 
     private ClipboardWritePlan Plan(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments, string? policy = null) =>
-        new(writtenText, _vault is null && PasteLedger is null ? null : () => ConfirmWritten(rawText, writtenText, assignments, policy));
+        new(writtenText, _vault is null && PasteLedger is null ? null : () => ConfirmWritten(rawText, writtenText, assignments, policy),
+            _vault is null ? null : emptied => KeepForUndo(rawText, writtenText, assignments, emptied));
+
+    /// <summary>0.6.0: whether the session really holds this pair for Undo, so that nothing is promised that is not there.</summary>
+    internal bool CanUndo(string original, string written) =>
+        _vault is not null && _vault.TryGetLastProtection(out var keptOriginal, out var keptWritten)
+        && string.Equals(keptOriginal, original, StringComparison.Ordinal) && string.Equals(keptWritten, written, StringComparison.Ordinal);
+
+    // 0.6.0: the session this look belongs to, taken before it starts (what is over already is ended first, so the look never refuses itself).
+    private long? SessionEndsNow()
+    {
+        if (_vault is null) return null;
+        _vault.ExpireIfIdle();
+        return _vault.Ends;
+    }
 
     public ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
+        var sessionEnds = SessionEndsNow();
         var language = CurrentReplacementLanguage();
         var policy = PasteLedger?.Policy();
         var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
-        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: false, language, policy);
+        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: false, language, policy, sessionEnds);
     }
 
     /// <summary>
@@ -270,14 +291,39 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     /// </summary>
     public ClipboardPrivacyProcessingOutcome ProcessWithAutoProtect(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
+        var sessionEnds = SessionEndsNow();
         var language = CurrentReplacementLanguage();
         var policy = PasteLedger?.Policy();
         var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
-        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true, language, policy);
+        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true, language, policy, sessionEnds);
+    }
+
+    /// <summary>
+    /// 0.6.0 (docs/lifetime.md §5) -- the write plan for the user's own "replace with the protected text": everything the policy protects or would ask
+    /// about is protected. Trusted values, exceptions and switched-off categories stay as they are. Null when there is nothing to protect.
+    /// </summary>
+    internal ClipboardWritePlan? ProtectEverything(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
+    {
+        var language = CurrentReplacementLanguage();
+        var policy = PasteLedger?.Policy();
+        var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
+        if (assignments is null || result.ProtectCount + result.NeedsDecisionCount == 0) return null;
+
+        if (result.NeedsDecisionCount > 0)
+        {
+            var decisions = assignments.Select(assignment => assignment.Decision.Disposition == CandidateDisposition.NeedsDecision
+                ? assignment.Decision with { Disposition = CandidateDisposition.Protect }
+                : assignment.Decision).ToList();
+            assignments = AliasAssigner.Assign(decisions, CreateAliasMap(language));
+        }
+
+        PasteLedger?.Forbid(snapshot.Text);
+        return Plan(snapshot.Text, AliasReplacer.Apply(snapshot.Text, assignments, language), assignments, policy);
     }
 
     private ClipboardPrivacyProcessingOutcome BuildOutcome(
-        ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3, ReplacementLanguage language, string? policy)
+        ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3, ReplacementLanguage language,
+        string? policy, long? sessionEnds)
     {
         // NEEDSDECISION_BLOCKS_REPLACEMENT (frozen): any NeedsDecision candidate blocks
         // AliasReplacer entirely -- this attempt yields a DecisionPlan for the candidates that
@@ -288,7 +334,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
 
         if (result.NeedsDecisionCount > 0)
         {
-            var decisionPlan = BuildDecisionPlan(assignments!);
+            var decisionPlan = new ClipboardDecisionPlan(BuildDecisionPlan(assignments!).Items) { SessionEnds = sessionEnds };
             if (autoProtectLevel3 && TryBuildAutoProtectPlan(snapshot.Text, assignments!, language, policy, out var autoProtectPlan))
                 return new ClipboardPrivacyProcessingOutcome(result, autoProtectPlan, decisionPlan);
 

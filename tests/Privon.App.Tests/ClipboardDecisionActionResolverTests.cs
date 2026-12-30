@@ -1644,4 +1644,27 @@ public class ClipboardDecisionActionResolverTests
             coordinator.Stop();
         }
     }
+
+    // QA follow-up: the same for a decision.
+    [Fact]
+    public async Task WriteTransportReturnsMutatedButUnverified_KeepsTheOriginalForUndo()
+    {
+        var lifecycle = new FakeClipboardDecisionScopeLifecycle();
+        var readTransport = new FakeClipboardReadTransport();
+        var writeTransport = new FakeClipboardWriteTransport();
+        var vault = new Privon.Detection.Restoration.SessionVault(
+            () => new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero), () => "KRTWMB");
+        var resolver = new ClipboardDecisionActionResolver(
+            new ClipboardOperationGate(), lifecycle, new FakeForegroundTargetCapture(), readTransport, writeTransport,
+            new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: vault), new FakeClipboardComposerVerificationHandoff());
+        var item = MakeLevel1Item();
+        var scope = CreateScope(Level1Text, item);
+        SetSuccessfulRead(readTransport, Level1Text);
+        writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: true) with { EmptiedSequence = 55 };
+
+        await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
+
+        Assert.True(vault.TryGetLastProtection(out var original, out _, out var emptied));
+        Assert.Equal((Level1Text, 55u), (original, emptied));
+    }
 }

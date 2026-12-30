@@ -508,7 +508,8 @@ public sealed class ClipboardRawResidueTests : IDisposable
         string composition = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Privon.App", "PrivonAppComposition.cs"));
 
         string normalized = composition.Replace("\r\n", "\n");
-        Assert.Contains("_protectionStatus = new ClipboardProtectionStatusTracker(_diagnostics);", normalized);
+        // 0.6.0: the reminder about originals left behind stands between the tracker and the diagnostic recorder; both are still built for every composition.
+        Assert.Contains("_protectionStatus = new ClipboardProtectionStatusTracker(reminder);", normalized);
         Assert.DoesNotContain("if (_detectionPipelineSource is not null)\n        {\n            _protectionStatus", normalized);
     }
 }

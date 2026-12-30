@@ -27,6 +27,9 @@ internal sealed class FakeClipboardWriteTransport : IClipboardWriteTransport
     /// failure/throw.</summary>
     public Exception? ThrowOnWrite { get; set; }
 
+    /// <summary>Runs while the write is under way.</summary>
+    public Action? OnWrite { get; set; }
+
     /// <summary>
     /// BUG-002 Gate 2B -- per-call scripted results, additive and empty by default (so every
     /// pre-Gate-2B test keeps the exact single-value <see cref="NextResult"/> behavior). When
@@ -60,6 +63,7 @@ internal sealed class FakeClipboardWriteTransport : IClipboardWriteTransport
         ReceivedReplacementTexts.Add(replacementText);
         ReceivedAuthorizationFreshness.Add(authorizationFreshness);
         CallCount++;
+        OnWrite?.Invoke();
 
         if (ThrowOnWrite is { } ex)
             throw ex;

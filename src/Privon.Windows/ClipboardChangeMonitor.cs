@@ -149,6 +149,9 @@ public sealed class ClipboardChangeMonitor : IDisposable
     // reset, never shared with any other component -- see ClipboardWriteDiagnosticEvent's own doc.
     private long _writeDiagnosticCounter;
 
+    // 0.6.0, owner thread only: the write under way emptied the clipboard and could not put anything back.
+    private bool _leftEmpty;
+
     // ExpectedTarget is null for the internal, target-agnostic primitive (STEP3-era mechanics
     // tests) and non-null for every request that came in through a public guarded overload --
     // one queue, one item shape, no duplicated marshaling machinery (Phase 3A.5 STEP4
@@ -172,7 +175,8 @@ public sealed class ClipboardChangeMonitor : IDisposable
         uint ExpectedSequence,
         string ReplacementText,
         IClipboardAuthorizationFreshness? AuthorizationFreshness,
-        Guid? PrivateOwner);
+        Guid? PrivateOwner,
+        bool IntoEmpty = false);
 
     private readonly record struct PendingPrivateReplace(TaskCompletionSource<PrivateCopyOutcome> Tcs, Guid? Owner, string? ReplacementText);
 
@@ -282,6 +286,25 @@ public sealed class ClipboardChangeMonitor : IDisposable
 
         return EnqueueRead(expectedTarget, authorizationFreshness);
     }
+
+    /// <summary>0.6.0: the guarded read, made only while <paramref name="stillWanted"/> says so. It is asked where the authorization checks are made -- before
+    /// the clipboard is opened and again inside it, before any text is copied -- and can only refuse a read, never allow one.</summary>
+    public Task<ClipboardTextReadResult> ReadTextSnapshotIfStillWantedAsync(ForegroundTargetSnapshot expectedTarget, Func<bool> stillWanted)
+    {
+        ArgumentNullException.ThrowIfNull(stillWanted);
+        return ReadTextSnapshotAsync(expectedTarget, new StillWanted(stillWanted));
+    }
+
+    private sealed class StillWanted(Func<bool> wanted) : IClipboardAuthorizationFreshness
+    {
+        public bool IsStillCurrent() => wanted();
+    }
+
+    /// <summary>0.6.0: the clipboard's current sequence number (0 when Windows does not say). Reads no content; callable from any thread.</summary>
+    public uint CurrentSequenceNumber => _native.GetClipboardSequenceNumber();
+
+    /// <summary>0.6.0: true when the current content asks monitors and history to leave it alone. Reads no content.</summary>
+    public bool IsCurrentContentMarkedToBeLeftAlone => _native.IsMarkedNotToBeProcessed();
 
     /// <summary>
     /// Phase 3A.4 STEP3 -- reads a self-consistent (sequence, text) snapshot of the current
@@ -427,6 +450,21 @@ public sealed class ClipboardChangeMonitor : IDisposable
     }
 
     /// <summary>
+    /// 0.6.0 (docs/lifetime.md §5): the same private copy, only into a clipboard that holds nothing at all -- for an original whose write and rollback both
+    /// failed. Only the empty clipboard that failure left (<paramref name="emptiedSequence"/>, from the write's result): one emptied later, by the user or by
+    /// another program, has another number. Anything on it, in any format, refuses it too, so no copy is ever written over and there is nothing to roll back.
+    /// </summary>
+    public Task<ClipboardWriteResult> WritePrivateTextIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, uint emptiedSequence, string text, Guid owner)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        if (!IsValidExpectedTarget(expectedTarget))
+            return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.InvalidExpectedTarget, mutated: false));
+
+        return ValidateAndEnqueueWrite(expectedTarget, emptiedSequence, text, authorizationFreshness: null, owner, intoEmpty: true);
+    }
+
+    /// <summary>
     /// 0.5.0: replaces (or, with a null <paramref name="replacementText"/>, empties) the clipboard ONLY while it still carries PRIVON's mark -- with
     /// <paramref name="owner"/> null, any PRIVON mark (a copy left by an earlier run). The check and the change happen in one open clipboard, so a copy the user
     /// made is never touched. No foreground condition: this only takes original values away.
@@ -463,7 +501,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
     // structurally skipped, for the internal null-target primitive) in each public caller above.
     private Task<ClipboardWriteResult> ValidateAndEnqueueWrite(
         ForegroundTargetSnapshot? expectedTarget, uint expectedSequence, string replacementText,
-        IClipboardAuthorizationFreshness? authorizationFreshness, Guid? privateOwner = null)
+        IClipboardAuthorizationFreshness? authorizationFreshness, Guid? privateOwner = null, bool intoEmpty = false)
     {
         if (expectedSequence == 0)
             return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.InvalidExpectedSequence, mutated: false));
@@ -500,7 +538,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
                 return tcs.Task;
             }
 
-            _pendingWrites.Enqueue(new PendingWrite(tcs, expectedTarget, expectedSequence, replacementText, authorizationFreshness, privateOwner));
+            _pendingWrites.Enqueue(new PendingWrite(tcs, expectedTarget, expectedSequence, replacementText, authorizationFreshness, privateOwner, intoEmpty));
         }
 
         // Same POSTMESSAGE_FAILURE_HANDLING discipline as ReadTextSnapshotAsync: if the wakeup
@@ -791,7 +829,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
         }
 
         bool hasUnicodeText = _native.IsUnicodeTextAvailable();
-        var notification = new ClipboardChangeNotification(sequence, reliable, hasUnicodeText);
+        var notification = new ClipboardChangeNotification(sequence, reliable, hasUnicodeText, _native.IsMarkedNotToBeProcessed());
 
         // Phase 3C STEP41.1: fired immediately before Changed itself, carrying the exact same
         // sequence/reliability that notification also carries -- see
@@ -876,7 +914,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
         while (_pendingWrites.TryDequeue(out var pending))
         {
             if (pending.Tcs.Task.IsCompleted) continue;
-            pending.Tcs.TrySetResult(ExecuteWrite(hwnd, pending.ExpectedTarget, pending.ExpectedSequence, pending.ReplacementText, pending.AuthorizationFreshness, pending.PrivateOwner));
+            pending.Tcs.TrySetResult(ExecuteWrite(hwnd, pending.ExpectedTarget, pending.ExpectedSequence, pending.ReplacementText, pending.AuthorizationFreshness, pending.PrivateOwner, pending.IntoEmpty));
             return;
         }
     }
@@ -1053,7 +1091,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
     // reason to allocate/copy replacement text into unmanaged memory at all.
     private ClipboardWriteResult ExecuteWrite(
         nint hwnd, ForegroundTargetSnapshot? expectedTarget, uint expectedSequence, string replacementText,
-        IClipboardAuthorizationFreshness? authorizationFreshness, Guid? privateOwner)
+        IClipboardAuthorizationFreshness? authorizationFreshness, Guid? privateOwner, bool intoEmpty)
     {
         // Phase 3C STEP41.2: a thin wrapper around the unchanged write logic (now ExecuteWriteCore)
         // -- adds exactly two diagnostic emissions (WriteStarted before, WriteCompleted after) and
@@ -1076,7 +1114,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
             {
                 result = formats is null
                     ? ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: false)
-                    : ExecuteWriteCore(writeId, hwnd, expectedTarget, expectedSequence, replacementText, authorizationFreshness, formats);
+                    : ExecuteWriteCore(writeId, hwnd, expectedTarget, expectedSequence, replacementText, authorizationFreshness, formats, intoEmpty);
             }
             finally
             {
@@ -1097,7 +1135,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
     // differs from before this STEP.
     private ClipboardWriteResult ExecuteWriteCore(
         long writeId, nint hwnd, ForegroundTargetSnapshot? expectedTarget, uint expectedSequence, string replacementText,
-        IClipboardAuthorizationFreshness? authorizationFreshness, PrivateFormats? formats)
+        IClipboardAuthorizationFreshness? authorizationFreshness, PrivateFormats? formats, bool intoEmpty = false)
     {
         // CHECK 1 (Phase 3A.5 STEP4, extended by Gate 031F4). The Gate 031F4 freshness check sits
         // in the SAME place as the existing foreground check -- BEFORE HGLOBAL preparation, not
@@ -1125,17 +1163,24 @@ public sealed class ClipboardChangeMonitor : IDisposable
             return ClipboardWriteResult.Failure(freeOutcome, mutated: false, freeErr);
         }
 
-        var (outcome, mutated, writeSequence, mutationError) = MutateWhileClipboardOpen(writeId, expectedSequence, expectedTarget, hGlobal, authorizationFreshness, formats);
+        _leftEmpty = false;
+        var (outcome, mutated, writeSequence, mutationError) = MutateWhileClipboardOpen(writeId, expectedSequence, expectedTarget, hGlobal, authorizationFreshness, formats, intoEmpty);
 
         // FAILURE_PRECEDENCE (mirrors ExecuteRead/Phase 3A.4 STEP3.1): a CloseClipboard failure
         // overrides whatever the mutation body determined -- Success included -- but the already-
         // determined `mutated` flag (and any hGlobal ownership decision already made inside
         // MutateWhileClipboardOpen) is preserved exactly as-is.
-        if (!_textNative.CloseClipboard(out int closeError))
-            return ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated, closeError);
+        bool closed = _textNative.CloseClipboard(out int closeError);
+
+        // Read after the close, so that whatever closing adds is counted: a later change -- a copy, or emptying it -- gives another number.
+        uint emptied = _leftEmpty ? _native.GetClipboardSequenceNumber() : 0;
+        uint? emptiedSequence = emptied == 0 ? null : emptied;
+
+        if (!closed)
+            return ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated, closeError) with { EmptiedSequence = emptiedSequence };
 
         if (outcome != ClipboardWriteOutcome.Success)
-            return ClipboardWriteResult.Failure(outcome, mutated, mutationError);
+            return ClipboardWriteResult.Failure(outcome, mutated, mutationError) with { EmptiedSequence = emptiedSequence };
 
         // WRITE_SEQUENCE_CAPTURE: writeSequence was captured while the clipboard was still open,
         // immediately after SetClipboardData succeeded -- never after this CloseClipboard call --
@@ -1578,7 +1623,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
     // managed exception can leave the slot silently Reserved.
     private (ClipboardWriteOutcome Outcome, bool Mutated, uint WriteSequence, int? Win32Error) MutateWhileClipboardOpen(
         long writeId, uint expectedSequence, ForegroundTargetSnapshot? expectedTarget, nint hGlobal,
-        IClipboardAuthorizationFreshness? authorizationFreshness, PrivateFormats? formats)
+        IClipboardAuthorizationFreshness? authorizationFreshness, PrivateFormats? formats, bool intoEmpty)
     {
         uint currentSequence = _native.GetClipboardSequenceNumber();
 
@@ -1663,6 +1708,20 @@ public sealed class ClipboardChangeMonitor : IDisposable
         // From here on this call exclusively owns the global rollback slot (Reserved) and is the
         // sole exception-atomic owner of resolving it -- see this method's own EXCEPTION_ATOMIC_
         // SLOT_OWNERSHIP doc above.
+        // 0.6.0: writing into an empty clipboard has nothing to put back.
+        if (intoEmpty)
+        {
+            try
+            {
+                return PlaceIntoEmpty(writeId, hGlobal, formats);
+            }
+            finally
+            {
+                if (Volatile.Read(ref s_slotState) != SlotQuarantined)
+                    Interlocked.Exchange(ref s_slotState, SlotEmpty);
+            }
+        }
+
         nint rollbackHGlobal = 0;
         int rollbackByteLength = 0;
         bool rollbackPending = false;
@@ -1755,6 +1814,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
                 }
                 else
                 {
+                    _leftEmpty = true;
                     // S3: the restoration's own failure is the more recent, more diagnostically
                     // relevant reason -- it is the primary reported error unless the SUBSEQUENT
                     // rollback-cleanup attempt itself also fails, in which case that failure
@@ -1806,6 +1866,32 @@ public sealed class ClipboardChangeMonitor : IDisposable
             if (Volatile.Read(ref s_slotState) != SlotQuarantined)
                 Interlocked.Exchange(ref s_slotState, SlotEmpty);
         }
+    }
+
+    private (ClipboardWriteOutcome Outcome, bool Mutated, uint WriteSequence, int? Win32Error) PlaceIntoEmpty(long writeId, nint hGlobal, PrivateFormats? formats)
+    {
+        int error = 0;
+        // Anything there, in any format, is someone's copy: it is not written over.
+        if (!_textNative.IsClipboardEmpty())
+        {
+            var (freeOutcome, freeErr) = FreeOwnedHGlobal(hGlobal, ClipboardWriteOutcome.SequenceChanged, null);
+            return (freeOutcome, false, 0, freeErr);
+        }
+
+        // EmptyClipboard makes this window the owner, which SetClipboardData requires.
+        if (!_textNative.EmptyClipboard(out error)
+            || !((formats is null || TryPlacePrivateFormats(formats, out error)) && _textNative.TrySetClipboardData(hGlobal, out error)))
+        {
+            _textNative.EmptyClipboard(out _);
+            _leftEmpty = true;   // still the failed write's empty clipboard, under a new number: it can be tried again
+            var (freeOutcome, freeErr) = FreeOwnedHGlobal(hGlobal, ClipboardWriteOutcome.NativeFailure, error);
+            return (freeOutcome, false, 0, freeErr);
+        }
+
+        uint writeSequence = _native.GetClipboardSequenceNumber();
+        RaiseWriteDiagnostic(new ClipboardWriteDiagnosticEvent(
+            writeId, ClipboardWriteDiagnosticKind.PostSetSequenceCaptured, null, writeSequence, null, null, null, null));
+        return (ClipboardWriteOutcome.Success, true, writeSequence, null);
     }
 
     // READBACK_VERIFICATION: a SEPARATE OpenClipboard/CloseClipboard bracket from the mutation

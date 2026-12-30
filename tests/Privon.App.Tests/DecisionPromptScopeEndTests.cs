@@ -190,6 +190,8 @@ public class DecisionPromptScopeEndTests
     /// <summary>A lifecycle whose end notification the test raises by hand, to reproduce the cross-thread ordering the real one can produce.</summary>
     private sealed class HandRaisedEndLifecycle(ClipboardDecisionScopeLifecycle inner) : IClipboardDecisionScopeLifecycle, IClipboardDecisionScopeEndNotifier
     {
+        public void ResetIfCurrent(long generation) => inner.ResetIfCurrent(generation);
+
         public event EventHandler<ClipboardDecisionScope>? ActiveScopeEnded;
         public void Raise(ClipboardDecisionScope ended) => ActiveScopeEnded?.Invoke(this, ended);
         public long CurrentGeneration => inner.CurrentGeneration;

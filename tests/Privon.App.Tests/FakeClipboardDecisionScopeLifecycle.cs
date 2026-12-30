@@ -55,5 +55,10 @@ internal sealed class FakeClipboardDecisionScopeLifecycle : IClipboardDecisionSc
         return TryPublishResult;
     }
 
+    public void ResetIfCurrent(long generation)
+    {
+        if (generation == CurrentGeneration) Reset();
+    }
+
     public void Reset() => ResetCallCount++;
 }
