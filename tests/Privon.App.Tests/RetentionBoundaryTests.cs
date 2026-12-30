@@ -121,6 +121,26 @@ public sealed class RetentionBoundaryTests
         Assert.False(lifecycle.HasActiveScope);
     }
 
+    // Recheck G-1: the late refusal of an older copy must not touch a newer one that has arrived meanwhile.
+    [Fact]
+    public void TheRefusalOfAnOlderCopysDecisionLeavesANewerCopyToBeLookedAt()
+    {
+        var vault = new SessionVault(() => new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero), () => "KRTWMB");
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        var publisher = new ClipboardDecisionSessionPublisher(lifecycle, () => vault.Ends);
+        var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: vault);
+        var target = new ForegroundTargetSnapshot(IsResolved: true, ProcessId: 4242, ProcessName: "ChatGPT");
+        var plan = processor.Process(target, new ClipboardTextSnapshot(1, true, "37.5665,126.9780")).DecisionPlan!;
+        long generation = lifecycle.CurrentGeneration;
+
+        vault.Clear();
+        long newer = lifecycle.AdvanceOnClipboardNotification();
+
+        Assert.False(publisher.TryPublish(generation, "37.5665,126.9780", plan));
+        Assert.Equal(newer, lifecycle.CurrentGeneration);
+        Assert.True(lifecycle.TryBeginEvaluation(newer));
+    }
+
     private static ClipboardDecisionPlan Plan(int count, int length) => new(Enumerable.Range(0, count)
         .Select(i => new ClipboardDecisionItem(
             new Privon.Detection.CanonicalValue(Privon.Detection.PiiType.GpsCoordinate, i.ToString().PadLeft(length, '1')), Privon.Core.RiskLevel.Level1))
