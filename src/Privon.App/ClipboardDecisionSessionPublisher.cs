@@ -91,21 +91,20 @@ internal sealed class ClipboardDecisionSessionPublisher : IClipboardDecisionSess
         return characters <= SessionVault.MaxStoredCharacters;
     }
 
-    // 0.6.0 (docs/lifetime.md §3): "forget now" or a limit while the copy was being looked at. The values are not kept; the reset lets the next switch to a
-    // supported app look at the clipboard afresh.
-    private bool SessionEndedSince(ClipboardDecisionPlan plan)
-    {
-        if (_sessionEnds is null || plan.SessionEnds is not { } at || _sessionEnds() == at) return false;
-        _lifecycle.Reset();
-        return true;
-    }
-
     public bool TryPublish(long expectedGeneration, string currentRawText, ClipboardDecisionPlan decisionPlan)
     {
         ArgumentNullException.ThrowIfNull(currentRawText);
         ArgumentNullException.ThrowIfNull(decisionPlan);
         if (!Fits(decisionPlan)) return false;
-        if (SessionEndedSince(decisionPlan)) return false;
+        // 0.6.0 (docs/lifetime.md §3): "forget now" or a limit while the copy was being looked at. The values are not kept; the reset -- only if no newer copy
+        // has arrived -- lets the next switch to a supported app look at the clipboard afresh.
+        static bool Ended(Func<long>? ends, ClipboardDecisionPlan plan) => ends is not null && plan.SessionEnds is { } at && ends() != at;
+        if (Ended(_sessionEnds, decisionPlan))
+        {
+            _lifecycle.ResetIfCurrent(expectedGeneration);
+            return false;
+        }
+
 
         // OUTSIDE the lifecycle lock: fresh per-session tracker, its one Observe call against the
         // exact raw text (this type's only raw-text touch point -- never stored anywhere), and the
@@ -116,7 +115,11 @@ internal sealed class ClipboardDecisionSessionPublisher : IClipboardDecisionSess
 
         var published = _lifecycle.TryPublish(expectedGeneration, proposedScope);
         // asked again after publishing: an end between the two checks found no scope to drop
-        if (published && SessionEndedSince(decisionPlan)) return false;
+        if (published && Ended(_sessionEnds, decisionPlan))
+        {
+            _lifecycle.ResetIfCurrent(expectedGeneration);
+            return false;
+        }
         if (published)
         {
             try
