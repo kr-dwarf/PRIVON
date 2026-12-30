@@ -86,11 +86,12 @@ public sealed class UsOptInOwner : IDisposable
         return new UsOptInOwner(source, authority ?? UsAuthoritySet.Unavailable, additionalDetectors ?? ShippedDetectors());
     }
 
-    /// <summary>The nine detectors <c>DetectionPipeline.CreateDefault()</c> runs (a test pins that they behave identically).</summary>
+    /// <summary>The detectors <c>DetectionPipeline.CreateDefault()</c> runs (a test pins that they behave identically).</summary>
     public static IReadOnlyList<IDetector> ShippedDetectors() =>
     [
         new PhoneDetector(), new EmailDetector(), new ResidentRegistrationNumberDetector(), new CardNumberDetector(),
         new BankAccountNumberDetector(), new SecretDetector(), new IpAddressDetector(), new MacAddressDetector(), new GpsCoordinateDetector(),
+        new KoreanAddressDetector(), new KoreanNameDetector(),
     ];
 
     /// <summary>The pipeline for the CURRENT country setting, from the real host (cached per setting, rebuilt when it changes). Throws if it cannot be built.</summary>

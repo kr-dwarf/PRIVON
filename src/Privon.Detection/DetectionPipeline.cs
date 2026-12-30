@@ -116,7 +116,7 @@ public sealed class DetectionPipeline
     }
 
     /// <summary>
-    /// The 9 detectors implemented through Phase 2M/2O, in no policy-significant order (see
+    /// The 9 detectors implemented through Phase 2M/2O and the two of 0.6.1 (labelled Korean names and addresses), in no policy-significant order (see
     /// class doc). BankAccountNumberDetector's own internal Phone/RRN/CardNumber guard (Phase
     /// 2E) is left exactly as it is -- see BANK_ACCOUNT_DIRECT_GUARD_DEBT in the Phase 2P
     /// report; this pipeline runs every detector, including BankAccountNumberDetector, against
@@ -133,6 +133,8 @@ public sealed class DetectionPipeline
         new IpAddressDetector(),
         new MacAddressDetector(),
         new GpsCoordinateDetector(),
+        new KoreanAddressDetector(),
+        new KoreanNameDetector(),
     ]);
 
     public DetectionResult Detect(string rawText)

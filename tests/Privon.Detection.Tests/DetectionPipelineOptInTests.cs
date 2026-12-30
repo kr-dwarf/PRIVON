@@ -121,7 +121,7 @@ public sealed class DetectionPipelineOptInTests
     // ---- the default product is unchanged and not activated -------------------------------------------------------
 
     [Fact]
-    public void CreateDefault_BuildsExactlyTheSameNineDetectors_InTheSameOrder()
+    public void CreateDefault_BuildsExactlyTheElevenShippedDetectors_InTheSameOrder()
     {
         var field = typeof(DetectionPipeline).GetField("_detectors", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
@@ -130,7 +130,7 @@ public sealed class DetectionPipelineOptInTests
         Assert.Equal(
             [typeof(PhoneDetector), typeof(EmailDetector), typeof(ResidentRegistrationNumberDetector), typeof(CardNumberDetector),
              typeof(BankAccountNumberDetector), typeof(SecretDetector), typeof(IpAddressDetector), typeof(MacAddressDetector),
-             typeof(GpsCoordinateDetector)],
+             typeof(GpsCoordinateDetector), typeof(KoreanAddressDetector), typeof(KoreanNameDetector)],   // the last two since 0.6.1
             detectors.Select(d => d.GetType()));
         Assert.DoesNotContain(detectors, d => d.Id.Value.StartsWith("us.", StringComparison.Ordinal));
     }
