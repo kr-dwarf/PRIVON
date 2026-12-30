@@ -35,6 +35,10 @@ internal sealed class FakeDecisionPromptSurface : IDecisionPromptSurface
 
     public void Show() => ShowCallCount++;
 
+    public int WholeCopyQuestionCount { get; private set; }
+
+    public void ShowWholeCopyQuestion() => WholeCopyQuestionCount++;
+
     public void DisableProtectAction() => DisableProtectActionCallCount++;
 
     public void ShowNeutralFailure(string message)

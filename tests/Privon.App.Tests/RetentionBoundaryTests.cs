@@ -202,6 +202,7 @@ public sealed class RetentionBoundaryTests
         publisher.TryPublish(lifecycle.CurrentGeneration, "synthetic", Plan(SessionVault.MaxStoredValues + 1, 8));
 
         var prompt = Assert.Single(surfaces);
+        Assert.Equal(1, prompt.WholeCopyQuestionCount);   // it says what is being asked, and what cannot be taken back
         prompt.RaiseProtectAllRequested();
 
         Assert.Single(resolver.WholeCalls);

@@ -14,6 +14,11 @@ internal interface IDecisionPromptSurface
     /// <summary>Raised when the user clicks the single "모두 보호" action.</summary>
     event EventHandler? ProtectAllRequested;
 
+    /// <summary>0.6.0: the question is about a whole copy whose items were not kept: say so, and that a very long text cannot be undone.</summary>
+    void ShowWholeCopyQuestion()
+    {
+    }
+
     /// <summary>Raised exactly once when this surface stops being shown, however that happened --
     /// a completed Protect-All sequence closing it, a caller explicitly calling
     /// <see cref="Close"/> (e.g. because a newer scope superseded it), or the user closing it
