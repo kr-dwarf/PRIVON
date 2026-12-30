@@ -18,6 +18,30 @@ public sealed class ConnectionTests
     private const string Phone = "010-0000-4321";
     private const string Secret = "password=Zq7vN2rTk9wLm4Xs";
 
+    // 0.6.1: what the connect screen says about attachments is what has been seen with Claude Code, in both languages, and promises nothing more.
+    [Fact]
+    public void The_connect_question_names_the_one_version_seen_to_check_attachments_and_promises_no_other()
+    {
+        var before = Ui.Language;
+        try
+        {
+            Ui.Language = UiLanguage.English;
+            string english = ConnectionText.ConnectQuestion(@"C:\synthetic\settings.json");
+            Ui.Language = UiLanguage.Korean;
+            string korean = ConnectionText.ConnectQuestion(@"C:\synthetic\settings.json");
+
+            Assert.Contains("Only 2.1.358 has been seen to show them and have them blocked; with any other version, do not rely on attachments being checked.", english);
+            Assert.Contains("MultiEdit and pasting a picture into the interactive screen have not been tried.", english);
+            Assert.DoesNotContain("pasted attachments", english);
+            Assert.Contains("차단을 확인한 것은 2.1.358 하나뿐이며, 다른 버전에서는 첨부가 검사된다고 보장하지 않습니다.", korean);
+            Assert.Contains("MultiEdit과 대화 화면에 그림을 직접 붙여 넣는 경우는 시험하지 않았습니다.", korean);
+        }
+        finally
+        {
+            Ui.Language = before;
+        }
+    }
+
     private static ClipboardPrivacyProcessor Processor(ProtectionCategorySettings? settings = null, PasteLedger? ledger = null) =>
         new(new FakeTrustExceptionProvider(), settings is null ? null : new FakeProtectionCategorySettingsProvider(settings)) { PasteLedger = ledger };
 

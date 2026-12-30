@@ -1298,6 +1298,15 @@ CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub diges
 - `061co1`의 실행 파일에는 연결 화면의 새 문장("다른 버전에서는 … 보장하지 않습니다")이 **없다.** 후보와 그 뒤 head의 제품 코드 차이는 이 문장 하나다.
 - 패키지 비결정성, 간헐 실패, U+200B 미탐은 `OPEN` 유지.
 
+### 최종 배포 전 확인 (Controller 2026-12-31)
+배포 파일은 `061co1`이 아니라 병합된 `main` commit에서 새로 만든다. 그 commit과 파일로 아래를 확인하기 전에는 공개하지 않는다.
+- [ ] 그 commit의 T1이 통과했고, 연결 화면 문구 시험(`The_connect_question_names_the_one_version_seen_to_check_attachments_…`)과 약한 이름·주소의 설정 우선 시험 3건이 실행됐다.
+- [ ] 패키지의 `PRIVON.exe`에 새 문장(영어·한국어)이 들어 있고 "pasted attachments"가 없다.
+- [ ] 연결 화면이 화면 안에 다 보인다(격리 계정, 설정 폴더는 시험 폴더, **아니요**로 닫는다). `061co1`에서는 확인할 수 없다.
+- [ ] 릴리스 노트가 첨부 지원 범위, 시험한 Claude Code 버전 네 개, 폭 0 문자 사례를 그대로 적는다.
+
+공개된 0.5.1·0.6.0 릴리스 노트의 정정안은 준비했고 게시는 별도 승인이다.
+
 ### 의존성 갱신 제안
 - [#14](https://github.com/kr-dwarf/PRIVON/pull/14) `ProtectedData` 9.0.0→11.0.1: **보류.** 실행 파일에 들어가는 런타임 구성요소 변경이라 T1과 실기기 확인이 필요하다.
 - [#13](https://github.com/kr-dwarf/PRIVON/pull/13) 시험 도구 major 갱신: **보류**, 0.6.1 뒤.

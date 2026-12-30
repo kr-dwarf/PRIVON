@@ -341,8 +341,10 @@ Text copied from web pages and documents often holds no-break spaces. v0.4.8-bet
 written with them in the clear (names, identifiers and account numbers in the country packs, and some shared
 patterns). From v0.4.9-beta they are read like ordinary spaces. v0.4.8-beta and earlier could also miss a value with
 a zero-width character inside it in the U.S., U.K., Brazil, India, Canada and Australia packs; from v0.4.9-beta those
-packs read through it, as the other detectors do. Other invisible characters (a soft hyphen, a word joiner) are not
-removed by any detector.
+packs read through it, as the other detectors do. Up to v0.6.0-beta, other invisible characters (a soft hyphen, a word
+joiner) are not removed by any detector; the 0.6.1 development version (not released) reads through those two as well.
+**One case is still missed, in every version so far:** a zero-width character between a digit and the value right after
+it (`1`, zero-width space, `900101-…`) can make the value be read as part of a longer number and left as it is.
 
 ### U.S. personal information detection (optional, off by default)
 
