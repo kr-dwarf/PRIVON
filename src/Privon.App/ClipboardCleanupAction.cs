@@ -106,7 +106,7 @@ internal sealed class ClipboardCleanupAction
                 {
                     // Nothing is noted as PRIVON's own: a write that was not read back is announced by the monitor like any copy, and noting it here
                     // could make a newer copy stale.
-                    plan.KeepForUndo?.Invoke(0);
+                    plan.KeepForUndo?.Invoke(result.EmptiedSequence ?? 0);
                     return _processor.CanUndo(snapshot.Text, plan.ReplacementText) ? CleanupResult.Unconfirmed : CleanupResult.WriteFailed;
                 }
 

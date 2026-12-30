@@ -1,4 +1,5 @@
 using Privon.Core;
+using Privon.Detection.Restoration;
 
 namespace Privon.App;
 
@@ -71,10 +72,28 @@ internal sealed class ClipboardDecisionSessionPublisher : IClipboardDecisionSess
     /// type's own SCOPE_PUBLISHED doc. Never fires for a stale/failed publication.</summary>
     public event EventHandler<ClipboardDecisionScope>? ScopePublished;
 
+    /// <summary>0.6.0 (docs/lifetime.md §3): whether the values a decision is about are few and short enough to be kept while it waits -- the same bounds as
+    /// the session map.</summary>
+    internal static bool Fits(ClipboardDecisionPlan decisionPlan)
+    {
+        ArgumentNullException.ThrowIfNull(decisionPlan);
+        if (decisionPlan.Items.Count > SessionVault.MaxStoredValues) return false;
+        long characters = 0;
+        foreach (var item in decisionPlan.Items)
+        {
+            int length = item.Canonical.Value?.Length ?? 0;
+            if (length > SessionVault.MaxStoredValueLength) return false;
+            characters += length;
+        }
+
+        return characters <= SessionVault.MaxStoredCharacters;
+    }
+
     public bool TryPublish(long expectedGeneration, string currentRawText, ClipboardDecisionPlan decisionPlan)
     {
         ArgumentNullException.ThrowIfNull(currentRawText);
         ArgumentNullException.ThrowIfNull(decisionPlan);
+        if (!Fits(decisionPlan)) return false;
 
         // OUTSIDE the lifecycle lock: fresh per-session tracker, its one Observe call against the
         // exact raw text (this type's only raw-text touch point -- never stored anywhere), and the

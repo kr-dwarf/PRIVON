@@ -1261,7 +1261,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 // offered as the fallback -- exactly what the clipboard coordinator did before this revision for every such copy. Any other failure (a changed sequence or target, a mutated
                 // or unverified clipboard, a rolled-back write, Stop, a newer generation) offers nothing and is reported below as a rejected write: never as protected, never as a prompt.
                 // 0.6.0: the clipboard was changed and not confirmed (a write and its rollback may both have failed): the original stays within reach of Undo.
-                if (writeResult.ClipboardMutated) outcome.WritePlan.KeepForUndo?.Invoke(0);
+                if (writeResult.ClipboardMutated) outcome.WritePlan.KeepForUndo?.Invoke(writeResult.EmptiedSequence ?? 0);
 
                 if (finalAttempt
                     && outcome.DecisionPlan is not null
@@ -1287,6 +1287,14 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             // contracts unchanged) -- only a session-publication attempt.
             if (outcome.DecisionPlan is not null)
             {
+                // 0.6.0: too much to keep while waiting -- nothing is asked, and the copy is shown as not protected rather than as awaiting a choice.
+                if (!ClipboardDecisionSessionPublisher.Fits(outcome.DecisionPlan))
+                {
+                    Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(claimedGeneration, ClipboardDiagnosticTerminalReason.DecisionTooLarge));
+                    _notificationLifecycle.CompleteEvaluation(claimedGeneration);
+                    return ClipboardAttemptOutcome.Done;
+                }
+
                 bool published = _decisionSessionPublisher.TryPublish(claimedGeneration, snapshot.Text, outcome.DecisionPlan);
                 Diagnose(ClipboardDiagnosticEvent.DecisionSessionPublishAttempted(
                     claimedGeneration, outcome.DecisionPlan.Items.Count, published));

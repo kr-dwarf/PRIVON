@@ -339,7 +339,7 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             if (!ClipboardWriteResultClassifier.IsRewriteVerified(writeResult))
             {
                 ReportTerminal(scope, ClipboardDiagnosticTerminalReason.WriteRejected);
-                if (writeResult.ClipboardMutated) _processor.KeepForUndo(snapshot.Text, replacementText, finalAssignments);
+                if (writeResult.ClipboardMutated) _processor.KeepForUndo(snapshot.Text, replacementText, finalAssignments, writeResult.EmptiedSequence ?? 0);
                 return writeResult.ClipboardMutated
                     ? ClipboardDecisionActionResult.MutatedUnverified()
                     : ClipboardDecisionActionResult.WriteFailed();

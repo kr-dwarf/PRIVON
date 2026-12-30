@@ -67,6 +67,7 @@ internal sealed class LifetimeUiCoordinator : IDisposable
     private readonly Func<ILifetimeWindow> _windowFactory;
     private ILifetimeWindow? _window;
     private bool _disposed;
+    private bool _asking;
 
     public LifetimeUiCoordinator(
         ILifetimeTraySurface tray, LifetimeActions actions, ResidualReminder? reminder, IDispatcherScheduler scheduler, Func<ILifetimeWindow> windowFactory)
@@ -123,7 +124,9 @@ internal sealed class LifetimeUiCoordinator : IDisposable
         }, Ui.T("The records could not be deleted.", "기록을 지우지 못했습니다."));
         window.ReplaceClipboardRequested += async (_, _) =>
         {
-            var message = LifetimePresenter.Cleanup(await ReplaceAsync());
+            var result = await ReplaceAsync();
+            if (result == CleanupResult.Cancelled) return;
+            var message = LifetimePresenter.Cleanup(result);
             _scheduler.Post(() => Render(message));
         };
 
@@ -136,6 +139,7 @@ internal sealed class LifetimeUiCoordinator : IDisposable
     {
         if (_disposed) return;
         var result = await ReplaceAsync();
+        if (result == CleanupResult.Cancelled) return;
         _scheduler.Post(() =>
         {
             if (!_disposed) _tray.ShowNotice(LifetimePresenter.Cleanup(result), warning: result is CleanupResult.WriteFailed or CleanupResult.ClipboardUnavailable
@@ -145,7 +149,23 @@ internal sealed class LifetimeUiCoordinator : IDisposable
 
     private async Task<CleanupResult> ReplaceAsync()
     {
-        try { return await _actions.ReplaceClipboard(0); }
+        try
+        {
+            if (_asking) return CleanupResult.Cancelled;   // one question at a time
+            // what the user is asked about is what is there now, not what is there when they answer
+            uint asked = _actions.ClipboardSequence();
+            _asking = true;
+            try
+            {
+                if (!_actions.ConfirmReplace()) return CleanupResult.Cancelled;
+            }
+            finally
+            {
+                _asking = false;
+            }
+
+            return await _actions.ReplaceClipboard(asked);
+        }
         catch { return CleanupResult.WriteFailed; }
     }
 

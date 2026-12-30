@@ -605,6 +605,8 @@ internal sealed class PrivonAppComposition : IDisposable
             copies.Delete,
             async asked =>
             {
+                // copied again while the question was open: that newer copy was not asked about
+                if (asked != 0 && _monitor.CurrentSequenceNumber != asked) return CleanupResult.WriteFailed;
                 // PRIVON's own restored copy carries the leave-alone marks: it is taken back first, so that it is not reported as another program's.
                 bool heldCopy = restoration.HoldsCopy;
                 if (heldCopy) await restoration.TakeBackAsync().ConfigureAwait(false);
@@ -612,8 +614,10 @@ internal sealed class PrivonAppComposition : IDisposable
                 // the take-back changed the clipboard: it is not said to have been left as it was (only when the copy is really gone)
                 return ClipboardCleanupAction.AfterTakeBack(heldCopy, restoration.HoldsCopy, result);
             },
-            () => true,
-            () => 0,
+            () => System.Windows.MessageBox.Show(
+                LifetimePresenter.ConfirmReplace, "PRIVON", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning,
+                System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes,
+            () => _monitor.CurrentSequenceNumber,
             restoration.ForgetAll,
             () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:clipboard") { UseShellExecute = true })?.Dispose(),
             () => restoration.HoldsCopy);
@@ -918,9 +922,13 @@ internal sealed class PrivonAppComposition : IDisposable
         _sessionLockNotification.Suspending += OnSuspending;
     }
 
-    internal static void DropPendingDecisionWhenSessionEnds(Privon.Detection.Restoration.SessionVault vault, ClipboardDecisionScopeLifecycle lifecycle)
-    {
-    }
+    // 0.6.0 (docs/lifetime.md §3): the values a decision waits on are session values too. "Forget now", the idle limit, the longest a session may last and a
+    // lock drop them; the clipboard is looked at afresh the next time a supported app comes to the front.
+    internal static void DropPendingDecisionWhenSessionEnds(Privon.Detection.Restoration.SessionVault vault, ClipboardDecisionScopeLifecycle lifecycle) =>
+        vault.Ended += (_, _) =>
+        {
+            if (lifecycle.HasActiveScope) lifecycle.Reset();
+        };
 
     // 0.6.0 (docs/lifetime.md §4): the computer is about to sleep. The session memory is already dropped (Locked); give the take-back of a copy of original
     // values a moment before it does. What could not be taken back is retried when the computer wakes.

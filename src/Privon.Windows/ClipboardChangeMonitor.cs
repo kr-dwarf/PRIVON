@@ -149,6 +149,9 @@ public sealed class ClipboardChangeMonitor : IDisposable
     // reset, never shared with any other component -- see ClipboardWriteDiagnosticEvent's own doc.
     private long _writeDiagnosticCounter;
 
+    // 0.6.0, owner thread only: the write under way emptied the clipboard and could not put anything back.
+    private bool _leftEmpty;
+
     // ExpectedTarget is null for the internal, target-agnostic primitive (STEP3-era mechanics
     // tests) and non-null for every request that came in through a public guarded overload --
     // one queue, one item shape, no duplicated marshaling machinery (Phase 3A.5 STEP4
@@ -448,7 +451,8 @@ public sealed class ClipboardChangeMonitor : IDisposable
 
     /// <summary>
     /// 0.6.0 (docs/lifetime.md §5): the same private copy, only into a clipboard that holds nothing at all -- for an original whose write and rollback both
-    /// failed. Anything on the clipboard, in any format, refuses it, so no copy is ever written over and there is nothing to roll back.
+    /// failed. Only the empty clipboard that failure left (<paramref name="emptiedSequence"/>, from the write's result): one emptied later, by the user or by
+    /// another program, has another number. Anything on it, in any format, refuses it too, so no copy is ever written over and there is nothing to roll back.
     /// </summary>
     public Task<ClipboardWriteResult> WritePrivateTextIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, uint emptiedSequence, string text, Guid owner)
     {
@@ -457,8 +461,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
         if (!IsValidExpectedTarget(expectedTarget))
             return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.InvalidExpectedTarget, mutated: false));
 
-        return ValidateAndEnqueueWrite(
-            expectedTarget, _native.GetClipboardSequenceNumber(), text, authorizationFreshness: null, owner, intoEmpty: true);
+        return ValidateAndEnqueueWrite(expectedTarget, emptiedSequence, text, authorizationFreshness: null, owner, intoEmpty: true);
     }
 
     /// <summary>
@@ -1160,17 +1163,24 @@ public sealed class ClipboardChangeMonitor : IDisposable
             return ClipboardWriteResult.Failure(freeOutcome, mutated: false, freeErr);
         }
 
+        _leftEmpty = false;
         var (outcome, mutated, writeSequence, mutationError) = MutateWhileClipboardOpen(writeId, expectedSequence, expectedTarget, hGlobal, authorizationFreshness, formats, intoEmpty);
 
         // FAILURE_PRECEDENCE (mirrors ExecuteRead/Phase 3A.4 STEP3.1): a CloseClipboard failure
         // overrides whatever the mutation body determined -- Success included -- but the already-
         // determined `mutated` flag (and any hGlobal ownership decision already made inside
         // MutateWhileClipboardOpen) is preserved exactly as-is.
-        if (!_textNative.CloseClipboard(out int closeError))
-            return ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated, closeError);
+        bool closed = _textNative.CloseClipboard(out int closeError);
+
+        // Read after the close, so that whatever closing adds is counted: a later change -- a copy, or emptying it -- gives another number.
+        uint emptied = _leftEmpty ? _native.GetClipboardSequenceNumber() : 0;
+        uint? emptiedSequence = emptied == 0 ? null : emptied;
+
+        if (!closed)
+            return ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated, closeError) with { EmptiedSequence = emptiedSequence };
 
         if (outcome != ClipboardWriteOutcome.Success)
-            return ClipboardWriteResult.Failure(outcome, mutated, mutationError);
+            return ClipboardWriteResult.Failure(outcome, mutated, mutationError) with { EmptiedSequence = emptiedSequence };
 
         // WRITE_SEQUENCE_CAPTURE: writeSequence was captured while the clipboard was still open,
         // immediately after SetClipboardData succeeded -- never after this CloseClipboard call --
@@ -1804,6 +1814,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
                 }
                 else
                 {
+                    _leftEmpty = true;
                     // S3: the restoration's own failure is the more recent, more diagnostically
                     // relevant reason -- it is the primary reported error unless the SUBSEQUENT
                     // rollback-cleanup attempt itself also fails, in which case that failure

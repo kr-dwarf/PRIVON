@@ -62,14 +62,20 @@ internal static class LifetimePresenter
         : Ui.T("The clipboard holds personal information copied outside an AI app.",
             "AI 앱 밖에서 복사한 개인정보가 클립보드에 있습니다.");
 
+    /// <summary>Asked before the clipboard is replaced: what else the copy carries is lost, and Undo brings back the text only.</summary>
+    public static string ConfirmReplace => Ui.T(
+        "Replace the text on the clipboard with protected text?\n\nOnly the text stays. Formatting, pictures and other content of this copy are removed and cannot be brought back.",
+        "클립보드의 글을 보호본으로 바꿀까요?\n\n글만 남습니다. 이 복사의 서식·그림 등은 사라지며 되살릴 수 없습니다.");
+
     public static string Cleanup(CleanupResult result) => result switch
     {
+        CleanupResult.Cancelled => string.Empty,
         CleanupResult.Replaced => Ui.T("The clipboard now holds the protected text, without formatting or pictures. You can undo the text for 10 minutes.",
             "클립보드를 보호본으로 바꿨습니다. 서식과 그림은 남지 않습니다. 글은 10분 안에 되돌릴 수 있습니다."),
         CleanupResult.ReplacedWithoutUndo => Ui.T("The clipboard now holds the protected text. The original was not kept, so this cannot be undone.",
             "클립보드를 보호본으로 바꿨습니다. 원래 글은 보관하지 않아 되돌릴 수 없습니다."),
-        CleanupResult.Unconfirmed => Ui.T("The clipboard was changed but could not be checked. Look before you paste. The original is kept for 10 minutes; \"Undo last protection\" brings it back while the clipboard holds the protected text or nothing.",
-            "클립보드를 바꿨지만 확인하지 못했습니다. 붙여 넣기 전에 내용을 보세요. 원문은 10분 동안 보관하며, 클립보드에 보호본이 있거나 비어 있으면 \"마지막 보호 되돌리기\"로 되살릴 수 있습니다."),
+        CleanupResult.Unconfirmed => Ui.T("The clipboard was changed but could not be checked. Look before you paste. The original is kept for 10 minutes; \"Undo last protection\" brings it back while the clipboard holds the protected text, or is still empty from a failed replacement.",
+            "클립보드를 바꿨지만 확인하지 못했습니다. 붙여 넣기 전에 내용을 보세요. 원문은 10분 동안 보관하며, 클립보드에 보호본이 있거나, 바꾸기에 실패해 비어 있는 그대로이면 \"마지막 보호 되돌리기\"로 되살릴 수 있습니다."),
         CleanupResult.TooLongToUndo => Ui.T("The copied text is too long to be kept for Undo, so it was not changed.",
             "복사한 글이 되돌리기에 보관할 수 있는 길이를 넘어 바꾸지 않았습니다."),
         CleanupResult.RestoredCopyTakenBack => Ui.T("PRIVON's restored copy with your values is no longer on the clipboard.",

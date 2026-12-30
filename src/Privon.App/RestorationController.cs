@@ -196,12 +196,13 @@ internal sealed class RestorationController : IDisposable
             if (!IsOwnWindow(target)) return RestorationResult.NotInFront;
 
             long session = Interlocked.Read(ref _endedSessions);
-            if (!_vault.TryGetLastProtection(out var original, out var written)) return RestorationResult.NothingToUndo;
+            if (!_vault.TryGetLastProtection(out var original, out var written, out uint emptied)) return RestorationResult.NothingToUndo;
             if (await ReadAsync(target).ConfigureAwait(false) is not { } snapshot)
             {
-                // Nothing readable. A write and its rollback that both failed leave the clipboard empty: the original may go back there, and only there
-                // (the write refuses a clipboard that holds anything).
-                return await WriteOriginalsAsync(owner => _clipboard.WriteIfEmptyAsync(target, 0, original, owner), original, written, session,
+                // Nothing readable. Only when the last write failed and left the clipboard empty may the original go back there -- into that same empty
+                // clipboard: a copy, or an emptying since then, refuses it.
+                if (emptied == 0) return RestorationResult.ClipboardUnavailable;
+                return await WriteOriginalsAsync(owner => _clipboard.WriteIfEmptyAsync(target, emptied, original, owner), original, written, session,
                     untouched: RestorationResult.ClipboardUnavailable).ConfigureAwait(false);
             }
 

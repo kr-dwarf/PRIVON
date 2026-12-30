@@ -53,7 +53,7 @@ public sealed class SessionVault
     private readonly HashSet<(PiiType Type, int Number)> _notKept = [];
     private int _storedCharacters;
     private readonly List<(UserValueKind Kind, string Value)> _userValues = [];
-    private (string Original, string Written, DateTimeOffset At)? _last;
+    private (string Original, string Written, DateTimeOffset At, uint Emptied)? _last;
     private string _session;
     private DateTimeOffset _used;
     private DateTimeOffset _started;
@@ -192,7 +192,7 @@ public sealed class SessionVault
     /// read back, so that the original can still be taken back: only those tokens can be restored, and it is what Undo takes back. A write made
     /// with the letters of a session that has since ended records nothing.
     /// </summary>
-    public void RecordWrite(string rawText, string written, IReadOnlyList<AliasAssignment> assignments)
+    public void RecordWrite(string rawText, string written, IReadOnlyList<AliasAssignment> assignments, uint emptiedSequence = 0)
     {
         ArgumentNullException.ThrowIfNull(rawText);
         ArgumentNullException.ThrowIfNull(written);
@@ -201,16 +201,16 @@ public sealed class SessionVault
         lock (_gate)
         {
             ended = ExpireLocked();
-            if (assignments.Any(assignment => assignment.Alias?.Session == _session)) Remember(rawText, written, assignments);
+            if (assignments.Any(assignment => assignment.Alias?.Session == _session)) Remember(rawText, written, assignments, emptiedSequence);
         }
 
         RaiseIf(ended);
     }
 
-    private void Remember(string rawText, string written, IReadOnlyList<AliasAssignment> assignments)
+    private void Remember(string rawText, string written, IReadOnlyList<AliasAssignment> assignments, uint emptiedSequence)
     {
         Hold();
-        _last = rawText.Length <= MaxUndoLength ? (rawText, written, _used) : null;
+        _last = rawText.Length <= MaxUndoLength ? (rawText, written, _used, emptiedSequence) : null;
         foreach (var assignment in assignments)
         {
             if (assignment.Alias is not { } alias || alias.Session != _session) continue;
@@ -444,19 +444,15 @@ public sealed class SessionVault
     /// <summary>0.6.0: also the clipboard sequence of the empty clipboard a failed write left, 0 when there is none.</summary>
     public bool TryGetLastProtection(out string original, out string written, out uint emptiedSequence)
     {
-        emptiedSequence = 0;
-        return TryGetLastProtection(out original, out written);
-    }
-
-    public bool TryGetLastProtection(out string original, out string written)
-    {
         ExpireIfIdle();
         lock (_gate)
         {
-            (original, written) = _last is { } last ? (last.Original, last.Written) : (string.Empty, string.Empty);
+            (original, written, emptiedSequence) = _last is { } last ? (last.Original, last.Written, last.Emptied) : (string.Empty, string.Empty, 0u);
             return _last is not null;
         }
     }
+
+    public bool TryGetLastProtection(out string original, out string written) => TryGetLastProtection(out original, out written, out _);
 
     /// <summary>
     /// True when the session was over and has been ended: the idle limit or the absolute limit had passed, or the clock was set back so far that they may

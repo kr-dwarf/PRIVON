@@ -205,13 +205,15 @@ internal sealed class DecisionPromptCoordinator : IDisposable
         var protectAllInFlight = false;
 
         surface.Closed += (_, _) => OnSurfaceClosed(surface);
+        // The prompt's own handler keeps the decision only while it is alive (released below when it ended during an attempt).
+        ClipboardDecisionScope? held = scope;
         surface.ProtectAllRequested += (_, _) =>
         {
             // Double-action prevention (Phase 3C STEP40 instruction): guarded here, on this
             // per-surface closure-captured flag, rather than relying solely on a real WPF button's
             // own disabled-state click suppression (which a fake surface would not otherwise
             // exercise).
-            if (protectAllInFlight) return;
+            if (protectAllInFlight || held is not { } pending) return;
             protectAllInFlight = true;
             lock (_gate)
             {
@@ -223,7 +225,7 @@ internal sealed class DecisionPromptCoordinator : IDisposable
             var promptContext = originalTarget is { } original ? BuildPromptContext(original, SafeCaptureInvocation(surface)) : null;
 
             surface.DisableProtectAction();
-            _ = RunProtectAllAsync(scope, surface, promptContext);
+            _ = RunProtectAllAsync(pending, surface, promptContext, () => held = null);
         };
 
         lock (_gate)
@@ -304,7 +306,8 @@ internal sealed class DecisionPromptCoordinator : IDisposable
         return null;
     }
 
-    private async Task RunProtectAllAsync(ClipboardDecisionScope scope, IDecisionPromptSurface surface, DecisionPromptForegroundContext? promptContext)
+    private async Task RunProtectAllAsync(
+        ClipboardDecisionScope scope, IDecisionPromptSurface surface, DecisionPromptForegroundContext? promptContext, Action release)
     {
         try
         {
@@ -345,9 +348,16 @@ internal sealed class DecisionPromptCoordinator : IDisposable
         finally
         {
             // the attempt is over (its Close / failure message is already queued ahead of anything a later scope end can queue)
+            // 0.6.0: a decision that ended while its attempt ran (forget now, a limit, a newer copy) is let go; the window keeps only its message.
+            bool ended = !_lifecycle.IsActive(scope);
+            if (ended) release();
             lock (_gate)
             {
-                if (ReferenceEquals(_currentSurface, surface)) _attemptRunning = false;
+                if (ReferenceEquals(_currentSurface, surface))
+                {
+                    _attemptRunning = false;
+                    if (ended) _currentScope = null;
+                }
             }
         }
     }

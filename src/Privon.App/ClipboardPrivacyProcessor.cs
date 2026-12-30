@@ -241,13 +241,13 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         KeepForUndo(rawText, writtenText, assignments);
     }
 
-    /// <summary>0.6.0: keeps the pair for Undo without saying that the write happened.</summary>
-    internal void KeepForUndo(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments)
+    /// <summary>0.6.0: keeps the pair for Undo without saying that the write happened. <paramref name="emptiedSequence"/>: the write left the clipboard empty.</summary>
+    internal void KeepForUndo(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments, uint emptiedSequence = 0)
     {
         if (_vault is null) return;
         try
         {
-            _vault.RecordWrite(rawText, writtenText, assignments);
+            _vault.RecordWrite(rawText, writtenText, assignments, emptiedSequence);
         }
         catch
         {
@@ -258,7 +258,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
 
     private ClipboardWritePlan Plan(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments, string? policy = null) =>
         new(writtenText, _vault is null && PasteLedger is null ? null : () => ConfirmWritten(rawText, writtenText, assignments, policy),
-            _vault is null ? null : _ => KeepForUndo(rawText, writtenText, assignments));
+            _vault is null ? null : emptied => KeepForUndo(rawText, writtenText, assignments, emptied));
 
     /// <summary>0.6.0: whether the session really holds this pair for Undo, so that nothing is promised that is not there.</summary>
     internal bool CanUndo(string original, string written) =>
