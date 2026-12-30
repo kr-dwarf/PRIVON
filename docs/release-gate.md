@@ -1106,6 +1106,15 @@ RED `78303f0` 3회차; 알림 1 기대, 0). 0.4.1부터의 시험이 트레이�
 병합: PR #46 → main `22fe314`(트리 = 승인 head `737ddb6`), main CI·T1·CodeQL 성공. 패키지 대상 버전 표기는 `0.6.0-beta`. README 두 언어를 이 버전에
 맞췄다. 공개 승인 전이며, 위 `NOT_RUN`·OPEN·HOLD는 그대로다.
 
+### 0.6.0-beta 공개 (2026-12-30)
+- 병합: PR #46 → `22fe314`, 문서 PR #47 → `3b663c31c770c3237ee91afdb5f51973a7e521a7`(main CI·관리 시험·CodeQL 성공). `src`·`extension`·`third-party`·`LICENSE`·`tests`는 QA commit
+  `181b99d`와 동일하고 문서만 다르다.
+- Controller 공개 승인. [v0.6.0-beta](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.6.0-beta) pre-release, 2026-12-30T08:51:29Z, tag →
+  `3b663c3`. ZIP 69,972,107 bytes, SHA-256 `72d61443d7de8f09cd935b77a1c9dcaf718af89ba07ca62697c69caa41f5a9f1`, ProductVersion `0.6.0-beta+3b663c3…`, 12개 파일(QA
+  후보 060co4와 `PRIVON.exe`만 다름). 공개 뒤 로그인 없이 다시 내려받아 대조했다.
+- 확장 0.3.3·0.5.1은 게시하지 않았다. 게시 확장 0.3.2와의 웹 복사 한계는 남는다.
+- 공개 ZIP의 실기기 실행은 `NOT_RUN`. 위의 미검증 항목과 OPEN/HOLD는 유지한다.
+
 ### §15 #11 수명 — 확인 범위 (판정은 Controller)
 | 끝 사건·수명 | 실기기 | 자동 시험 |
 |---|---|---|
