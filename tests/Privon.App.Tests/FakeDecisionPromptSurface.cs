@@ -6,7 +6,7 @@ namespace Privon.App.Tests;
 // drive the single "모두 보호" action and observe Show/DisableProtectAction/ShowNeutralFailure/Close
 // without ever constructing a real DecisionPromptWindow (which requires a live WPF Dispatcher/STA
 // thread). No mocking framework -- hand-written, matching every other Fake* in this project.
-internal sealed class FakeDecisionPromptSurface : IDecisionPromptSurface
+internal sealed class FakeDecisionPromptSurface : IDecisionPromptSurface, IWholeCopyQuestionSurface
 {
     public int ShowCallCount { get; private set; }
     public int CloseCallCount { get; private set; }
