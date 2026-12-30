@@ -349,14 +349,15 @@ internal sealed class DecisionPromptCoordinator : IDisposable
         {
             // the attempt is over (its Close / failure message is already queued ahead of anything a later scope end can queue)
             // 0.6.0: a decision that ended while its attempt ran (forget now, a limit, a newer copy) is let go; the window keeps only its message.
-            bool ended = !_lifecycle.IsActive(scope);
-            if (ended) release();
+            // Asked after the attempt is marked over, under the same lock: an end that came before this is seen here, one after it closes the window.
             lock (_gate)
             {
-                if (ReferenceEquals(_currentSurface, surface))
+                bool current = ReferenceEquals(_currentSurface, surface);
+                if (current) _attemptRunning = false;
+                if (!_lifecycle.IsActive(scope))
                 {
-                    _attemptRunning = false;
-                    if (ended) _currentScope = null;
+                    release();
+                    if (current) _currentScope = null;
                 }
             }
         }

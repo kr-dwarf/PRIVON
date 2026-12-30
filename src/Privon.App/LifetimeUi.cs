@@ -143,7 +143,7 @@ internal sealed class LifetimeUiCoordinator : IDisposable
         _scheduler.Post(() =>
         {
             if (!_disposed) _tray.ShowNotice(LifetimePresenter.Cleanup(result), warning: result is CleanupResult.WriteFailed or CleanupResult.ClipboardUnavailable
-                or CleanupResult.Unconfirmed or CleanupResult.ReplacedWithoutUndo);
+                or CleanupResult.ClipboardChanged or CleanupResult.Unconfirmed or CleanupResult.ReplacedWithoutUndo);
         });
     }
 

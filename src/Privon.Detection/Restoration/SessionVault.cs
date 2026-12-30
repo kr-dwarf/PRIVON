@@ -58,6 +58,7 @@ public sealed class SessionVault
     private DateTimeOffset _used;
     private DateTimeOffset _started;
     private bool _holdsSomething;
+    private long _ends;
 
     public SessionVault() : this(new SteadyClock().Now, SessionLetters.Next) { }
 
@@ -453,11 +454,18 @@ public sealed class SessionVault
     }
 
     /// <summary>0.6.0: how many sessions have ended. A decision evaluated before an end is not kept after it.</summary>
-    public long Ends => 0;
+    public long Ends
+    {
+        get { lock (_gate) return _ends; }
+    }
 
     /// <summary>0.6.0: a write of the kept original left the clipboard empty: the recovery is for that empty clipboard now.</summary>
     public void NoteEmptied(uint emptiedSequence)
     {
+        lock (_gate)
+        {
+            if (_last is { } last) _last = last with { Emptied = emptiedSequence };
+        }
     }
 
     public bool TryGetLastProtection(out string original, out string written) => TryGetLastProtection(out original, out written, out _);
@@ -529,6 +537,7 @@ public sealed class SessionVault
 
     private void DiscardLocked()
     {
+        _ends++;
         var previous = _session;
         _numbering = NewNumbering();
         _values.Clear();

@@ -265,12 +265,21 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         _vault is not null && _vault.TryGetLastProtection(out var keptOriginal, out var keptWritten)
         && string.Equals(keptOriginal, original, StringComparison.Ordinal) && string.Equals(keptWritten, written, StringComparison.Ordinal);
 
+    // 0.6.0: the session this look belongs to, taken before it starts (what is over already is ended first, so the look never refuses itself).
+    private long? SessionEndsNow()
+    {
+        if (_vault is null) return null;
+        _vault.ExpireIfIdle();
+        return _vault.Ends;
+    }
+
     public ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
+        var sessionEnds = SessionEndsNow();
         var language = CurrentReplacementLanguage();
         var policy = PasteLedger?.Policy();
         var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
-        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: false, language, policy);
+        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: false, language, policy, sessionEnds);
     }
 
     /// <summary>
@@ -282,10 +291,11 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     /// </summary>
     public ClipboardPrivacyProcessingOutcome ProcessWithAutoProtect(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
     {
+        var sessionEnds = SessionEndsNow();
         var language = CurrentReplacementLanguage();
         var policy = PasteLedger?.Policy();
         var (result, assignments) = ProcessWithAssignments(expectedTarget, snapshot, language);
-        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true, language, policy);
+        return BuildOutcome(result, assignments, snapshot, autoProtectLevel3: true, language, policy, sessionEnds);
     }
 
     /// <summary>
@@ -312,7 +322,8 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     }
 
     private ClipboardPrivacyProcessingOutcome BuildOutcome(
-        ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3, ReplacementLanguage language, string? policy)
+        ClipboardPrivacyProcessingResult result, IReadOnlyList<AliasAssignment>? assignments, ClipboardTextSnapshot snapshot, bool autoProtectLevel3, ReplacementLanguage language,
+        string? policy, long? sessionEnds)
     {
         // NEEDSDECISION_BLOCKS_REPLACEMENT (frozen): any NeedsDecision candidate blocks
         // AliasReplacer entirely -- this attempt yields a DecisionPlan for the candidates that
@@ -323,7 +334,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
 
         if (result.NeedsDecisionCount > 0)
         {
-            var decisionPlan = BuildDecisionPlan(assignments!);
+            var decisionPlan = new ClipboardDecisionPlan(BuildDecisionPlan(assignments!).Items) { SessionEnds = sessionEnds };
             if (autoProtectLevel3 && TryBuildAutoProtectPlan(snapshot.Text, assignments!, language, policy, out var autoProtectPlan))
                 return new ClipboardPrivacyProcessingOutcome(result, autoProtectPlan, decisionPlan);
 

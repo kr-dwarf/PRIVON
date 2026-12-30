@@ -70,6 +70,8 @@ internal static class LifetimePresenter
     public static string Cleanup(CleanupResult result) => result switch
     {
         CleanupResult.Cancelled => string.Empty,
+        CleanupResult.ClipboardChanged => Ui.T("The clipboard changed meanwhile, so nothing was replaced. Try again.",
+            "그사이 클립보드 내용이 바뀌어 바꾸지 않았습니다. 다시 눌러 주세요."),
         CleanupResult.Replaced => Ui.T("The clipboard now holds the protected text, without formatting or pictures. You can undo the text for 10 minutes.",
             "클립보드를 보호본으로 바꿨습니다. 서식과 그림은 남지 않습니다. 글은 10분 안에 되돌릴 수 있습니다."),
         CleanupResult.ReplacedWithoutUndo => Ui.T("The clipboard now holds the protected text. The original was not kept, so this cannot be undone.",

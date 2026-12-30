@@ -606,11 +606,12 @@ internal sealed class PrivonAppComposition : IDisposable
             async asked =>
             {
                 // copied again while the question was open: that newer copy was not asked about
-                if (asked != 0 && _monitor.CurrentSequenceNumber != asked) return CleanupResult.WriteFailed;
+                if (!ClipboardCleanupAction.StillAsked(asked, _monitor.CurrentSequenceNumber)) return CleanupResult.ClipboardChanged;
                 // PRIVON's own restored copy carries the leave-alone marks: it is taken back first, so that it is not reported as another program's.
                 bool heldCopy = restoration.HoldsCopy;
                 if (heldCopy) await restoration.TakeBackAsync().ConfigureAwait(false);
-                var result = await cleanup.ReplaceWithProtectedAsync().ConfigureAwait(false);
+                // without a take-back the content asked about is named; after one, what is there now is
+                var result = await cleanup.ReplaceWithProtectedAsync(heldCopy ? 0 : asked).ConfigureAwait(false);
                 // the take-back changed the clipboard: it is not said to have been left as it was (only when the copy is really gone)
                 return ClipboardCleanupAction.AfterTakeBack(heldCopy, restoration.HoldsCopy, result);
             },
@@ -833,7 +834,8 @@ internal sealed class PrivonAppComposition : IDisposable
 
         _verifier = new ClipboardComposerVerifier(_lifecycle, composerReadTransport, _operationGate);
 
-        _sessionPublisher = new ClipboardDecisionSessionPublisher(_lifecycle);
+        var sessionValues = _sessionVault!;
+        _sessionPublisher = new ClipboardDecisionSessionPublisher(_lifecycle, () => sessionValues.Ends);
 
         // PUBLIC_DIAGNOSTIC_DEFAULT_OFF (STEP43.1): FileClipboardDiagnosticRecorder is now
         // constructed -- and _monitor.DiagnosticObserved/WriteDiagnosticObserved are now

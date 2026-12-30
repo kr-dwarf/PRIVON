@@ -203,12 +203,13 @@ internal sealed class RestorationController : IDisposable
                 // clipboard: a copy, or an emptying since then, refuses it.
                 if (emptied == 0) return RestorationResult.ClipboardUnavailable;
                 return await WriteOriginalsAsync(owner => _clipboard.WriteIfEmptyAsync(target, emptied, original, owner), original, written, session,
-                    untouched: RestorationResult.ClipboardUnavailable).ConfigureAwait(false);
+                    untouched: RestorationResult.ClipboardUnavailable, leftEmpty: _vault.NoteEmptied).ConfigureAwait(false);
             }
 
             if (!string.Equals(WithoutOwnCopy(snapshot.Text), written, StringComparison.Ordinal)) return RestorationResult.ClipboardNoLongerProtected;
 
-            return await WriteOriginalsAsync(owner => _clipboard.WriteAsync(target, snapshot.SequenceNumber, original, owner), original, written, session)
+            return await WriteOriginalsAsync(owner => _clipboard.WriteAsync(target, snapshot.SequenceNumber, original, owner), original, written, session,
+                    leftEmpty: _vault.NoteEmptied)
                 .ConfigureAwait(false);
         }
         finally
@@ -296,11 +297,13 @@ internal sealed class RestorationController : IDisposable
     // untouched: what to say when the write changed nothing.
     private async Task<RestorationResult> WriteOriginalsAsync(
         Func<Guid, Task<ClipboardWriteResult>> write, string originals, string replacement, long session,
-        RestorationResult untouched = RestorationResult.WriteFailed)
+        RestorationResult untouched = RestorationResult.WriteFailed, Action<uint>? leftEmpty = null)
     {
         var owner = Guid.NewGuid();
         // An earlier copy stays tracked until this write is known to have changed the clipboard.
         var result = await write(owner).ConfigureAwait(false);
+        // This write is now the one that left the clipboard empty, if it did: the kept original can be tried again into that state.
+        if (result.EmptiedSequence is { } nowEmpty) leftEmpty?.Invoke(nowEmpty);
         if (!ClipboardWriteResultClassifier.IsRewriteVerified(result))
         {
             // Whatever part of it did reach the clipboard is taken back at once.

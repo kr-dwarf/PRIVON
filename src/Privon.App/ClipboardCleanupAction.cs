@@ -73,12 +73,12 @@ internal sealed class ClipboardCleanupAction
     }
 
     /// <summary>Whether the clipboard still is what the user was asked about; an unknown number proves nothing.</summary>
-    internal static bool StillAsked(uint asked, uint current) => true;
+    internal static bool StillAsked(uint asked, uint current) => asked != 0 && asked == current;
 
     public async Task<CleanupResult> ReplaceWithProtectedAsync(uint asked = 0)
     {
         // What the user asked about is what is on the clipboard now, not what may be there once the gate is free. 0: not known.
-        uint atRequest = _currentSequence?.Invoke() ?? 0;
+        uint atRequest = asked != 0 ? asked : _currentSequence?.Invoke() ?? 0;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {

@@ -1883,6 +1883,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
             || !((formats is null || TryPlacePrivateFormats(formats, out error)) && _textNative.TrySetClipboardData(hGlobal, out error)))
         {
             _textNative.EmptyClipboard(out _);
+            _leftEmpty = true;   // still the failed write's empty clipboard, under a new number: it can be tried again
             var (freeOutcome, freeErr) = FreeOwnedHGlobal(hGlobal, ClipboardWriteOutcome.NativeFailure, error);
             return (freeOutcome, false, 0, freeErr);
         }
