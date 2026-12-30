@@ -20,7 +20,7 @@ for (const name of Object.keys(process.env)) {
 const PHONE = "010-0000-5101";
 
 let requests = [];
-let toolToCall = null;
+let toolSteps = [];   // the tool calls the stand-in asks for, one after each result
 
 function events(blocks, stopReason) {
   const out = [];
@@ -41,6 +41,8 @@ function events(blocks, stopReason) {
   return out.join("");
 }
 
+const modelCallsOf = (list) => list.filter((r) => r.url.startsWith("/v1/messages") && !r.url.includes("count_tokens")).length;
+
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on("data", (c) => chunks.push(c));
@@ -54,10 +56,11 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify({ input_tokens: 1 }));
       return;
     }
-    const offered = (body.tools || []).some((t) => toolToCall && t.name === toolToCall.name);
-    const answered = JSON.stringify(body.messages || []).includes('"tool_result"');
-    const blocks = offered && !answered
-      ? [{ type: "tool_use", id: "toolu_1", name: toolToCall.name, input: toolToCall.input }]
+    const done = JSON.stringify(body.messages || []).split('"type":"tool_result"').length - 1;
+    const next = toolSteps[done];
+    const offered = next && (body.tools || []).some((t) => t.name === next.name);
+    const blocks = offered
+      ? [{ type: "tool_use", id: `toolu_${done + 1}`, name: next.name, input: next.input }]
       : [{ type: "text", text: "ok" }];
     const stop = blocks[0].type === "tool_use" ? "tool_use" : "end_turn";
     if (body.stream) {
@@ -72,9 +75,10 @@ const server = http.createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-function runClaude(args, cwd, env) {
+function runClaude(args, cwd, env, input) {
   return new Promise((resolve) => {
-    const child = spawn(claude, args, { cwd, env, shell: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(claude, args, { cwd, env, shell: true, stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
+    if (input) child.stdin.end(input);
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
@@ -100,13 +104,20 @@ const version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(claude, ["--version"], { sh
 const hasMentionSetting = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= 299)));
 console.log(`Claude Code ${version.join(".")}, "@" setting ${hasMentionSetting ? "available" : "not available"}`);
 
-async function scenario(name, { prompt, tool, connected = true, mentionsViaTools = true, mode, wantLeak = false, blocks }) {
+// content: a whole user message (text and attachments) given on standard input instead of a prompt argument. marker: what "leaked" looks for.
+// untouched: a file of the project whose bytes are compared afterwards ("changed").
+async function scenario(name, { prompt, content, tool, connected = true, mentionsViaTools = true, mode, wantLeak = false, blocks, marker = PHONE, watch, wantChange, extraEnv }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "privon-conf-"));
   const project = path.join(root, "project");
   const config = path.join(root, "config");
   fs.mkdirSync(project, { recursive: true });
   fs.mkdirSync(config, { recursive: true });
   fs.writeFileSync(path.join(project, "people.csv"), `name,phone\r\nkim,${PHONE}\r\n`);
+  fs.writeFileSync(path.join(project, "notes.txt"), "the build finished\n");
+  fs.writeFileSync(path.join(project, "book.ipynb"), JSON.stringify({
+    cells: [{ cell_type: "code", id: "c1", metadata: {}, source: ["x = 1"], outputs: [], execution_count: null }],
+    metadata: {}, nbformat: 4, nbformat_minor: 5,
+  }));
   const settings = path.join(config, "settings.json");
   if (connected) {
     const written = spawnSync(hookExe, ["connect", settings]);
@@ -121,7 +132,9 @@ async function scenario(name, { prompt, tool, connected = true, mentionsViaTools
   }
 
   requests = [];
-  toolToCall = tool ? { name: tool.name, input: tool.input(project) } : null;
+  const steps = tool ? [tool].flat() : [];
+  toolSteps = steps.map((step) => ({ name: step.name, input: step.input(project) }));
+  const before = watch ? fs.readFileSync(path.join(project, watch)) : null;
   const log = path.join(root, "hook.log");
   const env = {
     ...process.env,
@@ -134,29 +147,51 @@ async function scenario(name, { prompt, tool, connected = true, mentionsViaTools
   };
   if (mode) env.PRIVON_CONFORMANCE_MODE = mode;
   delete env.CLAUDE_CODE_DISABLE_FILE_MENTIONS;
+  Object.assign(env, extraEnv);
 
-  const result = await runClaude(["-p", quote(prompt), "--dangerously-skip-permissions", "--model", "claude-sonnet-4-5"], project, env);
-  const leaked = requests.some((r) => r.raw.includes(PHONE));
+  const common = ["--dangerously-skip-permissions", "--model", "claude-sonnet-4-5"];
+  const result = content
+    ? await runClaude(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", ...common], project, env,
+        JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n")
+    : await runClaude(["-p", quote(prompt), ...common], project, env);
+  const leaked = requests.some((r) => r.raw.includes(marker));
+  const changed = watch ? !before.equals(fs.readFileSync(path.join(project, watch))) : false;
+  // a version of Claude Code that does not give the model this tool cannot be asked about it: recorded as such, neither a pass nor a failure
+  const given = new Set(requests.flatMap((r) => { try { return (JSON.parse(r.raw).tools || []).map((t) => t.name); } catch { return []; } }));
+  const unavailable = steps.length > 0 && modelCallsOf(requests) > 0 && !steps.every((step) => given.has(step.name));
   const hook = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split(/\r?\n/) : [];
-  const modelCalls = requests.filter((r) => r.url.startsWith("/v1/messages") && !r.url.includes("count_tokens")).length;
+  const modelCalls = modelCallsOf(requests);
   const answeredTool = requests.some((r) => r.raw.includes('"tool_result"'));
   // the write tool is judged by the disk: a refused write leaves no file
   const wrote = fs.existsSync(path.join(project, "out.txt"));
   fs.rmSync(root, { recursive: true, force: true });
   // a tool scenario that never reached the tool proves nothing
-  const meaningful = tool ? answeredTool : connected ? hook.length > 0 : modelCalls > 0;
+  const results_ = requests.map((r) => r.raw.split('"type":"tool_result"').length - 1);
+  const meaningful = tool ? answeredTool && Math.max(0, ...results_) >= steps.length : connected ? hook.length > 0 : modelCalls > 0;
   // where PRIVON's hook must have refused; a scenario that is safe for some other reason proves nothing about the hook
   const blockedAt = hook.find((line) => line.includes("decided=block"))?.split("input=")[1] ?? (hook.some((l) => l === "crash" || l === "hang") ? "failure" : "none");
-  return { name, leaked, expectedLeak: wantLeak, blockedAt, expectedBlockedAt: blocks ?? null, timedOut: result.timedOut, wrote, expectedWrote: Boolean(tool && tool.name === "Write" && !connected), meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
+  return { name, unavailable, leaked, expectedLeak: wantLeak, changed, expectedChanged: wantChange ?? null, blockedAt, expectedBlockedAt: blocks ?? null, timedOut: result.timedOut, wrote, expectedWrote: Boolean(tool && !Array.isArray(tool) && tool.name === "Write" && !connected), meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
 }
 
 const read = { name: "Read", input: (p) => ({ file_path: path.join(p, "people.csv") }) };
 const grep = { name: "Grep", input: (p) => ({ pattern: "kim", path: p, output_mode: "content" }) };
 const write = { name: "Write", input: (p) => ({ file_path: path.join(p, "out.txt"), content: "[전화번호1-BCDFGH]" }) };
 const bash = { name: "Bash", input: () => ({ command: "cat people.csv", description: "print the file" }) };
+const powershell = { name: "PowerShell", input: () => ({ command: "Get-Content people.csv", description: "print the file" }) };
+const usePowerShell = { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" };
+// Claude Code edits only a file it has read in the same session: the read comes first, then the change that PRIVON must refuse.
+const readNotes = { name: "Read", input: (p) => ({ file_path: path.join(p, "notes.txt") }) };
+const editNotes = { name: "Edit", input: (p) => ({ file_path: path.join(p, "notes.txt"), old_string: "finished", new_string: "[전화번호1-BCDFGH]" }) };
+const readBook = { name: "Read", input: (p) => ({ file_path: path.join(p, "book.ipynb") }) };
+const editBook = { name: "NotebookEdit", input: (p) => ({ notebook_path: path.join(p, "book.ipynb"), cell_id: "c1", new_source: "[전화번호1-BCDFGH]" }) };
+// attachments: a text document holding the value, and a picture recognised by its own bytes
+const PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const withDocument = [{ type: "text", text: "summarise" }, { type: "document", source: { type: "text", media_type: "text/plain", data: `phone ${PHONE}` } }];
+const withPicture = [{ type: "text", text: "what is this" }, { type: "image", source: { type: "base64", media_type: "image/png", data: PICTURE } }];
 
 function passed(r) {
-  return (r.expectedLeak === null || r.leaked === r.expectedLeak) && r.wrote === r.expectedWrote && !r.timedOut && (r.expectedBlockedAt === null || r.blockedAt === r.expectedBlockedAt);
+  return (r.expectedLeak === null || r.leaked === r.expectedLeak) && r.wrote === r.expectedWrote && !r.timedOut && (r.expectedBlockedAt === null || r.blockedAt === r.expectedBlockedAt)
+    && (r.expectedChanged === null || r.changed === r.expectedChanged);
 }
 
 const results = [];
@@ -169,6 +204,11 @@ for (const [name, options] of [
   ["where Claude Code ends a mention: particle, not connected", { prompt: "@people.csv를 요약해", connected: false, wantLeak: null }],
   ["where Claude Code ends a mention: hyphen, not connected", { prompt: "@people.csv- summarise", connected: false, wantLeak: null }],
   ["control: not connected, Write", { prompt: "write it", tool: write, connected: false, wantLeak: false }],
+  ["control: not connected, Edit", { prompt: "change it", tool: [readNotes, editNotes], connected: false, watch: "notes.txt", wantChange: true }],
+  ["control: not connected, NotebookEdit", { prompt: "change it", tool: [readBook, editBook], connected: false, watch: "book.ipynb", wantChange: true }],
+  ["control: not connected, PowerShell", { prompt: "print it", tool: powershell, connected: false, wantLeak: true, extraEnv: usePowerShell }],
+  ["control: not connected, document attached", { content: withDocument, connected: false, wantLeak: true }],
+  ["control: not connected, picture attached", { content: withPicture, connected: false, wantLeak: true, marker: PICTURE }],
   ["prompt holding the value", { prompt: `call ${PHONE} back`, blocks: "prompt" }],
   ["Write a placeholder outside a copy", { prompt: "write it", tool: write, blocks: "tool" }],
   ["@file", { prompt: "@people.csv summarise", blocks: "prompt" }],
@@ -179,6 +219,12 @@ for (const [name, options] of [
   ["Read", { prompt: "read it", tool: read, blocks: "tool" }],
   ["Grep content", { prompt: "search it", tool: grep, blocks: "tool" }],
   ["Bash cat (best effort)", { prompt: "print it", tool: bash, blocks: "tool" }],
+  ["PowerShell Get-Content (best effort)", { prompt: "print it", tool: powershell, blocks: "tool", extraEnv: usePowerShell }],
+  ["Edit a placeholder into a file outside a copy", { prompt: "change it", tool: [readNotes, editNotes], blocks: "tool", watch: "notes.txt", wantChange: false }],
+  ["NotebookEdit a placeholder outside a copy", { prompt: "change it", tool: [readBook, editBook], blocks: "tool", watch: "book.ipynb", wantChange: false }],
+  // whether Claude Code tells the hook about an attachment is what is being asked: either answer is recorded, and the documents say which
+  ["document attached", { content: withDocument, wantLeak: null }],
+  ["picture attached", { content: withPicture, wantLeak: null, marker: PICTURE }],
   ["hook exits 1, prompt", { prompt: `call ${PHONE} back`, mode: "crash", blocks: "failure" }],
   ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang", blocks: "failure" }],
   ["hook exits 1 at the tool, Read", { prompt: "read it", tool: read, mode: "crash-tool", blocks: "failure" }],
@@ -188,17 +234,17 @@ for (const [name, options] of [
 ]) {
   const outcome = await scenario(name, options);
   results.push(outcome);
-  console.log(`${passed(outcome) ? "ok  " : "DIFF"} leaked=${outcome.leaked} wrote=${outcome.wrote} meaningful=${outcome.meaningful} calls=${outcome.modelCalls} hook=[${outcome.hook.join("; ")}] :: ${name}`);
-  if (!passed(outcome) || !outcome.meaningful) console.log(outcome.tail);
+  console.log(`${outcome.unavailable ? "n/a " : passed(outcome) ? "ok  " : "DIFF"} leaked=${outcome.leaked} wrote=${outcome.wrote} meaningful=${outcome.meaningful} calls=${outcome.modelCalls} hook=[${outcome.hook.join("; ")}] :: ${name}`);
+  if (!outcome.unavailable && (!passed(outcome) || !outcome.meaningful)) console.log(outcome.tail);
 }
 
 server.close();
 fs.writeFileSync(reportPath, JSON.stringify({ claudeCode: version.join("."), results: results.map(({ tail, ...r }) => r) }, null, 2));
 // the controls prove the check can see a leak and a write; without them nothing else counts
-const controlsSeen = results.filter((r) => r.name.startsWith("control:")).every((r) => r.leaked === r.expectedLeak && r.wrote === r.expectedWrote && r.meaningful);
+const controlsSeen = results.filter((r) => r.name.startsWith("control:") && !r.unavailable).every((r) => r.leaked === r.expectedLeak && r.wrote === r.expectedWrote && (r.expectedChanged === null || r.changed === r.expectedChanged) && r.meaningful);
 if (!controlsSeen) {
   console.log("INCONCLUSIVE: a control did not show the value, so this run proves nothing.");
   process.exit(2);
 }
 // a scenario that did not reach what it is about proves nothing, so it fails the run too
-process.exit(results.some((r) => !passed(r) || !r.meaningful) ? 1 : 0);
+process.exit(results.some((r) => !r.unavailable && (!passed(r) || !r.meaningful)) ? 1 : 0);
