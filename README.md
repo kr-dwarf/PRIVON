@@ -585,8 +585,8 @@ This describes the next version. The published v0.5.1-beta does not have it.
   cannot be taken back as the computer goes to sleep, it is tried again after waking, so **the original values may still be there for a moment
   right after waking.**
 - **PRIVON does not rewrite or clear an original left on the clipboard by itself.** Windows does not say whether text was copied or cut, so doing
-  that could lose text you cut. Instead the tray has **"Replace the clipboard with protected text"** (only the text stays; formatting and pictures
-  are lost, and the text can be undone for 10 minutes), and you can turn on a **reminder** (2, 5, 10 or
+  that could lose text you cut. Instead the tray has **"Replace the clipboard with protected text"** (it asks first: only the text stays, formatting and
+  pictures are lost, and the text can be undone for 10 minutes), and you can turn on a **reminder** (2, 5, 10 or
   30 minutes; off by default). Checking copies made outside AI apps is a separate choice (off by default).
 - **PRIVON does not delete from Windows clipboard history (Win+V)**: it cannot tell which items you pinned. Turn history off or clear it in Windows
   settings.
