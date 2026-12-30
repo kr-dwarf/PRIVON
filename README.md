@@ -181,11 +181,13 @@ v0.4.6-beta adds a seventh,
 >   read. A name behind `:`, `=` or a bracketed label, and an address that names a province, city or district, are protected at once. A weaker
 >   form asks first: a label followed only by a blank, a tab, a table cell or a line break (`성함 …`, `| 이름 | … |`), a sentence such as
 >   `이름은 …입니다`, or an address that gives only a road and number. A label such as `성함` or `예약자` followed by a name and a phone number
->   is protected at once.
+>   is protected at once. **Where the same copy holds something else that is protected at once** (a phone number, an e-mail address), a
+>   weakly labelled name or address is protected with it instead of being asked about, so that nothing waits for the answer.
 > - **What these two do not read.** A name or address with no label, a name inside a longer sentence, and a region with no number. Names are
 >   judged by a closed list of family names and a list of excluded words, so a rare family name or a foreign name is missed and an ordinary
->   word can be read as a name. In a list after one label, only further full names of three or more characters are read. Text after an address
->   that is not in a building, floor, unit or bracketed form stays as it is, so check the result before you send it.
+>   word can be read as a name. In a list after one label, only further full names of three or more characters are read (a new line needs a
+>   list mark). After an address, building, floor, unit, `101-1203` and bracketed parts are read; other text (a gate, a landmark, a note)
+>   stays as it is, so check the result before you send it.
 > - An e-mail address with a phone number written right after it (`a@example.com010-…`) is read as both. Until now the address stayed in clear.
 > - A value holding a soft hyphen (U+00AD) or a word joiner (U+2060) is read.
 > - The Settings window has four tabs (**Protection / Lifetime / Connections / Language & other**); the tray menu starts with **What remains,

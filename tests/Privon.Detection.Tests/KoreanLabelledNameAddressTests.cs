@@ -249,6 +249,92 @@ public sealed class KoreanLabelledNameAddressTests
     public void TheOtherNamesOfAListAreReadToo(string text, string names) =>
         Assert.Equal(names.Split(','), Found(text, PiiType.Name).Select(f => f.Value));
 
+    // ---------------------------------------------------------------------------------------------------------------------- 0.6.1 re-review
+
+    // a status, a job, a thing or a place behind a label is not a person, and a title with "님" behind it is still a title
+    [Theory]
+    [InlineData("담당자: 배정중")]
+    [InlineData("담당자: 조율중")]
+    [InlineData("담당자: 이번달")]
+    [InlineData("담당자: 공석")]
+    [InlineData("담당자: 연차")]
+    [InlineData("담당자: 임시직")]
+    [InlineData("담당자: 정규직")]
+    [InlineData("담당자: 이전과 동일")]
+    [InlineData("담당자: 변호사")]
+    [InlineData("담당자: 공무원")]
+    [InlineData("담당자: 여직원")]
+    [InlineData("담당자: 하청")]
+    [InlineData("대표자: 차기 회장")]
+    [InlineData("대표자: 현 회장")]
+    [InlineData("담당자: 원장님")]
+    [InlineData("담당자: 차장님")]
+    [InlineData("담당자: 이사님")]
+    [InlineData("담당자: 고객님")]
+    [InlineData("이름: 변수명")]
+    [InlineData("이름: 함수명")]
+    [InlineData("이름: 문서명")]
+    [InlineData("이름: 노트북")]
+    [InlineData("이름: 마우스")]
+    [InlineData("이름: 서울역")]
+    [InlineData("이름: 강남역")]
+    [InlineData("이름: 구독자")]
+    [InlineData("이름: 한글로 기재")]
+    [InlineData("이름: 정자로 기재")]
+    [InlineData("담당자: 진행중")]
+    [InlineData("담당자: 검토중")]
+    public void WordsOfWorkAreNotNames(string text) => Assert.Empty(Found(text, PiiType.Name));
+
+    [Theory]
+    [InlineData("이름: 김대중", "김대중")]
+    [InlineData("담당자: 김영자", "김영자")]
+    [InlineData("이름: 이상은", "이상은")]
+    [InlineData("이름: 이지은", "이지은")]
+    [InlineData("이름: 남궁 민수", "남궁 민수")]
+    public void NamesThatLookLikeThoseWordsAreStillRead(string text, string name) => Assert.Equal([(name, RiskLevel.Level2)], Found(text, PiiType.Name));
+
+    // a count is not a house number, with or without a region word
+    [Theory]
+    [InlineData("배송지: 부산 창고로 10박스")]
+    [InlineData("배송지: 제주 추가로 3000원")]
+    [InlineData("배송지: 경기 별도로 3일")]
+    [InlineData("배송지 서울 본사로 3박스")]
+    [InlineData("주소: 서울 이동 30분")]
+    [InlineData("주소: 서울 정리 2건")]
+    [InlineData("주소: 서울 활동 2년")]
+    public void ACountBehindARegionWordIsNotAnAddress(string text) => Assert.Empty(Found(text, PiiType.Address));
+
+    [Theory]
+    [InlineData("주소: 서울 강남구 테헤란로 152 1203호입니다", "서울 강남구 테헤란로 152 1203호")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 1203호로 보내주세요", "서울 강남구 테헤란로 152 1203호")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 제101동 제1203호", "서울 강남구 테헤란로 152 제101동 제1203호")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 101-1203", "서울 강남구 테헤란로 152 101-1203")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 101동 1203", "서울 강남구 테헤란로 152 101동 1203")]
+    [InlineData("주소: 서울 강남구 테헤란로 152\n101동 1203호", "서울 강남구 테헤란로 152\n101동 1203호")]
+    [InlineData("주소: 서울 강남구 테헤란로 152. 101동 1203호", "서울 강남구 테헤란로 152. 101동 1203호")]
+    [InlineData("주소: 서울 강남구 테헤란로 152/101동 1203호", "서울 강남구 테헤란로 152/101동 1203호")]
+    [InlineData("주소: 서울 강남구 역삼동 래미안아파트 101-1203", "서울 강남구 역삼동 래미안아파트 101-1203")]
+    [InlineData("주소: 서울 강남구 래미안 101동 1203호", "서울 강남구 래미안 101동 1203호")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 일대", "서울 강남구 테헤란로 152")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 시청 앞", "서울 강남구 테헤란로 152")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 개나리아파트 101동 1203호", "서울 강남구 테헤란로 152 개나리아파트 101동 1203호")]
+    public void TheBuildingAndUnitPartsAreRead(string text, string address) => Assert.Equal([(address, RiskLevel.Level2)], Found(text, PiiType.Address));
+
+    [Theory]
+    [InlineData("참석자: 김철수, 허준, 박민수", "김철수,박민수")]
+    [InlineData("참석자: 김철수, 왕지혜, 박민수", "김철수,박민수")]
+    [InlineData("참석자: 김철수, 이영희 대리", "김철수,이영희")]
+    [InlineData("참석자: 김철수(팀장), 이영희(대리)", "김철수,이영희")]
+    [InlineData("참석자:\n- 김철수\n- 이영희", "김철수,이영희")]
+    [InlineData("참석자: 1) 김철수", "김철수")]
+    [InlineData("이름: 김철수\n서울역", "김철수")]
+    public void AListIsReadPastAShortNameATitleOrABullet(string text, string expected) =>
+        Assert.Equal(expected.Split(','), Found(text, PiiType.Name).Select(f => f.Value));
+
+    [Fact]
+    public void ANameBeforeTheWordForAPhoneNumberIsAsked() =>
+        Assert.Equal([("이영희", RiskLevel.Level1)], Found("성함 이영희 전화 010-1234-5678", PiiType.Name));
+
     // ---------------------------------------------------------------------------------------------------------------------- with the other values
 
     [Fact]
@@ -273,6 +359,11 @@ public sealed class KoreanLabelledNameAddressTests
     [InlineData("이름 ")]
     [InlineData("주소: 서울 ")]
     [InlineData("성명: 김")]
+    [InlineData("참석자: 김철수, ")]
+    [InlineData("참석자: 김\n- ")]
+    [InlineData("주소: 서울 강남구 래미안 ")]
+    [InlineData("주소: 서울 강남구 테헤란로 1 \n101동 ")]
+    [InlineData("101동 ")]
     public void ALongRepetitionStaysFast(string unit)
     {
         var text = string.Concat(Enumerable.Repeat(unit, 200_000 / unit.Length));

@@ -48,13 +48,25 @@ public sealed class KoreanAddressDetector : IDetector
 
     // What goes on after a house number is another value: more digits, a dotted, dashed, colon or slash part, an e-mail address, the groups of a card or account
     // (a phone number after a blank begins with 0 and leaves the house number as it is).
-    private const string NotContinued = @"(?!\d)(?![-.:/][0-9A-Za-z])(?!@)(?![A-Za-z])(?![ ](?!(?:19|20)\d\d[-./ ]\d)[1-9]\d{1,5}[ -]\d{2,6}[ -]\d{2,})";
+    // "152/101동" goes on with the building, not with another number.
+    private const string NotContinued = @"(?!\d)(?![-.:][0-9A-Za-z])(?!/(?![0-9]{1,4}[ ]?[동층호])[0-9A-Za-z])(?!@)(?![A-Za-z])(?![ ](?!(?:19|20)\d\d[-./ ]\d)[1-9]\d{1,5}[ -]\d{2,6}[ -]\d{2,})";
 
-    private const string Unit = @"(?:지하[ ]?)?(?:[A-Za-z][1-9]?\d{0,3}|[1-9]\d{0,3})(?:동|층|호)(?![가-힣])";
+    // A unit may be followed by the words that end a sentence or a particle ("1203호입니다", "1203호로"), not by another word ("2호선").
+    private const string UnitEnd = @"(?:(?![가-힣])|(?=(?:입니다|이에요|예요|이요|요|으로|로|에서|에|까지|부터|이며|이고|인데|은|는|이|을|를|의|와|과)(?![가-힣])))";
+
+    private const string Unit = @"(?:제[ ]?)?(?:지하[ ]?)?(?:[A-Za-z][1-9]?\d{0,3}|[1-9]\d{0,3})(?:동|층|호)" + UnitEnd;
+
+    private const string DongHo = @"(?:제[ ]?)?(?:[A-Za-z]|[1-9]\d{0,3})동[ ]{0,2}(?:제[ ]?)?[1-9]\d{0,3}호" + UnitEnd;
+
+    // "101-1203" written for a building and a unit: a year or a phone number is not shaped like it.
+    private const string DashedUnit = @"[1-9]\d{1,2}-[1-9]\d{2,3}(?!\d)(?![-.]\d)(?:호)?" + UnitEnd;
 
     private const string Detail =
-        @"(?:,?" + Gap + @"(?:[가-힣A-Za-z0-9·]{1,15}[ ]{1,2}){0,2}" + Unit +
+        @"(?:[,/]?" + Gap + @"(?:[가-힣A-Za-z0-9·]{1,15}[ ]{1,2}){0,2}" + Unit +
         @"|," + Gap + @"[1-9]\d{0,3}-[1-9]\d{0,4}(?!\d)(?![-.]\d)" +
+        @"|[ ]{1,2}" + DashedUnit +
+        @"|(?<=[0-9A-Za-z]동)[ ]{1,2}[1-9]\d{2,3}(?![\d가-힣-])(?![.]\d)" +            // "101동 1203"
+        @"|(?:[ \t]{0,2}\r?\n[ \t]{0,6}|\.[ ]{0,2})" + DongHo +                          // the building on the next line
         @"|" + Gap + @"\((?=[^()\r\n]{0,30}[가-힣])[가-힣A-Za-z0-9 ,.·\-]{1,30}\)){0,8}";
 
     private static readonly Regex Value = new(
@@ -65,13 +77,18 @@ public sealed class KoreanAddressDetector : IDetector
         @"(?<town>(?:[가-힣0-9]{1,8}(?:읍|면)(?![가-힣])" + Gap + @")?)" +
         @"(?:(?<road>[가-힣A-Za-z0-9·.]{1,15}(?:로|길)(?:[ ]?\d{1,2}가(?![가-힣]))?)" + Gap + @"(?<number>" + Number + @")(?:[가번]?길" + Gap + Number + @")?" + NotContinued +
         @"|(?<lot>[가-힣0-9]{1,8}(?:동|리|가)" + Gap + @"(?:산[ ]?)?" + Number + @"(?:번지)?)" + NotContinued +
-        @"|(?<complex>[가-힣0-9]{1,8}(?:동|읍|면|리)(?![가-힣])" + Gap + @"(?:[가-힣A-Za-z0-9·]{1,15}[ ]{1,2}){1,2}(?:[A-Za-z]|[1-9]\d{0,3})동[ ]{0,2}[1-9]\d{0,3}호(?![가-힣])))" +
-        Detail + @")",
+        @"|(?<complex>(?:[가-힣0-9]{1,8}(?:동|읍|면|리)(?![가-힣])" + Gap + @")?(?:[가-힣A-Za-z0-9·]{1,15}[ ]{1,2}){1,2}(?:" + DongHo + @"|" + DashedUnit + @")))" +
+        @"(?<core>)" + Detail + @")",
         RegexOptions.Compiled);
 
     // Behind a road with no region word, a unit makes the number a count ("버스로 3정거장").
     private static readonly Regex Quantity = new(
-        @"\G[ ]?(?:일|개월|년|월|시간|시|분|초|개|건|원|명|회|차|배|%|만|억|번(?![길지])|부|줄|칸|통|위|정거장|가지|단계|쪽|페이지|곳)", RegexOptions.Compiled);
+        @"\G[ ]?(?:일|개월|년|월|시간|시|분|초|개|건|원|명|회|차|배|%|만|억|번(?![길지])|부|줄|칸|통|위|정거장|가지|단계|쪽|페이지|곳|박스)", RegexOptions.Compiled);
+
+    // With a region word only a count written onto its number is one ("3000원", "30분"): a building or a place named after the address stands behind a blank.
+    private static readonly Regex AttachedQuantity = new(
+        @"\G(?:일|개월|년|월|시간|시|분|초|개|건|원|만원|억원|명|회|%|박스|줄|칸|통|정거장|가지|단계|쪽|페이지|곳)(?:[을를은는이가에씩만]|으로|로|간)?(?![가-힣])",
+        RegexOptions.Compiled);
 
     // "주소" behind one of these is the address of something else.
     private static readonly HashSet<string> OtherAddresses = new(StringComparer.OrdinalIgnoreCase)
@@ -108,6 +125,7 @@ public sealed class KoreanAddressDetector : IDetector
             bool region = value.Groups["province"].Success || value.Groups["district"].Length > 0 || value.Groups["town"].Length > 0
                 || (value.Groups["road"].Success && UnspacedRegion.IsMatch(value.Groups["road"].Value));
             if ((value.Groups["lot"].Success || value.Groups["complex"].Success) && !region) continue;
+            if (!value.Groups["complex"].Success && AttachedQuantity.IsMatch(text, value.Groups["core"].Index)) continue;
             if (value.Groups["road"] is { Success: true } road)
             {
                 if (NotRoads.Contains(road.Value) || road.Value.EndsWith("으로", StringComparison.Ordinal)) continue;

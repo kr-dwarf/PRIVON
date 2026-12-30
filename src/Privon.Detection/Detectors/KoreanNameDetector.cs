@@ -40,8 +40,11 @@ public sealed class KoreanNameDetector : IDetector
     // And between the separator and the value: emphasis, then an opening quote or bracket.
     private const string BeforeValue = @"(?:\*{1,2}[ \t]{0,3})?[""'“‘「\[]?";
 
+    // The mark of a list item ("- 김하나", "1) 김하나").
+    private const string Bullet = @"(?:[-*•]|\d{1,2}[).])[ \t]{1,2}";
+
     private static readonly Regex Handed = new(
-        AfterLabel + @"[ \t]{0,6}(?:[:：=](?:\*{1,2})?|[\]】〉])[ \t]{0,6}(?:\r?\n[ \t]{0,6})?(?:\|[ \t]{0,6})?" + BeforeValue, RegexOptions.Compiled);
+        AfterLabel + @"[ \t]{0,6}(?:[:：=](?:\*{1,2})?|[\]】〉])[ \t]{0,6}(?:\r?\n[ \t]{0,6})?(?:\|[ \t]{0,6})?(?:" + Bullet + ")?" + BeforeValue, RegexOptions.Compiled);
 
     private static readonly Regex Set = new(
         AfterLabel + @"[ \t]{0,6}(?:->|=>|[|\t\)>\-–—→]|\r?\n)[ \t]{0,6}(?:\|[ \t]{0,6})?" + BeforeValue, RegexOptions.Compiled);
@@ -56,16 +59,21 @@ public sealed class KoreanNameDetector : IDetector
 
     // The value as written: spaced the way forms space a name, or one unbroken word that may carry an honorific or a particle.
     private static readonly Regex Value = new(
-        @"\G(?:(?<spaced>[" + FamilyNames + @"][ ][가-힣][ ][가-힣]|[" + FamilyNames + @"][ ](?<given>[가-힣]{2,6}))|(?<run>[가-힣]{2,12}))(?![가-힣])",
+        @"\G(?:(?<spaced>(?<compound>남궁|황보|제갈|선우|사공|서문|독고|동방)[ ][가-힣]{1,2}|[" + FamilyNames + @"][ ][가-힣][ ][가-힣]|[" + FamilyNames + @"][ ](?<given>[가-힣]{2,6}))|(?<run>[가-힣]{2,12}))(?![가-힣])",
         RegexOptions.Compiled);
 
-    // Another name of the same list: a separator, a full name, and then another separator, a number or the end of the line.
+    private const string Title = @"(?:[ \t]?(?:님|씨|선생님|과장님?|부장님?|차장님?|대리님?|팀장님?|실장님?|주임님?|교수님?|대표님?))?";
+
+    // Another item of the same list: the title or remark behind the one before, a separator (a comma, or a new line with the mark of a list item), a word, and then
+    // another separator, a remark, a number or the end of the line.
     private static readonly Regex Next = new(
-        @"\G(?:님|씨)?[ \t]{0,2}[,、·/][ \t]{0,2}(?<run>[가-힣]{3,8})(?=[ \t]{0,3}(?:$|[\r\n,、·/.)]|[0-9+]))", RegexOptions.Compiled);
+        @"\G" + Title + @"(?:[ ]?\([^()\r\n]{1,10}\))?(?:[ \t]{0,2}[,、·/][ \t]{0,2}|[ \t]{0,2}\r?\n[ \t]{0,4}" + Bullet + @")(?<run>[가-힣]{2,8})(?=" + Title +
+        @"[ \t]{0,3}(?:$|[\r\n,、·/.()]|[0-9+]))", RegexOptions.Compiled);
 
     // Behind a bare blank the name must be all that is there on that side: the end of the line, punctuation, a number.
     private static readonly Regex NothingElse = new(
-        @"\G[ \t]{0,3}(?:(?:님|씨|선생님|과장님?|부장님?|차장님?|대리님?|팀장님?|실장님?|주임님?|교수님?|대표님?)[ \t]{0,3})?(?=$|[\r\n.,;:/|()\[\]0-9+·\-""'”’*」])", RegexOptions.Compiled);
+        @"\G[ \t]{0,3}(?:(?:님|씨|선생님|과장님?|부장님?|차장님?|대리님?|팀장님?|실장님?|주임님?|교수님?|대표님?)[ \t]{0,3})?(?=$|[\r\n.,;:/|()\[\]0-9+·\-""'”’*」]|(?:전화번호|전화|연락처|휴대전화|휴대폰|핸드폰|이메일)(?![가-힣]))",
+        RegexOptions.Compiled);
 
     // The subject particle starts a sentence ("이름은 …"): it names somebody only when the sentence ends with the name ("…입니다", "…라고 합니다").
     private static readonly Regex SentenceEnds = new(
@@ -112,11 +120,20 @@ public sealed class KoreanNameDetector : IDetector
         "손님", "손해", "손실", "허가", "허용", "강조", "강의", "강사", "우편", "우선", "우회", "진행", "진료", "진료일", "진단", "진단명",
         "권장", "권한", "민감", "민원실", "하위", "박사", "석사", "위원", "교수", "행정실", "홍보실", "홍보부", "상담실", "정비실", "원무과", "위생과",
         "신입", "문앞에", "현관에", "우편함", "우리", "우리팀", "이용자", "방장", "공동", "강아지", "나비", "정하지", "최고",
+        // states of work, kinds of employment, jobs, things and places that stand behind a label
+        "배정중", "조율중", "진행중", "검토중", "확인중", "대기중", "협의중", "조정중", "선정중", "채용중", "모집중", "교육중", "휴가중", "출장중", "회의중", "작성중", "접수중",
+        "처리중", "준비중", "논의중", "변경중", "이번달", "공석", "공백", "연차", "임시직", "정규직", "계약직", "파견직", "일반직", "별정직", "정직원", "연구원", "안내원", "조합원",
+        "위원장", "이사장", "부원장", "변호사", "공무원", "여직원", "남직원", "하청", "하도급", "차기", "현직", "전직", "전임", "신임", "방문객", "배달원", "신청인", "문의자", "신고인",
+        "서명인", "유가족", "한국인", "지원자", "선정자", "구매자", "전담자", "변수명", "함수명", "문서명", "노트북", "마우스", "서울역", "강남역", "구독자", "한글로", "정자로",
     };
+
+    // A name does not end like this; behind a word of forms it is that word with a particle ("이전과").
+    private const string ParticlesNoNameEndsIn = "과을를는로";
 
     private static readonly HashSet<string> NotGivenNames = new(StringComparer.Ordinal)
     {
         "사람", "주소", "번호", "정보", "부분", "내용", "이상", "이하", "분들", "사항", "서류", "번째", "없음", "미정",
+        "회장", "사장", "팀장", "과장", "부장", "차장", "대리", "실장", "원장", "이사", "대표", "교수", "선생",
     };
 
     // A department or company, the heading of a column ("전화번호"), the end of a request ("남겨줘"): no name ends like these.
@@ -181,7 +198,7 @@ public sealed class KoreanNameDetector : IDetector
             {
                 var run = next.Groups["run"];
                 int more = NameLength(run.Value);
-                if (more < 3) break;   // only full names: a two-syllable word behind a comma is too often an ordinary one
+                if (more < 3) continue;   // only full names: a two-syllable word behind a comma is too often an ordinary one, and is passed over
                 results.Add(Candidate(context, run.Index, more, run.Value[..more], protect: true));
                 resume = run.Index + more;
             }
@@ -225,7 +242,7 @@ public sealed class KoreanNameDetector : IDetector
             return true;
         }
 
-        canonical = written.Replace(" ", "", StringComparison.Ordinal);
+        canonical = written.Replace(" ", "", StringComparison.Ordinal);   // "홍 길 동", "남궁 민수"
         length = written.Length;
         return LooksLikeAName(canonical);
     }
@@ -237,6 +254,8 @@ public sealed class KoreanNameDetector : IDetector
 
         int stem = NameBeforeSuffixes(word, depth: 2);   // "김철수대리님", "김철수님입니다"
         if (stem > 0) return stem;
+        if (stem < 0) return 0;   // "원장님": a word of forms with a title behind it
+        if (word.Length > 1 && ParticlesNoNameEndsIn.Contains(word[^1], StringComparison.Ordinal) && NotNames.Contains(word[..^1])) return 0;
 
         if (LooksLikeAName(word)) return word.Length;
         return word.Length > 1 && Particles.Contains(word[^1], StringComparison.Ordinal) && LooksLikeAName(word[..^1]) ? word.Length - 1 : 0;
@@ -248,8 +267,9 @@ public sealed class KoreanNameDetector : IDetector
         {
             if (word.Length <= suffix.Length || !word.EndsWith(suffix, StringComparison.Ordinal)) continue;
             string rest = word[..^suffix.Length];
+            if (NotNames.Contains(rest)) return -1;
             if (LooksLikeAName(rest)) return rest.Length;
-            if (depth > 1 && NameBeforeSuffixes(rest, depth - 1) is > 0 and var deeper) return deeper;
+            if (depth > 1 && NameBeforeSuffixes(rest, depth - 1) is var deeper and not 0) return deeper;
         }
 
         return 0;

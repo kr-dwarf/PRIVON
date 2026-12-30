@@ -102,8 +102,9 @@ const quote = (text) => {
 // the "@" setting exists from 2.1.299 on; below it, only the prompt check stands between an "@" file and the model
 const version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(claude, ["--version"], { shell: true }).stdout.toString()).slice(1).map(Number);
 const hasMentionSetting = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= 299)));
-// later than 2.1.299 the hook has been seen to receive attachments (first seen in 2.1.358; versions in between are not tried)
-const hasAttachmentsInHook = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] > 299)));
+// Seen: up to 2.1.299 the hook is not given attachments, from 2.1.358 it is. The versions in between have not been tried, so neither answer is expected of them.
+const atLeast = (patch) => version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= patch)));
+const attachmentExpectedToLeak = atLeast(358) ? false : atLeast(300) ? null : true;
 console.log(`Claude Code ${version.join(".")}, "@" setting ${hasMentionSetting ? "available" : "not available"}`);
 
 // content: a whole user message (text and attachments) given on standard input instead of a prompt argument. marker: what "leaked" looks for.
@@ -231,8 +232,8 @@ for (const [name, options] of [
   ["NotebookEdit a placeholder outside a copy", { prompt: "change it", tool: [readBook, editBook], blocks: "tool", watch: "book.ipynb", wantChange: false }],
   // observed 0.6.1: up to 2.1.299 the hook is not told about an attachment, so its value reaches the model; 2.1.358 passes it and it is blocked.
   // The documents say so; a version that behaves differently fails here and the documents have to change with it.
-  ["document attached", { content: withDocument, wantLeak: !hasAttachmentsInHook }],
-  ["picture attached", { content: withPicture, wantLeak: !hasAttachmentsInHook, marker: PICTURE }],
+  ["document attached", { content: withDocument, wantLeak: attachmentExpectedToLeak }],
+  ["picture attached", { content: withPicture, wantLeak: attachmentExpectedToLeak, marker: PICTURE }],
   ["hook exits 1, prompt", { prompt: `call ${PHONE} back`, mode: "crash", blocks: "failure" }],
   ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang", blocks: "failure" }],
   ["hook exits 1 at the tool, Read", { prompt: "read it", tool: read, mode: "crash-tool", blocks: "failure" }],
