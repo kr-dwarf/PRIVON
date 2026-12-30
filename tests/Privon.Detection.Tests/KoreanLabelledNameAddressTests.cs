@@ -320,6 +320,14 @@ public sealed class KoreanLabelledNameAddressTests
     [InlineData("주소: 서울 강남구 테헤란로 152 개나리아파트 101동 1203호", "서울 강남구 테헤란로 152 개나리아파트 101동 1203호")]
     public void TheBuildingAndUnitPartsAreRead(string text, string address) => Assert.Equal([(address, RiskLevel.Level2)], Found(text, PiiType.Address));
 
+    // words between the address and a unit that a sentence goes on from are the sentence, not the address
+    [Theory]
+    [InlineData("주소: 서울 강남구 테헤란로 152 내일 오후 3층에서 만나요", "서울 강남구 테헤란로 152")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 오전 2층으로 오세요", "서울 강남구 테헤란로 152")]
+    [InlineData("주소: 서울 강남구 테헤란로 152 래미안아파트 101동 1203호입니다", "서울 강남구 테헤란로 152 래미안아파트 101동 1203호")]
+    public void ASentenceAfterTheAddressStays(string text, string address) =>
+        Assert.Equal([(address, RiskLevel.Level2)], Found(text, PiiType.Address));
+
     [Theory]
     [InlineData("참석자: 김철수, 허준, 박민수", "김철수,박민수")]
     [InlineData("참석자: 김철수, 왕지혜, 박민수", "김철수,박민수")]

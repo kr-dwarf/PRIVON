@@ -54,7 +54,12 @@ public sealed class KoreanAddressDetector : IDetector
     // A unit may be followed by the words that end a sentence or a particle ("1203호입니다", "1203호로"), not by another word ("2호선").
     private const string UnitEnd = @"(?:(?![가-힣])|(?=(?:입니다|이에요|예요|이요|요|으로|로|에서|에|까지|부터|이며|이고|인데|은|는|이|을|를|의|와|과)(?![가-힣])))";
 
-    private const string Unit = @"(?:제[ ]?)?(?:지하[ ]?)?(?:[A-Za-z][1-9]?\d{0,3}|[1-9]\d{0,3})(?:동|층|호)" + UnitEnd;
+    private const string UnitBody = @"(?:제[ ]?)?(?:지하[ ]?)?(?:[A-Za-z][1-9]?\d{0,3}|[1-9]\d{0,3})(?:동|층|호)";
+
+    private const string Unit = UnitBody + UnitEnd;
+
+    // Behind other words ("래미안아파트 101동") only a unit that nothing is attached to: "내일 오후 3층에서" is the sentence going on.
+    private const string NamedUnit = @"(?:[가-힣A-Za-z0-9·]{1,15}[ ]{1,2}){1,2}" + UnitBody + @"(?![가-힣])";
 
     private const string DongHo = @"(?:제[ ]?)?(?:[A-Za-z]|[1-9]\d{0,3})동[ ]{0,2}(?:제[ ]?)?[1-9]\d{0,3}호" + UnitEnd;
 
@@ -62,7 +67,8 @@ public sealed class KoreanAddressDetector : IDetector
     private const string DashedUnit = @"[1-9]\d{1,2}-[1-9]\d{2,3}(?!\d)(?![-.]\d)(?:호)?" + UnitEnd;
 
     private const string Detail =
-        @"(?:[,/]?" + Gap + @"(?:[가-힣A-Za-z0-9·]{1,15}[ ]{1,2}){0,2}" + Unit +
+        @"(?:[,/]?" + Gap + Unit +
+        @"|[,/]?" + Gap + NamedUnit +
         @"|," + Gap + @"[1-9]\d{0,3}-[1-9]\d{0,4}(?!\d)(?![-.]\d)" +
         @"|[ ]{1,2}" + DashedUnit +
         @"|(?<=[0-9A-Za-z]동)[ ]{1,2}[1-9]\d{2,3}(?![\d가-힣-])(?![.]\d)" +            // "101동 1203"
