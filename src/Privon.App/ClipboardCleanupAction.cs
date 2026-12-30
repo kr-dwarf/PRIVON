@@ -19,7 +19,7 @@ internal enum CleanupResult
     Unconfirmed,
     /// <summary>Nothing was read or changed: another program marked the content to be left alone.</summary>
     MarkedToBeLeftAlone,
-    /// <summary>PRIVON's own restored copy was on the clipboard and was taken back; nothing else needed replacing.</summary>
+    /// <summary>PRIVON's restored copy is no longer on the clipboard (taken back, emptied or already copied over); nothing else was replaced.</summary>
     RestoredCopyTakenBack,
 }
 
@@ -42,6 +42,7 @@ internal sealed class ClipboardCleanupAction
     private readonly Func<TimeSpan, Task> _delay;
     private readonly Func<bool>? _isMarked;
     private readonly Func<ForegroundTargetSnapshot, Func<bool>, Task<ClipboardTextReadResult>>? _readIfStillWanted;
+    private readonly Func<uint>? _currentSequence;
 
     public ClipboardCleanupAction(
         IClipboardReadTransport read, IClipboardWriteTransport write, IClipboardOperationGate gate, IForegroundTargetCapture capture,
@@ -64,15 +65,18 @@ internal sealed class ClipboardCleanupAction
         _isMarked = isMarked;
         _readIfStillWanted = readIfStillWanted;
         _delay = delay ?? Task.Delay;
+        _currentSequence = currentSequence;
     }
 
     public async Task<CleanupResult> ReplaceWithProtectedAsync()
     {
+        // What the user asked about is what is on the clipboard now, not what may be there once the gate is free. 0: not known.
+        uint atRequest = _currentSequence?.Invoke() ?? 0;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             // The tray menu may still be closing: a window that changed between the read and the write is tried again, anything else is not.
-            uint? asked = null;
+            uint? asked = atRequest == 0 ? null : atRequest;
             for (int attempt = 1; ; attempt++)
             {
                 // A password manager's mark, among others: rewriting it would turn the content into an ordinary one.
@@ -81,7 +85,7 @@ internal sealed class ClipboardCleanupAction
                 var target = _capture.Capture();
                 if (await ReadAsync(target, () => !IsMarked()).ConfigureAwait(false) is not { } snapshot)
                     return IsMarked() ? CleanupResult.MarkedToBeLeftAlone : CleanupResult.ClipboardUnavailable;
-                // The retry is for the window only. A copy made after the user asked is not the one asked about, and is left as it is.
+                // The retry is for the window only. A copy made after the user asked -- before the first read or between two -- is left as it is.
                 if (asked is { } first && snapshot.SequenceNumber != first) return CleanupResult.WriteFailed;
                 asked = snapshot.SequenceNumber;
                 // What was cut may be nowhere else: it is replaced only when it can be kept for Undo.
@@ -142,7 +146,9 @@ internal sealed class ClipboardCleanupAction
 
     /// <summary>What to say when PRIVON's restored copy was taken back just before the clean-up ran.</summary>
     internal static CleanupResult AfterTakeBack(bool heldCopy, bool stillHeld, CleanupResult result) =>
-        heldCopy && !stillHeld && result == CleanupResult.NothingToProtect ? CleanupResult.RestoredCopyTakenBack : result;
+        heldCopy && !stillHeld && result is CleanupResult.NothingToProtect or CleanupResult.ClipboardUnavailable
+            ? CleanupResult.RestoredCopyTakenBack
+            : result;
 
     private bool IsMarked() => _isMarked?.Invoke() == true;
 

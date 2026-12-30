@@ -891,7 +891,8 @@ internal sealed class PrivonAppComposition : IDisposable
             _sessionVault, _operationGate, _targetCapture, readTransport, new MonitorPrivateClipboard(_monitor), coordinator.NoteOwnClipboardWrite,
             copyLifetime: () => TimeSpan.FromSeconds(lifetimeSettings.Current.RestoreCopySeconds));
         _cleanup = new ClipboardCleanupAction(readTransport, writeTransport, _operationGate, _targetCapture, processor, coordinator.NoteOwnProtectedWrite,
-            () => _monitor.IsCurrentContentMarkedToBeLeftAlone, _monitor.ReadTextSnapshotIfStillWantedAsync);
+            () => _monitor.IsCurrentContentMarkedToBeLeftAlone, _monitor.ReadTextSnapshotIfStillWantedAsync,
+            currentSequence: () => _monitor.CurrentSequenceNumber);
         _protectionPause.Resumed += (_, _) => coordinator.Reevaluate();
 
         _resolver = new ClipboardDecisionActionResolver(

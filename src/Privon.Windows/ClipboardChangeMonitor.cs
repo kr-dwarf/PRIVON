@@ -1857,23 +1857,6 @@ public sealed class ClipboardChangeMonitor : IDisposable
         }
     }
 
-    // READBACK_VERIFICATION: a SEPARATE OpenClipboard/CloseClipboard bracket from the mutation
-    // one -- reopened only after the mutation bracket's own Close already succeeded. hGlobal is
-    // system-owned by this point and is never touched (freed or otherwise) anywhere in this
-    // method.
-    //
-    // FINAL_VERIFICATION_SEQUENCE (Phase 3C STEP42, corrected): writeSequence (W, captured in
-    // MutateWhileClipboardOpen immediately after SetClipboardData succeeded, while the mutation
-    // bracket was still open) is passed in here PURELY as diagnostic/attribution context now -- it
-    // is no longer required to equal the verification-reopen's own sequence (V, captured inside
-    // VerifyWhileClipboardOpen below) for a write to be verified. See VerifyWhileClipboardOpen's
-    // own doc for why: a real Windows + real ChatGPT manual trace proved W and V can legitimately
-    // differ (multiple silent sequence-number bumps between the mutation Close and this
-    // verification reopen, with no external content change at all) while the clipboard's actual,
-    // externally-observable final content is still exactly what this write intended. Treating any
-    // W-vs-V transition as an automatic failure (the pre-STEP42 behavior) is exactly the
-    // MUTATED_WRITE_SUPERSEDED_BEFORE_MARKER defect this correction fixes -- see
-    // VerifyWhileClipboardOpen's own class-level note for the corrected invariant.
     private (ClipboardWriteOutcome Outcome, bool Mutated, uint WriteSequence, int? Win32Error) PlaceIntoEmpty(long writeId, nint hGlobal, PrivateFormats? formats)
     {
         int error = 0;
@@ -1899,6 +1882,23 @@ public sealed class ClipboardChangeMonitor : IDisposable
         return (ClipboardWriteOutcome.Success, true, writeSequence, null);
     }
 
+    // READBACK_VERIFICATION: a SEPARATE OpenClipboard/CloseClipboard bracket from the mutation
+    // one -- reopened only after the mutation bracket's own Close already succeeded. hGlobal is
+    // system-owned by this point and is never touched (freed or otherwise) anywhere in this
+    // method.
+    //
+    // FINAL_VERIFICATION_SEQUENCE (Phase 3C STEP42, corrected): writeSequence (W, captured in
+    // MutateWhileClipboardOpen immediately after SetClipboardData succeeded, while the mutation
+    // bracket was still open) is passed in here PURELY as diagnostic/attribution context now -- it
+    // is no longer required to equal the verification-reopen's own sequence (V, captured inside
+    // VerifyWhileClipboardOpen below) for a write to be verified. See VerifyWhileClipboardOpen's
+    // own doc for why: a real Windows + real ChatGPT manual trace proved W and V can legitimately
+    // differ (multiple silent sequence-number bumps between the mutation Close and this
+    // verification reopen, with no external content change at all) while the clipboard's actual,
+    // externally-observable final content is still exactly what this write intended. Treating any
+    // W-vs-V transition as an automatic failure (the pre-STEP42 behavior) is exactly the
+    // MUTATED_WRITE_SUPERSEDED_BEFORE_MARKER defect this correction fixes -- see
+    // VerifyWhileClipboardOpen's own class-level note for the corrected invariant.
     private ClipboardWriteResult VerifyWrite(long writeId, nint hwnd, uint writeSequence, string replacementText)
     {
         if (!_textNative.OpenClipboard(hwnd, out int openError))

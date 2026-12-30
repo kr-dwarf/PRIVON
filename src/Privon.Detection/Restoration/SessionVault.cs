@@ -188,7 +188,7 @@ public sealed class SessionVault
     private bool IsIssued(FoundToken token) => token.Session == _session && _numbering.IsIssued(token.Type, token.Number);
 
     /// <summary>
-    /// Call after <paramref name="written"/> is confirmed on the clipboard -- or, for the user's own clean-up, when the clipboard was changed but could not be
+    /// Call after <paramref name="written"/> is confirmed on the clipboard -- or when a write changed the clipboard and could not be
     /// read back, so that the original can still be taken back: only those tokens can be restored, and it is what Undo takes back. A write made
     /// with the letters of a session that has since ended records nothing.
     /// </summary>
