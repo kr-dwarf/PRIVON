@@ -16,14 +16,14 @@
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the Anthropic-signed desktop application (in v0.4.7-beta and earlier only the non-packaged build, so an MSIX installation is not protected there); an original may remain on the clipboard if the protecting write fails.
-- **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule. v0.4.9-beta adds no pack; values written with [no-break spaces or zero-width characters](#no-break-spaces-and-zero-width-characters-v049-beta) are no longer left unread. v0.5.0-beta adds [restore and undo](#restore-undo-and-pause-v050-beta).
-- **Status:** beta. This document describes the v0.5.1-beta line, published as a **pre-release** on December 24, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule. v0.4.9-beta adds no pack; values written with [no-break spaces or zero-width characters](#no-break-spaces-and-zero-width-characters-v049-beta) are no longer left unread. v0.5.0-beta adds [restore and undo](#restore-undo-and-pause-v050-beta). v0.6.0-beta adds no pack and changes no detection rule; it adds control over [how long original values stay](#how-long-original-values-stay-v060-beta).
+- **Status:** beta. This document describes the v0.6.0-beta line, a **pre-release**. Until v0.6.0-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.5.1-beta (December 24, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.5.1-beta release line, published as a
+> 1.0-level stability. This document describes the v0.6.0-beta release line, a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
-> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta and v0.5.0-beta have already been published on GitHub (see
+> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta and v0.5.1-beta have already been published on GitHub (see
 > [Release provenance](#release-provenance)). The
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page lists the releases that are
 > actually published, and [Release provenance](#release-provenance) records the verified
@@ -99,9 +99,9 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the QA target for v0.5.1-beta (its release verification
+- Windows 11 (64-bit, win-x64) — the QA target for v0.6.0-beta (its release verification
   is incomplete; see Verification Status). Earlier beta releases documented Windows 10 / 11; no new
-  Windows 10 verification is claimed for v0.5.1-beta.
+  Windows 10 verification is claimed for v0.6.0-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the **Claude Desktop** application in either official installation
   form, non-packaged (non-MSIX / non-Store) or MSIX package. In both, the running executable must
@@ -126,7 +126,7 @@ not the original phone number.
   the approved PRIVON Chrome extension and an authenticated local connection. Substituted,
   malformed, or other origins are not supported. **Verification state:** the extension and its
   authorization logic are covered by automated tests; the path has **not been verified on a real
-  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta or v0.5.1-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
+  browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta, v0.5.1-beta or v0.6.0-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
   not verified.
 - **How to read the verification states above:** they say what has been verified and what this project claims. They are
   not an on/off switch. The product does not disable the Chrome web path, or Claude Desktop with values that were not observed: when the
@@ -250,7 +250,8 @@ adds commands to the tray menu. The full rules are in [docs/restoration.md](docs
 
 - **Placeholders** carry six letters drawn at random for the session: `[전화번호1-KRTWMB]`. The same
   value keeps the same placeholder until the session ends. A session ends when you lock Windows,
-  sign out, exit PRIVON, choose **Forget session values now**, or after four hours without use.
+  sign out, exit PRIVON, choose **Forget session values now**, or after four hours without use. For what v0.6.0-beta adds, see
+  [how long original values stay](#how-long-original-values-stay-v060-beta).
 - **Restore an AI answer…** — copy the answer, open the command, check the preview, then copy the
   restored text. Only placeholders made in this session are filled in. Placeholders inside links and
   code, and Level 3 values, stay as written unless you tick them. Korean particles after a restored
@@ -286,12 +287,12 @@ v0.5.1-beta adds three ways to use PRIVON besides the clipboard, under
   site only when PRIVON has checked that text. It needs extension 0.5.1, which is **not published**; the store extension does not have it.
   Tried only on a local test page, not on the AI sites themselves; do not rely on it.
 
-**Found after the v0.5.1-beta release** (fixed in the source on `main`, not in a release yet). Until then, with v0.5.1-beta:
+**Found after the v0.5.1-beta release** (fixed in v0.6.0-beta). With v0.5.1-beta:
 choose a folder on this computer's own drives for a protected copy and for an export (a mapped network drive or a `subst` drive is
 not refused); do not let another program write into that folder while PRIVON is writing it; and a file Claude Code's hook cannot
 open for lack of rights is not blocked.
 
-**Web copies in the published releases: protection can fail** (v0.5.1-beta with the store extension 0.3.2; found in isolated QA with
+**Web copies in the published releases: protection can fail** (v0.5.1-beta and v0.6.0-beta with the store extension 0.3.2; found in isolated QA with
 real Chrome after the release). Right after Chrome or PRIVON starts, a value copied elsewhere and brought to a supported site can be
 left as it is: the original stays on the clipboard, and PRIVON does not show it as protected. With 0.3.2 this can affect several copies
 in a row, and switching tabs does not always help. After PRIVON is restarted, 0.3.2 does not retry by itself: it can
@@ -299,8 +300,8 @@ stay disconnected for minutes, until Chrome restarts the extension's worker; res
 `chrome://extensions`, forces it.
 
 Extension 0.3.3 (`extension-0.3/`, **not published**) retries while its worker is running, and otherwise connects again on the next
-tab, page or window event; it also reports a focus change the browser did not report. With v0.5.1-beta it does not fix the first copy:
-that also needs a change in PRIVON that is on `main` and not released. Even with both, a value brought to a site before the connection
+tab, page or window event; it also reports a focus change the browser did not report. Fixing the first copy needs both the change in
+PRIVON (in v0.6.0-beta) and a new extension; with v0.5.1-beta it does not fix it. Even with both, a value brought to a site before the connection
 exists (for example after PRIVON was off for some minutes) is not protected. **Do not rely on the web path: paste into a plain editor
 and look before you send.**
 
@@ -575,9 +576,9 @@ restarted): until the browser restarts the extension, copies made on the web sit
 
 ---
 
-## How long original values stay (v0.6.0, not released yet)
+## How long original values stay (v0.6.0-beta)
 
-This describes the next version. The published v0.5.1-beta does not have it.
+This is how PRIVON works from v0.6.0-beta. v0.5.1-beta and earlier do not have it.
 
 - **Session values** (which placeholder stands for which value, in memory only) are dropped at the first of: a lock, a user switch or remote
   disconnect, logoff, sleep, exiting PRIVON, "Forget session values now", four hours unused, or the **session limit (12 hours by default; 8, 12 or 24)**.
@@ -590,7 +591,11 @@ This describes the next version. The published v0.5.1-beta does not have it.
   30 minutes; off by default). Checking copies made outside AI apps is a separate choice (off by default).
 - **PRIVON does not delete from Windows clipboard history (Win+V)**: it cannot tell which items you pinned. Turn history off or clear it in Windows
   settings.
+- A copy with a very large number of values to ask about (more than 5,000, for example) is not kept item by item: PRIVON only asks
+  **"Protect All"** for the whole copy. A very long text cannot be undone.
 - The tray's **"What remains, and how long..."** screen shows the current state and the choices: counts and times, never values.
+- **Known issue:** if the question window appears while that screen is open, it can cover the "Forget session values now" button. Move
+  the window to reach it.
 
 ---
 
@@ -653,7 +658,7 @@ PRIVON does not claim or guarantee any of the following:
   cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
   managers); PRIVON does not remove it from those places. This residual exposure (known
   internally as O-3) remains open.
-- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta and v0.5.1-beta the status named
+- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta, v0.5.1-beta and v0.6.0-beta the status named
   "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
   that the text in a composer was read back or matched, and a composer-level check is not
   part of the released status.
@@ -775,7 +780,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the intended QA target for v0.5.1-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.6.0-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -815,7 +820,7 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.5.1-beta"
+.\tools\publish-release.ps1 -Version "0.6.0-beta"
 ```
 
 (The command above shows the invocation shape; published packages are made this
@@ -855,6 +860,10 @@ signing, and this release line has no automatic updater.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.6.0-beta verification status: partial — a pre-release, the release gate is not complete.** The product source is the same as the QA candidate `060co4` (`181b99d`); only documents changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions, and the tests that use the real clipboard also ran on disposable runners.
+> Isolated QA on one computer, with synthetic values and Claude Desktop (MSIX) as the target app: the direct clean-up and its question, the reminder, undo, taking a restored copy back, dropping the session at lock, user switch and sleep, "Forget session values now", the clean-up of old copy records and diagnostic logs, and protecting a whole copy with more than 5,000 values. After sleep the take-back was not immediate (still there at the moment of waking, gone at the check 8 seconds later).
+> **Not verified:** the published ZIP itself on a real device, a remote disconnect, logoff, the session limits (8, 12 and 24 hours), the four-hour idle expiry with the 0.6.0 code, speed and memory, the ChatGPT desktop app, non-packaged Claude Desktop, the Chrome web path, the Claude Code connection and Windows 10 (see [release-gate.md](docs/release-gate.md)).
 
 > **v0.5.1-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `0598bf19b9a1559e853ad6259d6b2ed035ddab78` (pull request #41); its `src` and `third-party` trees and `LICENSE` are identical to the QA candidate `co4` (`bb530e5`, the same `src` as `co3`); tests, CI and documents changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions.
 > Isolated QA on one computer, with synthetic values: the protected copy and export, the Claude Code hook program with connect and disconnect, and, on a local test page with a QA copy of the unpublished extension, the Chrome paste check (after a defect found there was fixed). Real Claude Code was tried only against a stand-in model. The restore and undo items of v0.5.0-beta were not repeated on the device.
@@ -1172,6 +1181,7 @@ mean "works perfectly in every environment."
 
 - [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) — published versions, ZIP files and SHA-256 checksums
 - [Release gate](docs/release-gate.md) — what is and is not verified, open risks
+- [Lifetime contract](docs/lifetime.md) — where original values stay, and for how long
 - [Threat model](docs/threat-model.md) · [Architecture](docs/architecture.md) · [Japan pack](docs/japan-pack.md) · [UK pack](docs/uk-pack.md) · [Brazil pack](docs/br-pack.md) · [India pack](docs/in-pack.md) · [Canada pack](docs/ca-pack.md) · [Australia pack](docs/au-pack.md)
 - [GitHub release manual](docs/github-release-manual.md) — how a version is built, verified and published
 - [QA environment](docs/qa-environment.md) — how real-device QA is run safely
