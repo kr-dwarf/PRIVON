@@ -177,14 +177,19 @@ v0.4.6-beta adds a seventh,
 
 > **Changes in the 0.6.1 development version (not released).** The published v0.6.0-beta does not have them.
 >
-> - **Korean names and addresses behind a label.** Only what stands after a label such as `이름: …`, `성함 …`, `예약자: …` or `주소: …` is
->   read. A clear label protects at once; a weak one (`이름 …`, `이름은 …입니다`) asks first. A name or address with no label, and a name
->   inside a sentence, are not read. Names are judged by a closed list of family names and a list of excluded words, so a rare family
->   name is missed and an ordinary word can be read as a name.
+> - **Korean names and addresses behind a label.** Only what stands after a label such as `이름: …`, `성함: …`, `예약자: …` or `주소: …` is
+>   read. A name behind `:`, `=` or a bracketed label, and an address that names a province, city or district, are protected at once. A weaker
+>   form asks first: a label followed only by a blank, a tab, a table cell or a line break (`성함 …`, `| 이름 | … |`), a sentence such as
+>   `이름은 …입니다`, or an address that gives only a road and number. A label such as `성함` or `예약자` followed by a name and a phone number
+>   is protected at once.
+> - **What these two do not read.** A name or address with no label, a name inside a longer sentence, and a region with no number. Names are
+>   judged by a closed list of family names and a list of excluded words, so a rare family name or a foreign name is missed and an ordinary
+>   word can be read as a name. In a list after one label, only further full names of three or more characters are read. Text after an address
+>   that is not in a building, floor, unit or bracketed form stays as it is, so check the result before you send it.
 > - An e-mail address with a phone number written right after it (`a@example.com010-…`) is read as both. Until now the address stayed in clear.
 > - A value holding a soft hyphen (U+00AD) or a word joiner (U+2060) is read.
 > - The Settings window has four tabs (**Protection / Lifetime / Connections / Language & other**); the tray menu starts with **What remains,
->   and how long…** and folds the country status lines under **Country detection**.
+>   and how long…** and folds the country status lines under **Country detection**, marked **(check)** when one of them needs looking at.
 
 > Even for these categories, detection can miss or misjudge values depending on context.
 > PRIVON does not aim for "perfect detection" — please also read
