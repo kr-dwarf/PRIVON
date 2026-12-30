@@ -581,9 +581,12 @@ This describes the next version. The published v0.5.1-beta does not have it.
 
 - **Session values** (which placeholder stands for which value, in memory only) are dropped at the first of: a lock, a user switch or remote
   disconnect, logoff, sleep, exiting PRIVON, "Forget session values now", four hours unused, or the **session limit (12 hours by default; 8, 12 or 24)**.
-- The original text kept for **Undo** is held for 10 minutes. A restored copy is taken back after 30, 60 or 120 seconds (60 by default).
+- The original text kept for **Undo** is held for 10 minutes. A restored copy is taken back after 30, 60 or 120 seconds (60 by default). If it
+  cannot be taken back as the computer goes to sleep, it is tried again after waking, so **the original values may still be there for a moment
+  right after waking.**
 - **PRIVON does not rewrite or clear an original left on the clipboard by itself.** Windows does not say whether text was copied or cut, so doing
-  that could lose text you cut. Instead the tray has **"Replace the clipboard with protected text"**, and you can turn on a **reminder** (2, 5, 10 or
+  that could lose text you cut. Instead the tray has **"Replace the clipboard with protected text"** (only the text stays; formatting and pictures
+  are lost, and the text can be undone for 10 minutes), and you can turn on a **reminder** (2, 5, 10 or
   30 minutes; off by default). Checking copies made outside AI apps is a separate choice (off by default).
 - **PRIVON does not delete from Windows clipboard history (Win+V)**: it cannot tell which items you pinned. Turn history off or clear it in Windows
   settings.
