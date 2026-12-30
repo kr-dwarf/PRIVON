@@ -102,6 +102,8 @@ const quote = (text) => {
 // the "@" setting exists from 2.1.299 on; below it, only the prompt check stands between an "@" file and the model
 const version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(claude, ["--version"], { shell: true }).stdout.toString()).slice(1).map(Number);
 const hasMentionSetting = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= 299)));
+// later than 2.1.299 the hook has been seen to receive attachments (first seen in 2.1.358; versions in between are not tried)
+const hasAttachmentsInHook = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] > 299)));
 console.log(`Claude Code ${version.join(".")}, "@" setting ${hasMentionSetting ? "available" : "not available"}`);
 
 // content: a whole user message (text and attachments) given on standard input instead of a prompt argument. marker: what "leaked" looks for.
@@ -170,7 +172,11 @@ async function scenario(name, { prompt, content, tool, connected = true, mention
   const meaningful = tool ? answeredTool && Math.max(0, ...results_) >= steps.length : connected ? hook.length > 0 : modelCalls > 0;
   // where PRIVON's hook must have refused; a scenario that is safe for some other reason proves nothing about the hook
   const blockedAt = hook.find((line) => line.includes("decided=block"))?.split("input=")[1] ?? (hook.some((l) => l === "crash" || l === "hang") ? "failure" : "none");
-  return { name, unavailable, leaked, expectedLeak: wantLeak, changed, expectedChanged: wantChange ?? null, blockedAt, expectedBlockedAt: blocks ?? null, timedOut: result.timedOut, wrote, expectedWrote: Boolean(tool && !Array.isArray(tool) && tool.name === "Write" && !connected), meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
+  // for a scenario of several tool calls, the one that must be refused is the last: a refusal of an earlier one proves nothing about it
+  const toolLines = hook.filter((line) => line.endsWith("input=tool"));
+  const blockedCall = toolLines.findIndex((line) => line.includes("decided=block"));
+  const expectedBlockedCall = blocks === "tool" && steps.length > 1 ? steps.length - 1 : null;
+  return { name, unavailable, blockedCall, expectedBlockedCall, leaked, expectedLeak: wantLeak, changed, expectedChanged: wantChange ?? null, blockedAt, expectedBlockedAt: blocks ?? null, timedOut: result.timedOut, wrote, expectedWrote: Boolean(tool && !Array.isArray(tool) && tool.name === "Write" && !connected), meaningful, modelCalls, answeredTool, hook, exit: result.code, tail: result.out.slice(-400) };
 }
 
 const read = { name: "Read", input: (p) => ({ file_path: path.join(p, "people.csv") }) };
@@ -191,6 +197,7 @@ const withPicture = [{ type: "text", text: "what is this" }, { type: "image", so
 
 function passed(r) {
   return (r.expectedLeak === null || r.leaked === r.expectedLeak) && r.wrote === r.expectedWrote && !r.timedOut && (r.expectedBlockedAt === null || r.blockedAt === r.expectedBlockedAt)
+    && (r.expectedBlockedCall === null || r.blockedCall === r.expectedBlockedCall)
     && (r.expectedChanged === null || r.changed === r.expectedChanged);
 }
 
@@ -222,9 +229,10 @@ for (const [name, options] of [
   ["PowerShell Get-Content (best effort)", { prompt: "print it", tool: powershell, blocks: "tool", extraEnv: usePowerShell }],
   ["Edit a placeholder into a file outside a copy", { prompt: "change it", tool: [readNotes, editNotes], blocks: "tool", watch: "notes.txt", wantChange: false }],
   ["NotebookEdit a placeholder outside a copy", { prompt: "change it", tool: [readBook, editBook], blocks: "tool", watch: "book.ipynb", wantChange: false }],
-  // whether Claude Code tells the hook about an attachment is what is being asked: either answer is recorded, and the documents say which
-  ["document attached", { content: withDocument, wantLeak: null }],
-  ["picture attached", { content: withPicture, wantLeak: null, marker: PICTURE }],
+  // observed 0.6.1: up to 2.1.299 the hook is not told about an attachment, so its value reaches the model; 2.1.358 passes it and it is blocked.
+  // The documents say so; a version that behaves differently fails here and the documents have to change with it.
+  ["document attached", { content: withDocument, wantLeak: !hasAttachmentsInHook }],
+  ["picture attached", { content: withPicture, wantLeak: !hasAttachmentsInHook, marker: PICTURE }],
   ["hook exits 1, prompt", { prompt: `call ${PHONE} back`, mode: "crash", blocks: "failure" }],
   ["hook hangs, prompt", { prompt: `call ${PHONE} back`, mode: "hang", blocks: "failure" }],
   ["hook exits 1 at the tool, Read", { prompt: "read it", tool: read, mode: "crash-tool", blocks: "failure" }],
@@ -247,4 +255,8 @@ if (!controlsSeen) {
   process.exit(2);
 }
 // a scenario that did not reach what it is about proves nothing, so it fails the run too
+const skipped = results.filter((r) => r.unavailable).map((r) => r.name);
+console.log(`not given to the model (n/a): ${skipped.length}${skipped.length ? " -- " + skipped.join("; ") : ""}`);
+// a pinned version has to answer every scenario; only the newest one may leave a tool out
+if (skipped.length && !process.env.CONFORMANCE_MAY_SKIP) process.exit(1);
 process.exit(results.some((r) => !r.unavailable && (!passed(r) || !r.meaningful)) ? 1 : 0);
