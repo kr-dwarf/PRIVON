@@ -126,6 +126,10 @@ internal static class KoreanText
             "미국 검출기 13개가 모두 준비됐지만 전화번호와 주소 자료는 공식 원본과 대조되지 않았습니다. ");
         Line("Detectors that are not ready do not detect anything. ", "준비되지 않은 검출기는 아무것도 검출하지 않습니다. ");
 
+        // Said after "could not be verified" for every country with an activation record. 0.6.1: it had no translation, so this one sentence stayed English.
+        Line("Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
+            "사용 기록은 다른 나라 설정과 같은 파일에 저장될 수 있어, 손상된 파일에 새로 저장하면 그 파일 전체가 바뀝니다.");
+
         // Japan, United Kingdom, Brazil, India, Canada, Australia: the settings window says the same things with the country's name.
         foreach (var (name, shortName, korean, article) in new[]
         {
