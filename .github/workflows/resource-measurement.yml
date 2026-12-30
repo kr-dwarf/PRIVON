@@ -1,0 +1,63 @@
+# Idle memory and CPU of the packaged PRIVON.exe: this change against the published 0.6.0, both packaged here and measured alternately on one disposable
+# runner (0.6.1 B3, tools/ResourceMeasurement). Nothing is published and no binary is uploaded: only the numbers. Not a required check.
+name: Resource measurement
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/ResourceMeasurement/**'
+      - '.github/workflows/resource-measurement.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resources-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Idle memory and CPU against 0.6.0
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: head
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: v0.6.0-beta
+          path: baseline
+      # The same exact SDK the release uses (third-party/dotnet), for both builds. Raise it together with shipped-exe.yml.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet-release
+        with:
+          dotnet-version: 10.0.400
+      - name: Package both as a release does
+        shell: pwsh
+        run: |
+          foreach ($side in 'baseline', 'head') {
+            & "./$side/tools/publish-release.ps1" -Version "0.0.0-$side"
+            if ($LASTEXITCODE) { throw "Packaging $side failed." }
+            Expand-Archive -LiteralPath "$side/release/PRIVON-0.0.0-$side-win-x64.zip" -DestinationPath (Join-Path $env:RUNNER_TEMP "run-$side")
+          }
+      - name: Measure
+        shell: pwsh
+        run: >
+          ./head/tools/ResourceMeasurement/run.ps1
+          -BaselineExe (Join-Path $env:RUNNER_TEMP 'run-baseline/PRIVON.exe')
+          -HeadExe (Join-Path $env:RUNNER_TEMP 'run-head/PRIVON.exe')
+          -Report (Join-Path $env:RUNNER_TEMP 'resources.json')
+      - name: Keep the numbers
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resource-measurement
+          path: ${{ runner.temp }}/resources.json
+          retention-days: 30
+          if-no-files-found: warn
