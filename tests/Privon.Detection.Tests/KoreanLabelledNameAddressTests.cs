@@ -76,6 +76,9 @@ public sealed class KoreanLabelledNameAddressTests
     [InlineData("김하나 고객님, 안녕하세요")]
     [InlineData("| ① 이름 | 조사(`van der`) 목록 |")]
     [InlineData("이름: 원인 미정")]
+    [InlineData("| 이름 | 연락처 | 신청일 |")]
+    [InlineData("| 성명 | 신청일 |")]
+    [InlineData("이름\n연락처\n주문일")]
     public void OrdinaryWordsAreNotNames(string text) => Assert.Empty(Found(text, PiiType.Name));
 
     // ---------------------------------------------------------------------------------------------------------------------- addresses
