@@ -30,9 +30,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The release build ships the native runtime files of one exact SDK, and publish-release.ps1 refuses any other (third-party/dotnet). So this job
+      # installs that SDK alone, in its own directory, instead of the runner's newest one. Raise it together with third-party/dotnet/native-dlls.sha256.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet-release
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 10.0.400
       - name: Package as a release does
         shell: pwsh
         run: ./tools/publish-release.ps1 -Version 0.0.0-ci
