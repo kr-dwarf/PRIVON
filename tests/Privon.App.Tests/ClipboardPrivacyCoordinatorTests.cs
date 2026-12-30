@@ -3205,4 +3205,21 @@ public class ClipboardPrivacyCoordinatorTests
     // is foreground, the stale scope is never reachable again, and the new (unauthorized) content
     // is itself never evaluated either. No new test needed; this comment exists purely to close the
     // audit-trail citation for scenario F.
+
+    // QA follow-up: a write that changed the clipboard and was not confirmed keeps the original for Undo, as the direct clean-up does.
+    [Fact]
+    public async Task MutatedUnverifiedWrite_KeepsTheOriginalForUndo_AndIsNotConfirmed()
+    {
+        var (coordinator, transport, _, processor, writeTransport) = CreateStartedWithWrite();
+        int kept = 0, confirmed = 0;
+        transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
+        processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]", () => confirmed++, () => Interlocked.Increment(ref kept));
+        writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.ReadBackMismatch, mutated: true);
+
+        transport.RaiseChanged(TextNotification);
+        await WaitUntilAsync(() => Volatile.Read(ref kept) == 1);
+
+        Assert.Equal(0, confirmed);
+        coordinator.Stop();
+    }
 }
