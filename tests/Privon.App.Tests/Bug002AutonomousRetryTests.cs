@@ -276,6 +276,7 @@ public class Bug002AutonomousRetryTests
             "confirmed target departure) abandoned the evaluation with no autonomous retry -- the " +
             "still-supported ChatGPT target was never re-captured and the clipboard was never protected.");
 
+        Assert.True(await WaitUntilAsync(() => h.Lifecycle.CompleteEvaluationCallCount >= 1), "The protected attempt never completed.");
 
         // The retry must take a FRESH foreground capture rather than reusing attempt 1's snapshot.
         Assert.Equal(2, h.TargetCapture.CaptureCallCount);
@@ -433,6 +434,8 @@ public class Bug002AutonomousRetryTests
             "The newer generation was never protected after the stale retry was rejected.");
 
         // The stale generation must never reach a verified protected write; only the newer one may.
+        Assert.DoesNotContain(1L, h.Lifecycle.CompletedGenerations);
+        Assert.Contains(2L, h.Lifecycle.CompletedGenerations);
     }
 
     // RED-008: the foreground target leaves ChatGPT while a retry delay is pending.

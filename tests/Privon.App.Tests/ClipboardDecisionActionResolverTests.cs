@@ -1219,11 +1219,11 @@ public class ClipboardDecisionActionResolverTests
         var fields = typeof(ClipboardDecisionActionResolver).GetFields(BindingFlags.NonPublic | BindingFlags.Instance);
 
         // Gate 031F5C -- one field added: the optional-trailing IWebClipboardAuthorizationSource?
-        // dependency (see the Phase 3C STEP34 precedent asserted below for the same discipline).
+        // dependency. 0.6.1 removed one: the composer-verification handoff.
         // PRIVON 0.4.0 DECISION_TERMINAL_STATUS -- one field added: the optional-trailing
         // IClipboardDiagnosticRecorder (the coordinator's own existing event seam), so a decision's terminal
         // fact can reach the opt-in protection-status tracker.
-        Assert.Equal(9, fields.Length);
+        Assert.Equal(8, fields.Length);
 
         var forbiddenTypeNames = new HashSet<string>
         {

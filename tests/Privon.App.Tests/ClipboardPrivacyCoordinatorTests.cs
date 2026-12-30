@@ -1869,6 +1869,7 @@ public class ClipboardPrivacyCoordinatorTests
         // Exactly ONE Changed invocation drives the entire attempt: capture -> guarded read ->
         // process -> guarded write (verified at V=42).
         transport.RaiseChanged(TextNotification);
+        await WaitUntilAsync(() => notificationLifecycle.CompleteEvaluationCallCount >= 1);
 
         int generationCalls = notificationLifecycle.CallCount;
         int processorCalls = processor.CallCount;

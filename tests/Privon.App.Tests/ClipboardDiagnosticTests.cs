@@ -412,13 +412,14 @@ public class ClipboardDiagnosticTests
         // alter (SINK_FAILURE_ISOLATION).
         //
         // POLL_ON_LAST_PIPELINE_STEP (Stabilization Gate, post-Phase-0.2E): waits on
-        // verificationHandoff.CallCount -- the LAST fake call this attempt makes (write ->
-        // classify verified -> composer-verification handoff publish) -- never writeTransport's
+        // CompleteEvaluation -- the LAST fake call this attempt makes (write ->
+        // classify verified -> complete the evaluation) -- never writeTransport's
         // own (earlier) CallCount. Polling an earlier step and then immediately asserting a LATER
         // step's result is exactly the ordering hazard ClipboardTestDoubleOrderingHazardTests
         // proves deterministically: the coordinator's worker thread can be preempted between
-        // WriteTextIfSequenceMatchesAsync returning and the subsequent verificationHandoff.Publish
+        // WriteTextIfSequenceMatchesAsync returning and the subsequent CompleteEvaluation
         // call actually running.
+        await WaitUntilAsync(() => notificationLifecycle.CompleteEvaluationCallCount >= 1);
         Assert.Equal(1, writeTransport.CallCount);
         Assert.Empty(diagnostics.Events); // every Record() call threw before appending anything
 
@@ -478,6 +479,7 @@ public class ClipboardDiagnosticTests
         // ThrowingDiagnosticRecorder_NeverAffectsCoordinatorFunctionalOutcome's identical comment --
         // waits on the LAST fake call this attempt makes, never an earlier step's CallCount.
 
+        await WaitUntilAsync(() => notificationLifecycle.CompleteEvaluationCallCount >= 1);
         Assert.Equal(1, writeTransport.CallCount);
         Assert.Equal("[전화번호1]", writeTransport.ReceivedReplacementTexts[0]);
 

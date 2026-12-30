@@ -21,6 +21,10 @@ internal sealed class FakeClipboardNotificationLifecycle : IClipboardNotificatio
     public int TryBeginEvaluationCallCount { get; private set; }
     public int CompleteEvaluationCallCount { get { return Volatile.Read(ref _completeCount); } }
     private int _completeCount;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<long> _completed = new();
+
+    /// <summary>The generations whose evaluation was completed (a verified or otherwise finished attempt), in order.</summary>
+    public IReadOnlyCollection<long> CompletedGenerations => _completed;
 
     /// <summary>Makes the completion report lag behind the write and the hand-off (the real coordinator reports it last), so a test can prove it waits for it instead of racing it.</summary>
     public TimeSpan CompleteDelay { get; set; }
@@ -51,6 +55,7 @@ internal sealed class FakeClipboardNotificationLifecycle : IClipboardNotificatio
     public void CompleteEvaluation(long claimedGeneration)
     {
         if (CompleteDelay > TimeSpan.Zero) Thread.Sleep(CompleteDelay);
+        _completed.Enqueue(claimedGeneration);
         Interlocked.Increment(ref _completeCount);
         if (claimedGeneration != _generation) return;
         if (_evaluationState != ClipboardEvaluationState.InProgress) return;
