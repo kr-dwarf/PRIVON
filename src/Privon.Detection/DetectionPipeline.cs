@@ -141,8 +141,12 @@ public sealed class DetectionPipeline
     {
         ArgumentNullException.ThrowIfNull(rawText);
 
-        // Each distinct text is scanned once, whatever is asked of the result.
         var written = Scan(rawText);
+
+        // A text with nothing invisible in it has this one reading.
+        if (!TextNormalizer.HasInvisible(rawText)) return KoreanLabelledValues.Add(rawText, written.Decided, written.Labelled);
+
+        // Each distinct text is scanned once, whatever is asked of the result.
         var scans = new Dictionary<string, (DetectionResult Decided, DetectionResult Labelled)>(StringComparer.Ordinal) { [rawText] = written };
         (DetectionResult Decided, DetectionResult Labelled) Once(string text) => scans.TryGetValue(text, out var scan) ? scan : scans[text] = Scan(text);
 

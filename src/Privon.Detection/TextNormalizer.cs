@@ -53,6 +53,16 @@ internal static class TextNormalizer
     // before (they stand between two values there), and a further reading without them only adds what it finds (ZeroWidthReading).
     internal static bool IsInvisible(char c) => IsZeroWidth(c) || c == SoftHyphen || c == WordJoiner;
 
+    internal static bool HasInvisible(string text)
+    {
+        foreach (char c in text)
+        {
+            if (IsInvisible(c)) return true;
+        }
+
+        return false;
+    }
+
     internal static bool HasSoftHyphenOrWordJoiner(string text) => text.AsSpan().IndexOfAny(SoftHyphen, WordJoiner) >= 0;
 
     // PRIVON 0.4.9: a no-break space (U+00A0, U+2007 figure space, U+202F narrow) is a blank. Text copied from web pages and documents holds them, and a detector
