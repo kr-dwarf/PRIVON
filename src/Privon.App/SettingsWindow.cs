@@ -100,35 +100,15 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
     private readonly System.Windows.Controls.CheckBox _japanToggle;
     private readonly TextBlock _japanNote;
 
-    // PRIVON 0.4.2 -- the United Kingdom ON/OFF control: same rules as the United States and Japan ones, independent of them.
-    internal const string UkNotRetroactiveNote = "Text copied before United Kingdom detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+    // PRIVON 0.4.2 - 0.4.6 -- the United Kingdom, Brazil, India, Canada and Australia ON/OFF controls: the same rules as the United States and Japan ones,
+    // independent of them and of each other, saying the same things with the country's name (Article is the word before the name in one sentence).
+    private sealed record CountryControls(string Name, string Short, string Article, System.Windows.Controls.CheckBox Toggle, TextBlock Note);
 
-    private readonly System.Windows.Controls.CheckBox _ukToggle;
-    private readonly TextBlock _ukNote;
-
-    // PRIVON 0.4.3 -- the Brazil ON/OFF control: same rules as the United States and Japan ones, independent of them.
-    internal const string BrNotRetroactiveNote = "Text copied before Brazil detection was turned on is not re-checked. Detection applies to text you copy afterward.";
-
-    private readonly System.Windows.Controls.CheckBox _brToggle;
-    private readonly TextBlock _brNote;
-
-    // PRIVON 0.4.4 -- the India ON/OFF control: same rules as the United States and Japan ones, independent of them.
-    internal const string InNotRetroactiveNote = "Text copied before India detection was turned on is not re-checked. Detection applies to text you copy afterward.";
-
-    private readonly System.Windows.Controls.CheckBox _inToggle;
-    private readonly TextBlock _inNote;
-
-    // PRIVON 0.4.5 -- the Canada ON/OFF control: same rules as the other country controls, independent of them.
-    internal const string CaNotRetroactiveNote = "Text copied before Canada detection was turned on is not re-checked. Detection applies to text you copy afterward.";
-
-    private readonly System.Windows.Controls.CheckBox _caToggle;
-    private readonly TextBlock _caNote;
-
-    // PRIVON 0.4.6 -- the Australia ON/OFF control: same rules as the other country controls, independent of them.
-    internal const string AuNotRetroactiveNote = "Text copied before Australia detection was turned on is not re-checked. Detection applies to text you copy afterward.";
-
-    private readonly System.Windows.Controls.CheckBox _auToggle;
-    private readonly TextBlock _auNote;
+    private readonly CountryControls _uk;
+    private readonly CountryControls _br;
+    private readonly CountryControls _in;
+    private readonly CountryControls _ca;
+    private readonly CountryControls _au;
 
     // PRIVON 0.3.1 Gate E5G.1C -- the minimum functional Chrome Native Messaging setup surface.
     // _chromeStatusText always reflects the most recent SettingsViewState.ChromeNativeMessagingReadiness
@@ -237,56 +217,11 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
         _japanToggle.Checked += japanChanged;
         _japanToggle.Unchecked += japanChanged;
         _japanNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
-        _ukToggle = new System.Windows.Controls.CheckBox
-        {
-            Content = "United Kingdom personal information detection",
-            Margin = new Thickness(16, 2, 16, 2),
-            Visibility = Visibility.Collapsed,
-        };
-        RoutedEventHandler ukChanged = (_, _) => { if (!_suppressToggleEvents) UkToggleRequested?.Invoke(this, _ukToggle.IsChecked == true); };
-        _ukToggle.Checked += ukChanged;
-        _ukToggle.Unchecked += ukChanged;
-        _ukNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
-        _brToggle = new System.Windows.Controls.CheckBox
-        {
-            Content = "Brazil personal information detection",
-            Margin = new Thickness(16, 2, 16, 2),
-            Visibility = Visibility.Collapsed,
-        };
-        RoutedEventHandler brChanged = (_, _) => { if (!_suppressToggleEvents) BrToggleRequested?.Invoke(this, _brToggle.IsChecked == true); };
-        _brToggle.Checked += brChanged;
-        _brToggle.Unchecked += brChanged;
-        _brNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
-        _inToggle = new System.Windows.Controls.CheckBox
-        {
-            Content = "India personal information detection",
-            Margin = new Thickness(16, 2, 16, 2),
-            Visibility = Visibility.Collapsed,
-        };
-        RoutedEventHandler inChanged = (_, _) => { if (!_suppressToggleEvents) InToggleRequested?.Invoke(this, _inToggle.IsChecked == true); };
-        _inToggle.Checked += inChanged;
-        _inToggle.Unchecked += inChanged;
-        _inNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
-        _caToggle = new System.Windows.Controls.CheckBox
-        {
-            Content = "Canada personal information detection",
-            Margin = new Thickness(16, 2, 16, 2),
-            Visibility = Visibility.Collapsed,
-        };
-        RoutedEventHandler caChanged = (_, _) => { if (!_suppressToggleEvents) CaToggleRequested?.Invoke(this, _caToggle.IsChecked == true); };
-        _caToggle.Checked += caChanged;
-        _caToggle.Unchecked += caChanged;
-        _caNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
-        _auToggle = new System.Windows.Controls.CheckBox
-        {
-            Content = "Australia personal information detection",
-            Margin = new Thickness(16, 2, 16, 2),
-            Visibility = Visibility.Collapsed,
-        };
-        RoutedEventHandler auChanged = (_, _) => { if (!_suppressToggleEvents) AuToggleRequested?.Invoke(this, _auToggle.IsChecked == true); };
-        _auToggle.Checked += auChanged;
-        _auToggle.Unchecked += auChanged;
-        _auNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        _uk = MakeCountryControls("United Kingdom", "UK", "A", on => UkToggleRequested?.Invoke(this, on));
+        _br = MakeCountryControls("Brazil", "Brazil", "A", on => BrToggleRequested?.Invoke(this, on));
+        _in = MakeCountryControls("India", "India", "An", on => InToggleRequested?.Invoke(this, on));
+        _ca = MakeCountryControls("Canada", "Canada", "An", on => CaToggleRequested?.Invoke(this, on));
+        _au = MakeCountryControls("Australia", "Australia", "An", on => AuToggleRequested?.Invoke(this, on));
 
         // 0.5.0 screen language. Its own names are never translated, so either language can always be found again.
         _screenLanguageHeader = new TextBlock { Text = "Screen language / 화면 언어", FontWeight = FontWeights.Bold, Margin = new Thickness(16, 8, 16, 4), Visibility = Visibility.Collapsed };
@@ -378,16 +313,12 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
         panel.Children.Add(_unitedStatesNote);
         panel.Children.Add(_japanToggle);
         panel.Children.Add(_japanNote);
-        panel.Children.Add(_ukToggle);
-        panel.Children.Add(_ukNote);
-        panel.Children.Add(_brToggle);
-        panel.Children.Add(_brNote);
-        panel.Children.Add(_inToggle);
-        panel.Children.Add(_inNote);
-        panel.Children.Add(_caToggle);
-        panel.Children.Add(_caNote);
-        panel.Children.Add(_auToggle);
-        panel.Children.Add(_auNote);
+        foreach (var country in new[] { _uk, _br, _in, _ca, _au })
+        {
+            panel.Children.Add(country.Toggle);
+            panel.Children.Add(country.Note);
+        }
+
         panel.Children.Add(exceptionsHeader);
         panel.Children.Add(typePanel);
         panel.Children.Add(_valueBox);
@@ -470,11 +401,11 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
                 || state.StatusMessage == SettingsCoordinator.CountrySavedUnreadableMessage;
             RenderUnitedStates(state.UnitedStatesChoice, countryUnreadable);
             RenderJapan(state.JapanChoice, countryUnreadable);
-            RenderUk(state.UkChoice, countryUnreadable);
-            RenderBr(state.BrChoice, countryUnreadable);
-            RenderIn(state.InChoice, countryUnreadable);
-            RenderCa(state.CaChoice, countryUnreadable);
-            RenderAu(state.AuChoice, countryUnreadable);
+            RenderCountry(_uk, state.UkChoice, countryUnreadable);
+            RenderCountry(_br, state.BrChoice, countryUnreadable);
+            RenderCountry(_in, state.InChoice, countryUnreadable);
+            RenderCountry(_ca, state.CaChoice, countryUnreadable);
+            RenderCountry(_au, state.AuChoice, countryUnreadable);
             _countryHeader.Visibility = state.UnitedStatesChoice is not null || state.JapanChoice is not null || state.UkChoice is not null || state.BrChoice is not null || state.InChoice is not null || state.CaChoice is not null || state.AuChoice is not null ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
@@ -640,219 +571,65 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
         _japanNote.Visibility = Visibility.Visible;
     }
 
-    // PRIVON 0.4.2 -- the United Kingdom control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
-    private void RenderUk(UkChoiceView? view, bool countryUnreadable = false)
+    private CountryControls MakeCountryControls(string name, string shortName, string article, Action<bool> request)
     {
-        if (view is null)
+        var toggle = new System.Windows.Controls.CheckBox
         {
-            _ukToggle.Visibility = Visibility.Collapsed;
-            _ukNote.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _ukToggle.Visibility = Visibility.Visible;
-        _ukToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
-        _ukToggle.IsEnabled = view.Editable;
-
-        if (countryUnreadable)
-        {
-            _ukNote.Text = "The current United Kingdom detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
-            _ukNote.Visibility = Visibility.Visible;
-            return;
-        }
-
-        string? note = view.Gate switch
-        {
-            Privon.UkProductIntegration.UkOptInGate.NotSelected =>
-                "United Kingdom detection has not been enabled, or no verified enablement record was found. UK detectors remain inactive until you enable this feature.",
-            Privon.UkProductIntegration.UkOptInGate.Unverifiable when view.Editable =>
-                "The United Kingdom detection enablement record could not be verified, so UK detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
-            Privon.UkProductIntegration.UkOptInGate.Unverifiable =>
-                "The United Kingdom detection enablement record could not be verified or was written by a newer version, so it cannot be changed. UK detection is off.",
-            _ => null,
-        } ?? view.Basis switch
-        {
-            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
-            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
-                "United Kingdom detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. UK detection is Off by default until you enable it.",
-            Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "A United Kingdom on/off setting saved by a newer version exists and cannot be changed. Because UK detection was enabled earlier, it stays on as a protective fallback.",
-            _ => null,
+            Content = $"{name} personal information detection",
+            Margin = new Thickness(16, 2, 16, 2),
+            Visibility = Visibility.Collapsed,
         };
-        _ukNote.Text = note is null ? UkNotRetroactiveNote : note + " " + UkNotRetroactiveNote;
-        _ukNote.Visibility = Visibility.Visible;
+        RoutedEventHandler changed = (_, _) => { if (!_suppressToggleEvents) request(toggle.IsChecked == true); };
+        toggle.Checked += changed;
+        toggle.Unchecked += changed;
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
+        return new(name, shortName, article, toggle, note);
     }
 
-    // PRIVON 0.4.3 -- the Brazil control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
-    private void RenderBr(BrChoiceView? view, bool countryUnreadable = false)
+    // One of the five controls. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that. The English sentences are
+    // the keys KoreanText translates, so a change of wording here is a change there too.
+    private static void RenderCountry(CountryControls control, IOptInPackView? view, bool countryUnreadable)
     {
+        var (name, shortName, article, toggle, noteBlock) = control;
         if (view is null)
         {
-            _brToggle.Visibility = Visibility.Collapsed;
-            _brNote.Visibility = Visibility.Collapsed;
+            toggle.Visibility = Visibility.Collapsed;
+            noteBlock.Visibility = Visibility.Collapsed;
             return;
         }
 
-        _brToggle.Visibility = Visibility.Visible;
-        _brToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
-        _brToggle.IsEnabled = view.Editable;
+        toggle.Visibility = Visibility.Visible;
+        toggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
+        toggle.IsEnabled = view.Editable;
 
         if (countryUnreadable)
         {
-            _brNote.Text = "The current Brazil detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
-            _brNote.Visibility = Visibility.Visible;
+            noteBlock.Text = $"The current {name} detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
+            noteBlock.Visibility = Visibility.Visible;
             return;
         }
 
-        string? note = view.Gate switch
+        string? note = view.PackGate switch
         {
-            Privon.BrProductIntegration.BrOptInGate.NotSelected =>
-                "Brazil detection has not been enabled, or no verified enablement record was found. Brazil detectors remain inactive until you enable this feature.",
-            Privon.BrProductIntegration.BrOptInGate.Unverifiable when view.Editable =>
-                "The Brazil detection enablement record could not be verified, so Brazil detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
-            Privon.BrProductIntegration.BrOptInGate.Unverifiable =>
-                "The Brazil detection enablement record could not be verified or was written by a newer version, so it cannot be changed. Brazil detection is off.",
+            CountryGate.NotSelected =>
+                $"{name} detection has not been enabled, or no verified enablement record was found. {shortName} detectors remain inactive until you enable this feature.",
+            CountryGate.Unverifiable when view.Editable =>
+                $"The {name} detection enablement record could not be verified, so {shortName} detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
+            CountryGate.Unverifiable =>
+                $"The {name} detection enablement record could not be verified or was written by a newer version, so it cannot be changed. {shortName} detection is off.",
             _ => null,
         } ?? view.Basis switch
         {
             // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
             Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
-                "Brazil detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. Brazil detection is Off by default until you enable it.",
+                $"{name} detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. {shortName} detection is Off by default until you enable it.",
             Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "A Brazil on/off setting saved by a newer version exists and cannot be changed. Because Brazil detection was enabled earlier, it stays on as a protective fallback.",
+                $"{article} {name} on/off setting saved by a newer version exists and cannot be changed. Because {shortName} detection was enabled earlier, it stays on as a protective fallback.",
             _ => null,
         };
-        _brNote.Text = note is null ? BrNotRetroactiveNote : note + " " + BrNotRetroactiveNote;
-        _brNote.Visibility = Visibility.Visible;
-    }
-
-    // PRIVON 0.4.4 -- the India control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
-    private void RenderIn(InChoiceView? view, bool countryUnreadable = false)
-    {
-        if (view is null)
-        {
-            _inToggle.Visibility = Visibility.Collapsed;
-            _inNote.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _inToggle.Visibility = Visibility.Visible;
-        _inToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
-        _inToggle.IsEnabled = view.Editable;
-
-        if (countryUnreadable)
-        {
-            _inNote.Text = "The current India detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
-            _inNote.Visibility = Visibility.Visible;
-            return;
-        }
-
-        string? note = view.Gate switch
-        {
-            Privon.InProductIntegration.InOptInGate.NotSelected =>
-                "India detection has not been enabled, or no verified enablement record was found. India detectors remain inactive until you enable this feature.",
-            Privon.InProductIntegration.InOptInGate.Unverifiable when view.Editable =>
-                "The India detection enablement record could not be verified, so India detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
-            Privon.InProductIntegration.InOptInGate.Unverifiable =>
-                "The India detection enablement record could not be verified or was written by a newer version, so it cannot be changed. India detection is off.",
-            _ => null,
-        } ?? view.Basis switch
-        {
-            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
-            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
-                "India detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. India detection is Off by default until you enable it.",
-            Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "An India on/off setting saved by a newer version exists and cannot be changed. Because India detection was enabled earlier, it stays on as a protective fallback.",
-            _ => null,
-        };
-        _inNote.Text = note is null ? InNotRetroactiveNote : note + " " + InNotRetroactiveNote;
-        _inNote.Visibility = Visibility.Visible;
-    }
-
-    // PRIVON 0.4.5 -- the Canada control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
-    private void RenderCa(CaChoiceView? view, bool countryUnreadable = false)
-    {
-        if (view is null)
-        {
-            _caToggle.Visibility = Visibility.Collapsed;
-            _caNote.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _caToggle.Visibility = Visibility.Visible;
-        _caToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
-        _caToggle.IsEnabled = view.Editable;
-
-        if (countryUnreadable)
-        {
-            _caNote.Text = "The current Canada detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
-            _caNote.Visibility = Visibility.Visible;
-            return;
-        }
-
-        string? note = view.Gate switch
-        {
-            Privon.CaProductIntegration.CaOptInGate.NotSelected =>
-                "Canada detection has not been enabled, or no verified enablement record was found. Canada detectors remain inactive until you enable this feature.",
-            Privon.CaProductIntegration.CaOptInGate.Unverifiable when view.Editable =>
-                "The Canada detection enablement record could not be verified, so Canada detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
-            Privon.CaProductIntegration.CaOptInGate.Unverifiable =>
-                "The Canada detection enablement record could not be verified or was written by a newer version, so it cannot be changed. Canada detection is off.",
-            _ => null,
-        } ?? view.Basis switch
-        {
-            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
-            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
-                "Canada detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. Canada detection is Off by default until you enable it.",
-            Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "An Canada on/off setting saved by a newer version exists and cannot be changed. Because Canada detection was enabled earlier, it stays on as a protective fallback.",
-            _ => null,
-        };
-        _caNote.Text = note is null ? CaNotRetroactiveNote : note + " " + CaNotRetroactiveNote;
-        _caNote.Visibility = Visibility.Visible;
-    }
-
-    // PRIVON 0.4.6 -- the Australia control. Unchecked until an intact activation exists; a record that cannot be verified is said to be exactly that.
-    private void RenderAu(AuChoiceView? view, bool countryUnreadable = false)
-    {
-        if (view is null)
-        {
-            _auToggle.Visibility = Visibility.Collapsed;
-            _auNote.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _auToggle.Visibility = Visibility.Visible;
-        _auToggle.IsChecked = countryUnreadable ? (bool?)null : view.Enabled;   // indeterminate: the state could not be read, so it is neither shown on nor off
-        _auToggle.IsEnabled = view.Editable;
-
-        if (countryUnreadable)
-        {
-            _auNote.Text = "The current Australia detection setting could not be read, so its state cannot be confirmed. The control is read-only until the settings can be read again.";
-            _auNote.Visibility = Visibility.Visible;
-            return;
-        }
-
-        string? note = view.Gate switch
-        {
-            Privon.AuProductIntegration.AuOptInGate.NotSelected =>
-                "Australia detection has not been enabled, or no verified enablement record was found. Australia detectors remain inactive until you enable this feature.",
-            Privon.AuProductIntegration.AuOptInGate.Unverifiable when view.Editable =>
-                "The Australia detection enablement record could not be verified, so Australia detection is off. This is not a choice you made; it is an unverified state. Enabling it again will record it anew. Enablement records can be kept in a file shared with another country's setting; saving over a damaged file replaces that file as a whole.",
-            Privon.AuProductIntegration.AuOptInGate.Unverifiable =>
-                "The Australia detection enablement record could not be verified or was written by a newer version, so it cannot be changed. Australia detection is off.",
-            _ => null,
-        } ?? view.Basis switch
-        {
-            // Reached only with an intact activation (the gate is open): a damaged on/off record keeps the pack ON as a protective fallback.
-            Privon.Storage.CountryChoiceState.Corrupt or Privon.Storage.CountryChoiceState.Unauthenticated =>
-                "Australia detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. Australia detection is Off by default until you enable it.",
-            Privon.Storage.CountryChoiceState.UnknownVersion =>
-                "An Australia on/off setting saved by a newer version exists and cannot be changed. Because Australia detection was enabled earlier, it stays on as a protective fallback.",
-            _ => null,
-        };
-        _auNote.Text = note is null ? AuNotRetroactiveNote : note + " " + AuNotRetroactiveNote;
-        _auNote.Visibility = Visibility.Visible;
+        string notRetroactive = $"Text copied before {name} detection was turned on is not re-checked. Detection applies to text you copy afterward.";
+        noteBlock.Text = note is null ? notRetroactive : note + " " + notRetroactive;
+        noteBlock.Visibility = Visibility.Visible;
     }
 
     // PRIVON 0.3.1 Gate E5G.1C -- no registry path, manifest content, or other internal mechanics

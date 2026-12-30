@@ -151,6 +151,38 @@ public sealed class CountrySettingsRenderTests
         Assert.Empty(shown);
     }
 
+    // The sentences carry the country's name, so the source-text check in KoreanTextTests cannot see them: every drawn text is looked up instead.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void EveryDrawnSentenceHasKorean(int index)
+    {
+        var pack = Packs[index];
+        var drawn = OnWindow(window =>
+        {
+            var texts = new HashSet<string>();
+            foreach (var gate in Enum.GetValues<Gate>())
+            foreach (var basis in Enum.GetValues<CountryChoiceState>())
+            foreach (var editable in new[] { true, false })
+            {
+                window.RenderState(pack.State(false, basis, editable, gate));
+                var box = Box(window, pack.Name);
+                texts.Add((string)box.Content);
+                texts.Add(NoteOf(box).Text);
+            }
+
+            window.RenderState(pack.State(false, CountryChoiceState.Unauthenticated, false, Gate.Unverifiable) with { StatusMessage = SettingsCoordinator.CountrySettingsUnreadableMessage });
+            texts.Add(NoteOf(Box(window, pack.Name)).Text);
+            return texts;
+        });
+
+        var untranslated = drawn.Where(text => System.Text.RegularExpressions.Regex.IsMatch(KoreanText.ToKorean(text), "[A-Za-z]{2,} [A-Za-z]{2,}")).ToList();
+        Assert.True(untranslated.Count == 0, string.Join("\n", untranslated));
+    }
+
     [Fact]
     public void TheCountryControlsKeepTheirOrder()
     {
