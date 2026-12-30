@@ -114,6 +114,9 @@ internal sealed class ClipboardDecisionScope
     /// correct, race-free source of identity for a future composer-verification handoff.</summary>
     public long Generation { get; }
 
+    /// <summary>0.6.0: a decision about more than PRIVON keeps while waiting: no item and no value is held, only whether to protect the whole copy.</summary>
+    public bool WholeCopy { get; init; }
+
     /// <summary>The NeedsDecision candidate identities this session covers -- exactly what the
     /// <c>ClipboardDecisionPlan</c> that produced this session carried, reused as-is (that type's
     /// own <c>Items</c> is already defensively materialized/immutable, so no further copy is made

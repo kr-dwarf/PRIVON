@@ -21,6 +21,14 @@ internal sealed class FakeClipboardDecisionResolver : IClipboardDecisionResolver
     /// (ProtectAllDispatcherAffinityTests' own genuine-cross-thread-suspension requirement).</summary>
     public Action? OnCallStarted { get; set; }
 
+    public List<ClipboardDecisionScope> WholeCalls { get; } = new();
+
+    public Task<ClipboardDecisionActionResult> ProtectWholeCopyAsync(ClipboardDecisionScope scope, DecisionPromptForegroundContext? promptContext)
+    {
+        WholeCalls.Add(scope);
+        return _results.Dequeue()();
+    }
+
     public void Enqueue(ClipboardDecisionActionResult result) => _results.Enqueue(() => Task.FromResult(result));
 
     public void Enqueue(Func<Task<ClipboardDecisionActionResult>> resultFactory) => _results.Enqueue(resultFactory);

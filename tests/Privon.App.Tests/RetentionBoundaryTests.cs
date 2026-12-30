@@ -54,23 +54,163 @@ public sealed class RetentionBoundaryTests
         return found;
     }
 
-    // Controller decision: what waits for a decision is bounded, as the session map is.
+    // Controller decision (F-3): over the bounds no value is kept; what waits is only the question whether to protect the whole copy.
     [Theory]
     [InlineData(SessionVault.MaxStoredValues + 1, 8)]
     [InlineData(1, SessionVault.MaxStoredValueLength + 1)]
     [InlineData(300, 4_000)]   // within both, over the total
-    public void ADecisionOverTheBoundsIsNotKept(int count, int length)
+    public void ADecisionOverTheBoundsKeepsNoValue_OnlyTheQuestion(int count, int length)
     {
         var lifecycle = new ClipboardDecisionScopeLifecycle();
         var publisher = new ClipboardDecisionSessionPublisher(lifecycle);
 
-        Assert.False(publisher.TryPublish(lifecycle.CurrentGeneration, "synthetic", Plan(count, length)));
-        Assert.Null(lifecycle.GetActiveScope());
-        Assert.True(publisher.TryPublish(lifecycle.CurrentGeneration, "synthetic", Plan(2, 8)));
+        Assert.True(publisher.TryPublish(lifecycle.CurrentGeneration, "synthetic", Plan(count, length)));
+
+        var scope = lifecycle.GetActiveScope()!;
+        Assert.True(scope.WholeCopy);
+        Assert.Empty(scope.Items);
+        Assert.All(StringsReachableFrom(scope), value => Assert.True(value.Length < 100, $"a {value.Length}-character string is kept"));
     }
 
     [Fact]
-    public async Task ADecisionTooLargeToKeepIsShownAsNotProtected_NotAsAwaitingAChoice()
+    public void ADecisionWithinTheBoundsIsAsBefore()
+    {
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        Assert.True(new ClipboardDecisionSessionPublisher(lifecycle).TryPublish(lifecycle.CurrentGeneration, "synthetic", Plan(2, 8)));
+        Assert.False(lifecycle.GetActiveScope()!.WholeCopy);
+        Assert.Equal(2, lifecycle.GetActiveScope()!.Items.Count);
+    }
+
+    private const string Mixed = "37.5665,126.9780 연락처 010-0000-1111";
+
+    private sealed class Asked
+    {
+        public readonly ClipboardDecisionScopeLifecycle Lifecycle = new();
+        public readonly FakeClipboardReadTransport Read = new();
+        public readonly FakeClipboardWriteTransport Write = new() { NextResult = ClipboardWriteResult.Success(8) };
+        public readonly SessionVault Vault = new(() => new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero), () => "KRTWMB");
+        public readonly ClipboardDecisionActionResolver Resolver;
+        public readonly ClipboardDecisionScope Scope;
+
+        public Asked(IProtectionCategorySettingsProvider? categories = null, string text = Mixed)
+        {
+            var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(),
+                categories ?? new FakeProtectionCategorySettingsProvider(), vault: Vault);
+            Resolver = new ClipboardDecisionActionResolver(new ClipboardOperationGate(), Lifecycle, new FakeForegroundTargetCapture(), Read, Write, processor,
+                new FakeClipboardComposerVerificationHandoff());
+            Assert.True(new ClipboardDecisionSessionPublisher(Lifecycle).TryPublish(Lifecycle.CurrentGeneration, text, Plan(SessionVault.MaxStoredValues + 1, 8)));
+            Scope = Lifecycle.GetActiveScope()!;
+            OnClipboard(text);
+        }
+
+        public void OnClipboard(string text, uint sequence = 7) =>
+            Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(sequence, true, text));
+
+        public Task<ClipboardDecisionActionResult> Approve() => ((IClipboardDecisionResolver)Resolver).ProtectWholeCopyAsync(Scope, null);
+    }
+
+    [Fact]
+    public async Task ApprovingProtectsTheSameCopy_EverythingInIt_AndItCanBeUndone()
+    {
+        var asked = new Asked();
+
+        var result = await asked.Approve();
+
+        Assert.Equal((ClipboardDecisionActionOutcome.Applied, true), (result.Outcome, result.ScopeCommitted));
+        var written = Assert.Single(asked.Write.ReceivedReplacementTexts);
+        Assert.DoesNotContain("010-0000-1111", written);
+        Assert.DoesNotContain("37.5665", written);
+        Assert.Equal(7u, Assert.Single(asked.Write.ReceivedSequences));
+        Assert.True(asked.Vault.TryGetLastProtection(out var original, out _));
+        Assert.Equal(Mixed, original);
+        Assert.True(asked.Scope.Committed);
+    }
+
+    [Fact]
+    public async Task ApprovingLeavesACategoryTheUserSwitchedOffAsItIs()
+    {
+        var asked = new Asked(new FakeProtectionCategorySettingsProvider(Privon.Storage.ProtectionCategorySettings.AllOn with { PhoneEnabled = false }));
+
+        await asked.Approve();
+
+        var written = Assert.Single(asked.Write.ReceivedReplacementTexts);
+        Assert.Contains("010-0000-1111", written);
+        Assert.DoesNotContain("37.5665", written);
+    }
+
+    [Fact]
+    public async Task ApprovingWritesNothingOverAnotherContent()
+    {
+        var asked = new Asked();
+        asked.OnClipboard("다른 복사 010-0000-2222", sequence: 9);
+
+        Assert.Equal(ClipboardDecisionActionOutcome.Stale, (await asked.Approve()).Outcome);
+        Assert.Empty(asked.Write.ReceivedReplacementTexts);
+    }
+
+    [Fact]
+    public async Task ApprovingAfterANewerCopyOrAnEndedSessionWritesNothing()
+    {
+        var asked = new Asked();
+        asked.Lifecycle.AdvanceOnClipboardNotification();
+
+        Assert.Equal(ClipboardDecisionActionOutcome.Stale, (await asked.Approve()).Outcome);
+        Assert.Empty(asked.Write.ReceivedReplacementTexts);
+        Assert.Equal(0, asked.Read.ReadCallCount);
+    }
+
+    // The real case: more coordinates than are kept, and a phone number that would have been protected without asking.
+    [Fact]
+    public async Task AnOverTheBoundCopyFromTheRealDetectorsIsProtectedWholeOnApproval()
+    {
+        var text = string.Join('\n', Enumerable.Range(0, SessionVault.MaxStoredValues + 1).Select(i => $"37.{5000 + i},126.9780")) + "\n연락처 010-0000-1111";
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(),
+            vault: new SessionVault(() => new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero), () => "KRTWMB"));
+        var outcome = processor.ProcessWithAutoProtect(new FakeForegroundTargetCapture().SnapshotToReturn, new ClipboardTextSnapshot(7, true, text));
+        Assert.Null(outcome.WritePlan);
+        Assert.True(outcome.DecisionPlan!.Items.Count > SessionVault.MaxStoredValues);
+        Assert.True(new ClipboardDecisionSessionPublisher(lifecycle).TryPublish(lifecycle.CurrentGeneration, text, outcome.DecisionPlan));
+        var read = new FakeClipboardReadTransport { NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(7, true, text)) };
+        var write = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(8) };
+        IClipboardDecisionResolver resolver = new ClipboardDecisionActionResolver(new ClipboardOperationGate(), lifecycle, new FakeForegroundTargetCapture(), read,
+            write, processor, new FakeClipboardComposerVerificationHandoff());
+
+        var result = await resolver.ProtectWholeCopyAsync(lifecycle.GetActiveScope()!, null);
+
+        Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
+        var written = Assert.Single(write.ReceivedReplacementTexts);
+        Assert.DoesNotContain("010-0000-1111", written);
+        Assert.DoesNotContain(",126.9780", written);
+    }
+
+    [Fact]
+    public void ThePromptAsksOnce_AndAnApprovalGoesToTheWholeCopy()
+    {
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        var publisher = new ClipboardDecisionSessionPublisher(lifecycle);
+        var resolver = new FakeClipboardDecisionResolver();
+        var surfaces = new List<FakeDecisionPromptSurface>();
+        using var prompts = new DecisionPromptCoordinator(publisher, lifecycle, resolver, new FakeDispatcherScheduler { RunSynchronously = true }, () =>
+        {
+            var surface = new FakeDecisionPromptSurface();
+            surfaces.Add(surface);
+            return surface;
+        });
+        prompts.Start();
+        resolver.Enqueue(ClipboardDecisionActionResult.Applied(clipboardMutated: true, scopeCommitted: true));
+        publisher.TryPublish(lifecycle.CurrentGeneration, "synthetic", Plan(SessionVault.MaxStoredValues + 1, 8));
+
+        var prompt = Assert.Single(surfaces);
+        prompt.RaiseProtectAllRequested();
+
+        Assert.Single(resolver.WholeCalls);
+        Assert.Empty(resolver.Calls);
+        Assert.True(prompt.IsClosed);
+    }
+
+    [Fact]
+    public async Task ACopyOverTheBoundsIsShownAsAwaitingAChoice()
     {
         var read = new FakeClipboardReadTransport { NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(7, true, "synthetic")) };
         var processor = new FakeClipboardPrivacyProcessor { DecisionPlanToReturn = Plan(SessionVault.MaxStoredValues + 1, 8) };
@@ -87,10 +227,8 @@ public sealed class RetentionBoundaryTests
         while (!recorder.Events.Any(e => e.Stage == ClipboardDiagnosticStage.AttemptTerminal) && DateTime.UtcNow < deadline) await Task.Delay(10);
         coordinator.Stop();
 
-        Assert.False(lifecycle.HasActiveScope);
-        Assert.Equal(ClipboardDiagnosticTerminalReason.DecisionTooLarge, recorder.Events.Last(e => e.Stage == ClipboardDiagnosticStage.AttemptTerminal).Terminal);
-        Assert.True(status.Current.UnresolvedFailure);
-        Assert.NotEqual(Privon.Core.ProtectionState.NeedsDecision, status.Current.State);
+        Assert.True(lifecycle.GetActiveScope()!.WholeCopy);
+        Assert.Equal(Privon.Core.ProtectionState.NeedsDecision, status.Current.State);
     }
 
     // Controller decision: nothing waits for a decision past the end of the session -- "forget now" or the limits.
