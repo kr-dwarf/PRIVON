@@ -465,8 +465,13 @@ public sealed class ShippedProtectionWarningTests : IDisposable
                 Read, Target, new ClipboardPrivacyProcessor(DetectionPipeline.CreateDefault, new FakeTrustExceptionProvider()), Write, Lifecycle,
                 new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(), new FakeClipboardComposerVerificationHandoff(),
                 new FakeClipboardComposerVerificationInvalidation(), diagnostics: Tracker, foregroundTrigger: Foreground);
+            // Subscribed after the tray: handlers run in order on the reporting thread, so by the time this one runs the tray has rendered the result and
+            // started any balloon timer. The status counter alone is updated before that, and a test waiting on it could fire the timers too early.
+            Tracker.Changed += (_, _) => Volatile.Write(ref _shown, Tracker.Current.CompletedAttempts);
             Coordinator.Start();
         }
+
+        private long _shown;
 
         public FakeClipboardReadTransport Read { get; } = new();
         public FakeForegroundTargetCapture Target { get; } = new();
@@ -485,7 +490,7 @@ public sealed class ShippedProtectionWarningTests : IDisposable
             uint sequence = ++_sequence;
             Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(sequence, true, text));
             Read.RaiseChanged(new ClipboardChangeNotification(sequence, true, true));
-            await WaitAsync(() => Tracker.Current.CompletedAttempts > before);
+            await WaitAsync(() => Volatile.Read(ref _shown) > before);
         }
 
         public void Dispose() => Coordinator.Dispose();
