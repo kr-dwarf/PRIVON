@@ -34,10 +34,16 @@ public sealed class PhoneDetector : IDetector
     // (mobile); 070 (VoIP); 050,0502-0509 (virtual numbers).
     private const string CodeAlternation = "2|3[1-3]|4[1-4]|5[1-5]|6[1-4]|10|70|50[2-9]?";
 
-    private static readonly Regex Pattern = new(
+    private static readonly string PatternText =
         $@"(?<!\d)(?:(?<intl>\+82[-\s]?(?:{CodeAlternation}))|(?<dom>0(?:{CodeAlternation})))" +
-        @"[-\s]{0,3}(?<mid>\d{3,4})[-\s]{0,3}(?<last>\d{4})(?!\d)",
-        RegexOptions.Compiled);
+        @"[-\s]{0,3}(?<mid>\d{3,4})[-\s]{0,3}(?<last>\d{4})(?!\d)";
+
+    private static readonly Regex Pattern = new(PatternText, RegexOptions.Compiled);
+
+    private static readonly Regex PatternHere = new(@"\G(?:" + PatternText + ")", RegexOptions.Compiled);
+
+    /// <summary>True when a number this detector reads begins exactly at <paramref name="index"/> (0.6.1: an e-mail address may end right before it).</summary>
+    internal static bool BeginsAt(string normalizedText, int index) => PatternHere.IsMatch(normalizedText, index);
 
     public IReadOnlyList<DetectionCandidate> Detect(DetectionContext context)
     {

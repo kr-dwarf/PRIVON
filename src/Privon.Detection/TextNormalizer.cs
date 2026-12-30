@@ -41,11 +41,13 @@ internal static class TextNormalizer
     private const char ZeroWidthNonJoiner = (char)0x200C;
     private const char ZeroWidthJoiner = (char)0x200D;
     private const char ZeroWidthNoBreakSpace = (char)0xFEFF; // BOM when it appears mid-text
+    private const char SoftHyphen = (char)0x00AD;             // shown only where a line happens to break (0.6.1)
+    private const char WordJoiner = (char)0x2060;             // forbids a line break, never shown (0.6.1)
     private const char FullwidthDigitZero = (char)0xFF10;
     private const char FullwidthDigitNine = (char)0xFF19;
 
     internal static bool IsZeroWidth(char c) =>
-        c == ZeroWidthSpace || c == ZeroWidthNonJoiner || c == ZeroWidthJoiner || c == ZeroWidthNoBreakSpace;
+        c == ZeroWidthSpace || c == ZeroWidthNonJoiner || c == ZeroWidthJoiner || c == ZeroWidthNoBreakSpace || c == SoftHyphen || c == WordJoiner;
 
     // PRIVON 0.4.9: a no-break space (U+00A0, U+2007 figure space, U+202F narrow) is a blank. Text copied from web pages and documents holds them, and a detector
     // that does not treat them as blanks leaves the value in the clear. One character for one character, so raw positions do not move.
