@@ -19,6 +19,7 @@ public sealed class ClipboardCleanupActionTests
         public bool Marked;
         public readonly List<Func<bool>> WantedChecks = [];
         public Action? BeforeRead;
+        public uint Current;
         public readonly ClipboardCleanupAction Action;
 
         public Rig()
@@ -32,7 +33,7 @@ public sealed class ClipboardCleanupActionTests
                     BeforeRead?.Invoke();
                     return stillWanted() ? Read.ReadTextSnapshotAsync(target) : Task.FromResult(ClipboardTextReadResult.Failure(ClipboardReadOutcome.TargetChanged));
                 },
-                _ => Task.CompletedTask);
+                _ => Task.CompletedTask, () => Current);
             Write.NextResult = ClipboardWriteResult.Success(11);
         }
 
@@ -99,6 +100,28 @@ public sealed class ClipboardCleanupActionTests
         Assert.Equal(CleanupResult.ClipboardUnavailable, await rig.Action.ReplaceWithProtectedAsync());
         Assert.False(await rig.Action.HoldsPersonalInformationAsync(10, () => true));
         Assert.Empty(rig.Write.ReceivedReplacementTexts);
+    }
+
+    // Final review M-2: what was on the clipboard when the user asked is what is replaced, not what arrived while waiting to read it.
+    [Fact]
+    public async Task ACopyMadeBetweenTheRequestAndTheReadIsNotReplaced()
+    {
+        var rig = new Rig { Current = 10 };
+        rig.OnClipboard("새 복사 010-0000-2222", sequence: 12);
+
+        Assert.Equal(CleanupResult.WriteFailed, await rig.Action.ReplaceWithProtectedAsync());
+        Assert.Empty(rig.Write.ReceivedReplacementTexts);
+    }
+
+    // Final review M-3: after PRIVON's copy is gone, "nothing was changed" is not what happened.
+    [Theory]
+    [InlineData((int)CleanupResult.NothingToProtect)]
+    [InlineData((int)CleanupResult.ClipboardUnavailable)]
+    public void AfterTheRestoredCopyIsGone_ItIsNotSaidThatNothingChanged(int result)
+    {
+        Assert.Equal(CleanupResult.RestoredCopyTakenBack, ClipboardCleanupAction.AfterTakeBack(heldCopy: true, stillHeld: false, (CleanupResult)result));
+        Assert.Equal((CleanupResult)result, ClipboardCleanupAction.AfterTakeBack(heldCopy: true, stillHeld: true, (CleanupResult)result));
+        Assert.Equal((CleanupResult)result, ClipboardCleanupAction.AfterTakeBack(heldCopy: false, stillHeld: false, (CleanupResult)result));
     }
 
     // Review I-1: nothing is replaced when the original could not be kept for Undo.

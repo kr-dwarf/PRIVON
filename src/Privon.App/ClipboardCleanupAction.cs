@@ -46,7 +46,8 @@ internal sealed class ClipboardCleanupAction
     public ClipboardCleanupAction(
         IClipboardReadTransport read, IClipboardWriteTransport write, IClipboardOperationGate gate, IForegroundTargetCapture capture,
         ClipboardPrivacyProcessor processor, Action<uint> noteOwnWrite, Func<bool>? isMarked = null,
-        Func<ForegroundTargetSnapshot, Func<bool>, Task<ClipboardTextReadResult>>? readIfStillWanted = null, Func<TimeSpan, Task>? delay = null)
+        Func<ForegroundTargetSnapshot, Func<bool>, Task<ClipboardTextReadResult>>? readIfStillWanted = null, Func<TimeSpan, Task>? delay = null,
+        Func<uint>? currentSequence = null)
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(write);
@@ -138,6 +139,10 @@ internal sealed class ClipboardCleanupAction
             _gate.Release();
         }
     }
+
+    /// <summary>What to say when PRIVON's restored copy was taken back just before the clean-up ran.</summary>
+    internal static CleanupResult AfterTakeBack(bool heldCopy, bool stillHeld, CleanupResult result) =>
+        heldCopy && !stillHeld && result == CleanupResult.NothingToProtect ? CleanupResult.RestoredCopyTakenBack : result;
 
     private bool IsMarked() => _isMarked?.Invoke() == true;
 
