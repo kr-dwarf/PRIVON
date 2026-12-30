@@ -69,6 +69,19 @@ public sealed class LongInputCoordinatorTests
 
         public ManualResetEventSlim? HoldFirst { get; init; }
         public TaskCompletionSource FirstEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TimeSpan? FirstScan { get; private set; }   // how long the held first call scanned once released
+
+        private bool _first = true;
+
+        private ClipboardPrivacyProcessingOutcome Timed(Func<ClipboardPrivacyProcessingOutcome> scan)
+        {
+            var first = _first;
+            _first = false;
+            var watch = Stopwatch.StartNew();
+            var outcome = scan();
+            if (first) FirstScan = watch.Elapsed;
+            return outcome;
+        }
 
         private void Enter()
         {
@@ -80,13 +93,13 @@ public sealed class LongInputCoordinatorTests
         public ClipboardPrivacyProcessingOutcome Process(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
         {
             Enter();
-            return inner.Process(expectedTarget, snapshot);
+            return Timed(() => inner.Process(expectedTarget, snapshot));
         }
 
         public ClipboardPrivacyProcessingOutcome ProcessWithAutoProtect(ForegroundTargetSnapshot expectedTarget, ClipboardTextSnapshot snapshot)
         {
             Enter();
-            return inner.ProcessWithAutoProtect(expectedTarget, snapshot);
+            return Timed(() => inner.ProcessWithAutoProtect(expectedTarget, snapshot));
         }
     }
 
@@ -120,6 +133,20 @@ public sealed class LongInputCoordinatorTests
         {
             try { Coordinator.Dispose(); } catch (InvalidOperationException) { }
             Status.Dispose();
+        }
+    }
+
+    // A missed stop timeout failed once on a shared runner with nothing to say why (2026-12-24). The bound is the same; a failure now says whether the scan itself was slow.
+    private static async Task ExitFinishes(Rig rig, Task exit, Stopwatch watch, int seconds)
+    {
+        try
+        {
+            await exit.WaitAsync(TimeSpan.FromSeconds(seconds));
+        }
+        catch (InvalidOperationException ex)
+        {
+            var scan = rig.Processor.FirstScan is { } done ? done.ToString() : "still running";
+            Assert.Fail($"{ex.Message} First scan: {scan}; exit had waited {watch.Elapsed}.");
         }
     }
 
@@ -187,7 +214,7 @@ public sealed class LongInputCoordinatorTests
         await Task.Delay(200);
         Assert.False(exit.IsCompleted);                                         // it is waiting for the worker, which has the scan still to do
         hold.Set();
-        await exit.WaitAsync(TimeSpan.FromSeconds(10));
+        await ExitFinishes(rig, exit, watch, 10);
 
         Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
     }
@@ -272,7 +299,7 @@ public sealed class LongInputCoordinatorTests
         await Task.Delay(200);
         Assert.False(exit.IsCompleted);
         hold.Set();
-        await exit.WaitAsync(TimeSpan.FromSeconds(60));
+        await ExitFinishes(rig, exit, watch, 60);
 
         Console.WriteLine($"DENSE exit {pipeline} {characters}: {watch.Elapsed.TotalSeconds:F1}s");
         Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
@@ -320,7 +347,7 @@ public sealed class LongInputCoordinatorTests
         var exit = Task.Run(rig.Coordinator.Stop);
         await Task.Delay(200);
         hold.Set();
-        await exit.WaitAsync(TimeSpan.FromSeconds(60));
+        await ExitFinishes(rig, exit, watch, 60);
 
         Assert.True(watch.Elapsed < ClipboardPrivacyCoordinator.WorkerStopTimeoutContractDefault, watch.Elapsed.ToString());
     }

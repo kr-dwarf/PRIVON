@@ -73,8 +73,10 @@ public class SingleInstanceGuardTests
         var name = UniqueName();
 
         // A separate real OS thread acquires the SAME-named mutex and then exits WITHOUT ever
-        // releasing it -- the OS marks the mutex "abandoned." Thread.Join guarantees this has
-        // already happened (deterministically, no sleep/poll) before this test proceeds.
+        // releasing it -- the OS marks the mutex "abandoned." Thread.Join does NOT guarantee that has
+        // already happened: it can return while the OS thread is still ending (reproduced 4 times in
+        // 2,589 runs under load), and until then a zero-timeout wait simply finds the mutex held. So the
+        // acquisition is repeated, with a bound, until the OS has caught up.
         var abandonedThread = new Thread(() =>
         {
             var m = new Mutex(initiallyOwned: false, name);
@@ -85,7 +87,7 @@ public class SingleInstanceGuardTests
         abandonedThread.Join();
 
         using var guard = new SingleInstanceGuard(name);
-        bool acquired = guard.TryAcquire();
+        bool acquired = SpinWait.SpinUntil(guard.TryAcquire, TimeSpan.FromSeconds(10));
 
         Assert.True(acquired); // must NOT be permanently locked out by the abandoned owner
     }
