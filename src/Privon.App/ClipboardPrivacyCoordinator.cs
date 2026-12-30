@@ -1287,14 +1287,6 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
             // contracts unchanged) -- only a session-publication attempt.
             if (outcome.DecisionPlan is not null)
             {
-                // 0.6.0: too much to keep while waiting -- nothing is asked, and the copy is shown as not protected rather than as awaiting a choice.
-                if (!ClipboardDecisionSessionPublisher.Fits(outcome.DecisionPlan))
-                {
-                    Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(claimedGeneration, ClipboardDiagnosticTerminalReason.DecisionTooLarge));
-                    _notificationLifecycle.CompleteEvaluation(claimedGeneration);
-                    return ClipboardAttemptOutcome.Done;
-                }
-
                 bool published = _decisionSessionPublisher.TryPublish(claimedGeneration, snapshot.Text, outcome.DecisionPlan);
                 Diagnose(ClipboardDiagnosticEvent.DecisionSessionPublishAttempted(
                     claimedGeneration, outcome.DecisionPlan.Items.Count, published));

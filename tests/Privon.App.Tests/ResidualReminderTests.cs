@@ -67,7 +67,6 @@ public sealed class ResidualReminderTests
     [InlineData((int)ClipboardDiagnosticTerminalReason.WriteRejected)]
     [InlineData((int)ClipboardDiagnosticTerminalReason.WriteSkippedUnreliableSequence)]
     [InlineData((int)ClipboardDiagnosticTerminalReason.DecisionPending)]
-    [InlineData((int)ClipboardDiagnosticTerminalReason.DecisionTooLarge)]
     public async Task T_L9_AnOriginalConfirmedToRemainIsSaidOnce_WithoutReadingAgain(int reason)
     {
         var rig = new Rig();

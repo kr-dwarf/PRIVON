@@ -114,7 +114,6 @@ internal sealed class ResidualReminder : IClipboardDiagnosticRecorder, IDisposab
             case ClipboardDiagnosticTerminalReason.WriteRejected:
             case ClipboardDiagnosticTerminalReason.WriteSkippedUnreliableSequence:
             case ClipboardDiagnosticTerminalReason.DecisionPending:
-            case ClipboardDiagnosticTerminalReason.DecisionTooLarge:
                 if (_settings().ReminderMinutes is { } minutes && !_isPaused()) Time(ReminderKind.OriginalRemains, _currentSequence(), minutes);
                 break;
 

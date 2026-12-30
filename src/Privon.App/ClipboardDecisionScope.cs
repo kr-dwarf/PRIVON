@@ -296,6 +296,16 @@ internal sealed class ClipboardDecisionScope
     /// <summary>Whether an exact <see cref="ClipboardBypassGrant"/> matching
     /// <paramref name="revision"/> + <paramref name="detectorId"/> + <paramref name="canonical"/> currently exists on this scope
     /// -- read-only. All three values must match; there is no overload that ignores one of them.</summary>
+    /// <summary>0.6.0: a whole-copy decision has no item to resolve; it is committed once its protected text is confirmed. No pass is ever issued.</summary>
+    internal void CommitWholeCopy()
+    {
+        var state = Volatile.Read(ref _resolutionState);
+        if (!WholeCopy || state.Committed)
+            throw new InvalidOperationException("This scope is not an uncommitted whole-copy decision.");
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref _resolutionState, state.WithCommit(new HashSet<ClipboardBypassGrant>()), state), state))
+            throw new InvalidOperationException("This scope's resolution state was changed concurrently.");
+    }
+
     public bool HasBypassGrant(RevisionStamp revision, DetectorId detectorId, CanonicalValue canonical) =>
         detectorId.HasValue && Volatile.Read(ref _resolutionState).HasGrant(revision, detectorId, canonical);
 

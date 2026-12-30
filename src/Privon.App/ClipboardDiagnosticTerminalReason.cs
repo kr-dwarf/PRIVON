@@ -83,8 +83,4 @@ internal enum ClipboardDiagnosticTerminalReason
     /// a newer change exists whose own notification has not arrived yet. Nothing was processed or written; the evaluation was abandoned. Appended last.
     /// </summary>
     SequenceChangedSinceNotification,
-
-    /// <summary>0.6.0: a decision would have been needed about more than PRIVON keeps while waiting (docs/lifetime.md §3): nothing was asked or written.
-    /// Appended last.</summary>
-    DecisionTooLarge,
 }

@@ -95,7 +95,6 @@ internal sealed class ClipboardDecisionSessionPublisher : IClipboardDecisionSess
     {
         ArgumentNullException.ThrowIfNull(currentRawText);
         ArgumentNullException.ThrowIfNull(decisionPlan);
-        if (!Fits(decisionPlan)) return false;
         // 0.6.0 (docs/lifetime.md §3): "forget now" or a limit while the copy was being looked at. The values are not kept; the reset -- only if no newer copy
         // has arrived -- lets the next switch to a supported app look at the clipboard afresh.
         static bool Ended(Func<long>? ends, ClipboardDecisionPlan plan) => ends is not null && plan.SessionEnds is { } at && ends() != at;
@@ -111,7 +110,10 @@ internal sealed class ClipboardDecisionSessionPublisher : IClipboardDecisionSess
         // resulting proposal, fully constructed before the single TryPublish call below.
         var tracker = new RevisionTracker();
         var initialStamp = tracker.Observe(currentRawText);
-        var proposedScope = new ClipboardDecisionScope(tracker, initialStamp, decisionPlan.Items, expectedGeneration);
+        // 0.6.0: too much to keep while waiting -- no value is held; only whether to protect the whole copy is asked.
+        var proposedScope = Fits(decisionPlan)
+            ? new ClipboardDecisionScope(tracker, initialStamp, decisionPlan.Items, expectedGeneration)
+            : new ClipboardDecisionScope(tracker, initialStamp, [], expectedGeneration) { WholeCopy = true };
 
         var published = _lifecycle.TryPublish(expectedGeneration, proposedScope);
         // asked again after publishing: an end between the two checks found no scope to drop

@@ -311,6 +311,15 @@ internal sealed class DecisionPromptCoordinator : IDisposable
     {
         try
         {
+            // 0.6.0: nothing was kept to resolve one by one -- the whole copy is examined again and protected.
+            if (scope.WholeCopy)
+            {
+                var whole = await _resolver.ProtectWholeCopyAsync(scope, promptContext).ConfigureAwait(false);
+                if (whole.Outcome == ClipboardDecisionActionOutcome.Applied && whole.ScopeCommitted) _scheduler.Post(surface.Close);
+                else _scheduler.Post(() => surface.ShowNeutralFailure(NeutralFailureMessage));
+                return;
+            }
+
             foreach (var item in scope.Items)
             {
                 var result = await _resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect, promptContext).ConfigureAwait(false);

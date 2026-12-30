@@ -575,7 +575,8 @@ public sealed class O3AutoProtectCoordinatorTests
 
         var resolver = typeof(ClipboardDecisionActionResolver).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
             .Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-        Assert.Equal(["EvaluateOneRevisionPassAsync", "ResolveAsync", "ResolveAsync"], resolver);
+        // 0.6.0 (Controller, F-3): ProtectWholeCopyAsync, the approval of a decision whose values were not kept.
+        Assert.Equal(["EvaluateOneRevisionPassAsync", "ProtectWholeCopyAsync", "ResolveAsync", "ResolveAsync"], resolver);
 
         var publisher = typeof(ClipboardDecisionSessionPublisher).GetMethods(own).Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
         Assert.Equal(["TryPublish", "add_ScopePublished", "remove_ScopePublished"], publisher);
