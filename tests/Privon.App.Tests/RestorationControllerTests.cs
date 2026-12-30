@@ -27,6 +27,16 @@ public sealed class RestorationControllerTests
             return Task.FromResult(ClipboardWriteResult.Success(expectedSequence + 1));
         }
 
+        /// <summary>Whether the clipboard holds nothing at all; a write into it is refused otherwise.</summary>
+        public bool Empty { get; set; }
+
+        public Task<ClipboardWriteResult> WriteIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, string text, Guid owner)
+        {
+            if (!Empty) return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.SequenceChanged, mutated: false));
+            Empty = false;
+            return WriteAsync(expectedTarget, 20, text, owner);
+        }
+
         public Task<PrivateCopyOutcome> ReplaceAsync(Guid? owner, string? replacementText)
         {
             lock (Replaces) Replaces.Add((owner, replacementText));
@@ -273,5 +283,32 @@ public sealed class RestorationControllerTests
             Assert.True(DateTime.UtcNow < until, "timed out");
             await Task.Delay(5);
         }
+    }
+
+    // QA follow-up: a write and its rollback that both failed leave the clipboard empty; the kept original must still come back.
+    [Fact]
+    public async Task Undo_BringsTheOriginalBack_WhenAFailedWriteLeftTheClipboardEmpty()
+    {
+        var rig = new Rig();
+        rig.Protect(Phone);
+        rig.Read.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.FormatUnavailable);
+        rig.Clipboard.Empty = true;
+
+        Assert.Equal(RestorationResult.Done, await rig.Controller.UndoAsync());
+
+        Assert.Equal(Phone, Assert.Single(rig.Clipboard.Writes).Text);
+    }
+
+    [Fact]
+    public async Task Undo_DoesNotWriteOverACopyThatIsNotText()
+    {
+        var rig = new Rig();
+        rig.Protect(Phone);
+        rig.Read.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.FormatUnavailable);
+        rig.Clipboard.Empty = false;
+
+        Assert.Equal(RestorationResult.ClipboardUnavailable, await rig.Controller.UndoAsync());
+
+        Assert.Empty(rig.Clipboard.Writes);
     }
 }

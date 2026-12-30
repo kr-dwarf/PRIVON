@@ -196,4 +196,21 @@ public sealed class ClipboardCleanupActionTests
         Assert.Empty(rig.Write.ReceivedReplacementTexts);
         Assert.False(rig.Vault.TryGetLastProtection(out _, out _));
     }
+
+    // QA follow-up: the retry for a window that changed must not move on to a copy made after the user asked.
+    [Fact]
+    public async Task ACopyMadeWhileTheWriteIsTriedAgainIsNotReplaced()
+    {
+        var rig = new Rig();
+        rig.Read.ScriptReadResults(
+            ClipboardTextReadResult.Success(new ClipboardTextSnapshot(10, true, "연락처 " + Phone)),
+            ClipboardTextReadResult.Success(new ClipboardTextSnapshot(12, true, "새 복사 010-0000-2222")));
+        rig.Write.ScriptWriteResults(ClipboardWriteResult.Failure(ClipboardWriteOutcome.TargetChanged, mutated: false), ClipboardWriteResult.Success(13));
+
+        Assert.Equal(CleanupResult.WriteFailed, await rig.Action.ReplaceWithProtectedAsync());
+
+        Assert.Equal(1, rig.Write.CallCount);
+        Assert.Empty(rig.Noted);
+        Assert.False(rig.Vault.TryGetLastProtection(out _, out _));
+    }
 }
