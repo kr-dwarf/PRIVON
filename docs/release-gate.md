@@ -1176,3 +1176,42 @@ T1 필수 검사 승격은 별도 판단으로 남긴다.
 | Chrome 웹 G3, 실계정 H5, 공개 ZIP 실기기, Windows 10 | `NOT_RUN`/지원 범위 밖 |
 | QA 도구 툴팁 메뉴 판정(OPEN-1), 화면 밖 메모장 탭(OPEN-2) | OPEN(도구) |
 | T1 필수 승격 | 조건 대조 후 권고 예정. ruleset 변경은 별도 승인 |
+
+## 0.6.0 마감 후 Controller 판정과 대조 (2026-12-30)
+
+앞의 표와 기록은 그 시점의 것으로 보존한다. 전체 release gate 통과로 표시하지 않는다.
+
+### §15 #11 — 검증 범위 한정 PASS
+Controller 판정: **아래에 확인한 범위에 한해 PASS.** `NOT_RUN`은 그대로 유지한다. §15 전체는 PASS가 아니다(INCOMPLETE 유지).
+
+| 확인한 범위 | 근거 |
+|---|---|
+| 잠금, 사용자 전환(콘솔 끊김) | 060co1 B1·B2 |
+| 절전 진입(회수는 즉시가 아니라 약 8초 뒤 관측) | 060co1 B3 |
+| "지금 지우기"(결정 대기 폐기 포함) | 060co1 Q16, 060co4 P1 |
+| 복원본 시간 | 060co1 Q14·060co4 R5(30초), 60초는 050co1r 승계 |
+| 유휴 4시간 만료 | pre06co2 R5 승계 |
+
+**`NOT_RUN` 유지:** 원격 접속 끊김, 로그오프, PRIVON 종료 뒤 복원 불가, 절대 상한 8·12·24시간, 유휴·상한 만료에 의한 결정 대기 폐기, 0.6.0 코드의 유휴 4시간 실기기, 물리 메모리·덤프 내용(약속하지 않음).
+
+### 산출물 정리 (04 §14)
+CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub digest 일치), 중복·재생성 가능한 2,763개 1,003.5MB를 삭제했다(실패 0, 남긴 대표본 해시 일치). 미실행 회차의 교환 폴더, 옛 추가 작업트리, 기존 HOLD 대상은 보존한다.
+
+### T1 필수 검사 승격 조건 대조 (ruleset은 바꾸지 않았다)
+조건: 문서 전용 PR의 실제 건너뛰기 관측, 그리고 제품 PR 5회의 실제 실행·성공.
+
+- **문서 전용 처리: 충족.** #24·#27·#29·#31·#32·#36·#38·#40·#43은 시험 단계를 건너뛰고 성공, #47·#48은 README 문장 시험만 실행하고 성공.
+- **제품 PR 5회: 충족.** `src/`를 바꾼 최근 병합 PR 5개의 최종 head 자동 실행이 모두 네 시험 단계를 실제 실행해 첫 시도에 성공했다. #23 이후 제품 PR 12개도 같다. PR·push 자동 실행 기록에 재실행(attempt 2 이상)은 없다.
+
+| PR | 최종 head | 실행 |
+|---|---|---|
+| #37 | `542045d` | [51357034147](https://github.com/kr-dwarf/PRIVON/actions/runs/51357034147) |
+| #39 | `f62ffed` | [51494395387](https://github.com/kr-dwarf/PRIVON/actions/runs/51494395387) |
+| #41 | `eea0e70` | [51532123215](https://github.com/kr-dwarf/PRIVON/actions/runs/51532123215) |
+| #44 | `725434a` | [52418704006](https://github.com/kr-dwarf/PRIVON/actions/runs/52418704006) |
+| #46 | `737ddb6` | [52705627585](https://github.com/kr-dwarf/PRIVON/actions/runs/52705627585) |
+
+- **함께 볼 것: 간헐 실패 2건(2026-12-24).** 개발 중간 commit의 실패 대부분은 RED 시험이나 결함이었으나 다음 둘은 관련 변경 없이 사라졌다. `LongInputCoordinatorTests.ExitAskedForDuringADenseGluedInputScan_StillCompletesWithinTheWorkerStopTimeout`([51518528418](https://github.com/kr-dwarf/PRIVON/actions/runs/51518528418), 종료 대기 5초 초과)와 `SingleInstanceGuardTests.TryAcquire_AfterAbandonment_StillSucceeds_NoPermanentLockout`([51569710002](https://github.com/kr-dwarf/PRIVON/actions/runs/51569710002)). 원인 미판정. 그 뒤 실제 실행한 자동 실행에서 두 시험의 재발은 확인되지 않았다.
+- **권고:** 조건은 충족. 필수 지정은 위 두 시험을 0.6.1 B1에서 판정·수정한 뒤 적용한다. 필수 검사 이름은 `Windows managed tests (T1)`. 적용은 별도 승인.
+
+0.6.1의 착수 기준선과 범위는 [`plans/privon-0.6.1-wp-b.md`](plans/privon-0.6.1-wp-b.md)에 둔다.
