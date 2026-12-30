@@ -504,6 +504,7 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             plan.Confirmed?.Invoke();
             if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale(clipboardMutated: true);
             scope.CommitWholeCopy();
+            if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale(clipboardMutated: true);
 
             if (authorization.Kind != ClipboardAuthorizationKind.WebTarget && handoffTarget is { } verifyAgainst)
                 _ = _verificationHandoff.Publish(verifyAgainst, plan.ReplacementText, scope.Generation);

@@ -153,6 +153,13 @@ internal sealed class DecisionPromptWindow : Window, IDecisionPromptSurface
         SourceInitialized += OnSourceInitialized;
     }
 
+    public void ShowWholeCopyQuestion()
+    {
+        _messageText.Text = KoreanText.Show(
+            "Personal information detected. There is too much to keep item by item.\nSelect Protect All to check the whole copy again and protect it. A very long text cannot be undone.");
+        Height = 200;
+    }
+
     // Fires once this window's real HWND has been created (before Show() actually paints it) --
     // the earliest point WindowInteropHelper.Handle is valid. Sets WS_EX_NOACTIVATE unconditionally
     // -- see this type's own NON_ACTIVATING_PROMPT doc for why ShowActivated alone (a SHOW-time-only

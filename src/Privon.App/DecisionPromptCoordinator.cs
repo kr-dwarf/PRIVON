@@ -240,6 +240,7 @@ internal sealed class DecisionPromptCoordinator : IDisposable
             _attemptRunning = false;
         }
 
+        if (scope.WholeCopy) surface.ShowWholeCopyQuestion();
         surface.Show();
     }
 

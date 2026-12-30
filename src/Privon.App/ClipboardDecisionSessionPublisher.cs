@@ -113,7 +113,7 @@ internal sealed class ClipboardDecisionSessionPublisher : IClipboardDecisionSess
         // 0.6.0: too much to keep while waiting -- no value is held; only whether to protect the whole copy is asked.
         var proposedScope = Fits(decisionPlan)
             ? new ClipboardDecisionScope(tracker, initialStamp, decisionPlan.Items, expectedGeneration)
-            : new ClipboardDecisionScope(tracker, initialStamp, [], expectedGeneration) { WholeCopy = true };
+            : new ClipboardDecisionScope(tracker, initialStamp, [], expectedGeneration);
 
         var published = _lifecycle.TryPublish(expectedGeneration, proposedScope);
         // asked again after publishing: an end between the two checks found no scope to drop
