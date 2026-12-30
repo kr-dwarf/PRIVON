@@ -201,7 +201,7 @@ public class PrivonAppCompositionTests
 
     // ---- Phase 0.2E: the foreground monitor really was started by composition.Start() -- via the
     // coordinator's own internal Start() (never by this type directly, see START_ORDER doc) -- proven
-    // the same way as the clipboard monitor/composer reader/session observer above: a second Start()
+    // the same way as the clipboard monitor/session observer above: a second Start()
     // now throws the single-use "already been called" InvalidOperationException, not
     // ObjectDisposedException. ----
     [Fact]
@@ -216,13 +216,7 @@ public class PrivonAppCompositionTests
     }
 
     // ---- Phase 3C STEP38 (items 31/33): if the session observer itself fails to start, that
-    // failure is reached and reported BEFORE the composer reader or coordinator are ever touched --
-    // the composer reader's own manual Start() after rollback still succeeds (proving it was never
-    // started by composition.Start() at all, since ComposerTextReader IS unconditionally Disposed by
-    // rollback whenever it exists, exactly like ClipboardChangeMonitor -- a fresh, never-disposed
-    // instance is what's injected here, and the observer failure is what stops rollback from ever
-    // reaching it in the first place, so this instance is the SAME untouched one, never given to
-    // rollback to dispose since it lives entirely outside this composition). ----
+    // failure is reached and reported BEFORE the coordinator is ever touched. ----
     [Fact]
     public void Start_SessionObserverAlreadyStarted_ThrowsBeforeTheCoordinatorEverStarts()
     {
@@ -476,7 +470,7 @@ public class PrivonAppCompositionTests
     // reached both indirectly (the coordinator's own Dispose() stops whichever source(s) it owns,
     // including the foreground trigger) AND directly (this type's own SHUTDOWN_ORDER always disposes
     // the raw ForegroundChangeMonitor field afterward, which is always safe since Stop is
-    // idempotent-on-already-stopped) -- proven the same way as the clipboard monitor/composer reader
+    // idempotent-on-already-stopped) -- proven the same way as the clipboard monitor
     // above: a fresh Start() call now throws ObjectDisposedException. ----
     [Fact]
     public void Dispose_StopsForegroundChangeMonitor()

@@ -1754,14 +1754,14 @@ public class ClipboardPrivacyCoordinatorTests
     }
 
     // ==================================================================
-    // COMPOSER VERIFICATION HANDOFF / INVALIDATION (Phase 3C STEP32)
+    // WHAT A FINISHED ATTEMPT PUBLISHES: only a decision plan reaches the decision prompt
     // ==================================================================
 
-    // ---- write failure (Outcome != Success, ClipboardMutated false) -> no Publish ----
+    // ---- write failure (Outcome != Success, ClipboardMutated false) ----
     [Fact]
-    public async Task WriteFailure_NoPublish()
+    public async Task WriteFailure_PublishesNoDecision()
     {
-        var (coordinator, transport, _, processor, writeTransport, _, _, _) = CreateStartedOverFakes();
+        var (coordinator, transport, _, processor, writeTransport, _, publisher, _) = CreateStartedOverFakes();
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
         processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]");
         writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: false);
@@ -1769,16 +1769,16 @@ public class ClipboardPrivacyCoordinatorTests
         transport.RaiseChanged(TextNotification);
         await WaitUntilAsync(() => writeTransport.CallCount >= 1);
         await Task.Delay(50);
-
         coordinator.Stop();
+
+        Assert.Equal(0, publisher.CallCount);
     }
 
-    // ---- mutated-but-unverified (ClipboardMutated true, Outcome != Success) -> no Publish
-    // (IsRewriteVerified requires BOTH Success and ClipboardMutated) ----
+    // ---- mutated-but-unverified (ClipboardMutated true, Outcome != Success) ----
     [Fact]
-    public async Task MutatedUnverifiedWrite_NoPublish()
+    public async Task MutatedUnverifiedWrite_PublishesNoDecision()
     {
-        var (coordinator, transport, _, processor, writeTransport, _, _, _) = CreateStartedOverFakes();
+        var (coordinator, transport, _, processor, writeTransport, _, publisher, _) = CreateStartedOverFakes();
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
         processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]");
         writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.ReadBackMismatch, mutated: true);
@@ -1786,30 +1786,33 @@ public class ClipboardPrivacyCoordinatorTests
         transport.RaiseChanged(TextNotification);
         await WaitUntilAsync(() => writeTransport.CallCount >= 1);
         await Task.Delay(50);
-
         coordinator.Stop();
+
+        Assert.Equal(0, publisher.CallCount);
     }
 
-    // ---- NeedsDecision branch (a DecisionPlan, never a WritePlan) -> no Publish ----
+    // ---- NeedsDecision branch (a DecisionPlan, never a WritePlan) ----
     [Fact]
-    public async Task DecisionPlanPresent_NoPublish()
+    public async Task DecisionPlanPresent_PublishesItOnce_AndWritesNothing()
     {
-        var (coordinator, transport, _, processor, _, _, _, _) = CreateStartedOverFakes();
+        var (coordinator, transport, _, processor, writeTransport, _, publisher, _) = CreateStartedOverFakes();
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
         processor.DecisionPlanToReturn = SampleDecisionPlan();
 
         transport.RaiseChanged(TextNotification);
-        await WaitUntilAsync(() => processor.CallCount >= 1);
+        await WaitUntilAsync(() => publisher.CallCount >= 1);
         await Task.Delay(50);
-
         coordinator.Stop();
+
+        Assert.Equal(1, publisher.CallCount);
+        Assert.Equal(0, writeTransport.CallCount);
     }
 
-    // ---- all-Bypass (neither plan present) -> no Publish ----
+    // ---- all-Bypass (neither plan present) ----
     [Fact]
-    public async Task NeitherPlanPresent_NoPublish()
+    public async Task NeitherPlanPresent_WritesAndPublishesNothing()
     {
-        var (coordinator, transport, _, processor, _, _, _, _) = CreateStartedOverFakes();
+        var (coordinator, transport, _, processor, writeTransport, _, publisher, _) = CreateStartedOverFakes();
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
         processor.WritePlanToReturn = null;
         processor.DecisionPlanToReturn = null;
@@ -1817,8 +1820,10 @@ public class ClipboardPrivacyCoordinatorTests
         transport.RaiseChanged(TextNotification);
         await WaitUntilAsync(() => processor.CallCount >= 1);
         await Task.Delay(50);
-
         coordinator.Stop();
+
+        Assert.Equal(0, writeTransport.CallCount);
+        Assert.Equal(0, publisher.CallCount);
     }
 
     // ==================================================================

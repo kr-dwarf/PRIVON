@@ -91,7 +91,7 @@ public sealed class ClipboardRawResidueTests : IDisposable
             Lifecycle = new ClipboardDecisionScopeLifecycle();
             Tracker = new ClipboardProtectionStatusTracker(scanWatchdog: Timeout.InfiniteTimeSpan);
             Gated = write ?? new GatedWrite();
-            Processor = new ClipboardPrivacyProcessor(source, new FakeTrustExceptionProvider());;
+            Processor = new ClipboardPrivacyProcessor(source, new FakeTrustExceptionProvider());
             Coordinator = new ClipboardPrivacyCoordinator(
                 Read, Target, legacyDecisionFlow ? new PreRevisionClipboardProcessor(Processor) : Processor, writeOverride ?? Gated, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(),
                 diagnostics: Tracker, foregroundTrigger: Foreground);

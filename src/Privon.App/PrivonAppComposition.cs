@@ -737,7 +737,7 @@ internal sealed class PrivonAppComposition : IDisposable
     // the shared roots, then the App-owned adapters, then the coordinator/resolver themselves, then
     // (last, since it depends on _lifecycle already existing) the session-lock callback
     // subscription. Nothing capable of raising a live callback (the session-lock notification, the
-    // monitor, the composer reader) is STARTED here -- only constructed/subscribed.
+    // monitor) is STARTED here -- only constructed/subscribed.
     private void BuildGraph()
     {
         // F-1: with a gated U.S. owner the graph ADOPTS the store that owner was built over -- the production root is opened once, so Settings, the providers and the
@@ -895,7 +895,7 @@ internal sealed class PrivonAppComposition : IDisposable
 
         // SESSION_LOCK_CALLBACK subscription -- last, since it closes over _lifecycle,
         // which must already exist. Not started here (Start() is called separately, strictly before
-        // the composer reader/coordinator, in the caller) -- subscribing alone raises nothing.
+        // the coordinator, in the caller) -- subscribing alone raises nothing.
         _sessionLockNotification.Locked += OnSessionLocked;
         _sessionLockNotification.Suspending += OnSuspending;
     }

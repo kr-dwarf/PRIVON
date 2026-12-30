@@ -45,7 +45,7 @@ public sealed class DecisionForegroundMatrixTests : IDisposable
             Tracker = new ClipboardProtectionStatusTracker(scanWatchdog: Timeout.InfiniteTimeSpan);
             Write = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
             var gate = new ClipboardOperationGate();
-            var processor = new ClipboardPrivacyProcessor(DetectionPipeline.CreateDefault, new FakeTrustExceptionProvider());;
+            var processor = new ClipboardPrivacyProcessor(DetectionPipeline.CreateDefault, new FakeTrustExceptionProvider());
             Coordinator = new ClipboardPrivacyCoordinator(
                 Read, Target, processor, Write, Lifecycle, Publisher, gate, 
                 diagnostics: Tracker, foregroundTrigger: Foreground);
@@ -317,7 +317,7 @@ public sealed class DecisionForegroundMatrixTests : IDisposable
     }
 
     [Fact]
-    public async Task AKeyboardPress_WhoseSupportedPredecessorIsKnown_UsesTheStrongerBasis_AndHandsTheComposerCheckTheSupportedApp()
+    public async Task AKeyboardPress_WhoseSupportedPredecessorIsKnown_WritesOnce()
     {
         var rig = await PendingAsync();
 
