@@ -175,6 +175,17 @@ v0.4.5-beta adds a sixth,
 v0.4.6-beta adds a seventh,
 [Australia](#australia-personal-information-detection-optional-off-by-default).
 
+> **Changes in the 0.6.1 development version (not released).** The published v0.6.0-beta does not have them.
+>
+> - **Korean names and addresses behind a label.** Only what stands after a label such as `이름: …`, `성함 …`, `예약자: …` or `주소: …` is
+>   read. A clear label protects at once; a weak one (`이름 …`, `이름은 …입니다`) asks first. A name or address with no label, and a name
+>   inside a sentence, are not read. Names are judged by a closed list of family names and a list of excluded words, so a rare family
+>   name is missed and an ordinary word can be read as a name.
+> - An e-mail address with a phone number written right after it (`a@example.com010-…`) is read as both. Until now the address stayed in clear.
+> - A value holding a soft hyphen (U+00AD) or a word joiner (U+2060) is read.
+> - The Settings window has four tabs (**Protection / Lifetime / Connections / Language & other**); the tray menu starts with **What remains,
+>   and how long…** and folds the country status lines under **Country detection**.
+
 > Even for these categories, detection can miss or misjudge values depending on context.
 > PRIVON does not aim for "perfect detection" — please also read
 > [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee)
@@ -238,8 +249,9 @@ live:
 - If PRIVON's encrypted local storage is currently unavailable, Settings honestly shows
   this degraded state rather than silently pretending your changes were saved
 
-Not yet live: outside the optional country packs, Name, Address, and Company have no working
-detector, so they have no Settings control of their own. Settings has
+Not yet live: in v0.6.0-beta, outside the optional country packs, Name, Address, and Company have no working
+detector (the 0.6.1 development version adds only labelled Korean names and addresses, with no switch of their own),
+so they have no Settings control of their own. Settings has
 no Undo/Restore for a change you already made; a reset restores defaults, it does not step
 back through history.
 
@@ -265,7 +277,7 @@ adds commands to the tray menu. The full rules are in [docs/restoration.md](docs
   somewhere cannot be undone. Bringing a supported AI app to the front protects it again; pasting at
   once, before that happens, sends the original.
 - **Protect the copied text** — adds a name or an address you copied (one line) for this session, for
-  values no detector reads, such as Korean names.
+  values no detector reads, such as a name with no label.
 - **Pause protection for 10 minutes** — nothing is checked while paused; the tray says so.
 - Original values are kept in memory only. They are never written to disk, a log or a notification.
 
