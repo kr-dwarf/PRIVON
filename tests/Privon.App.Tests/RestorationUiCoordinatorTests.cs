@@ -61,6 +61,9 @@ public sealed class RestorationUiCoordinatorTests
             return Task.FromResult(ClipboardWriteResult.Success(expectedSequence + 1));
         }
 
+        public Task<ClipboardWriteResult> WriteIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, string text, Guid owner) =>
+            Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.SequenceChanged, mutated: false));
+
         public Task<PrivateCopyOutcome> ReplaceAsync(Guid? owner, string? replacementText) => Task.FromResult(PrivateCopyOutcome.NotOwned);
     }
 

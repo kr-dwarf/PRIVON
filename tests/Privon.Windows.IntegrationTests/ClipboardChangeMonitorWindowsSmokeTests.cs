@@ -20,6 +20,45 @@ public class ClipboardChangeMonitorWindowsSmokeTests
         monitor.Start();
         monitor.Stop();
     }
+
+    // 0.6.0: "empty" as Windows itself counts it. This one does write the real clipboard (synthetic text), so it runs only where the native tier runs.
+    [Fact]
+    public void RealWin32_AnEmptiedClipboardIsSeenAsEmpty_AndOneWithTextIsNot()
+    {
+        // SetClipboardData needs an owning window: a message-only one, as the monitor uses.
+        var windows = new Win32ClipboardMonitorNative();
+        const string className = "PrivonSmokeEmptyClipboard";
+        Assert.True(windows.RegisterWindowClass(className, out _));
+        Assert.True(windows.CreateMessageOnlyWindow(className, out nint window, out _));
+        var native = new Win32ClipboardTextNative();
+        Assert.True(native.OpenClipboard(window, out _));
+        try
+        {
+            Assert.True(native.EmptyClipboard(out _));
+            Assert.True(native.IsClipboardEmpty());
+            Assert.True(native.TryRegisterFormat("PRIVON.SmokeFormat", out uint format, out _));
+            var bytes = "synthetic"u8.ToArray();
+            Assert.True(native.TryGlobalAlloc((nuint)bytes.Length, out nint handle, out _));
+            Assert.True(native.TrySetClipboardData(format, handle, out _));
+        }
+        finally
+        {
+            native.CloseClipboard(out _);
+        }
+
+        Assert.True(native.OpenClipboard(window, out _));
+        try
+        {
+            Assert.False(native.IsClipboardEmpty());
+            native.EmptyClipboard(out _);
+        }
+        finally
+        {
+            native.CloseClipboard(out _);
+            windows.DestroyWindow(window, out _);
+            windows.UnregisterWindowClass(className, out _);
+        }
+    }
 }
 
 [CollectionDefinition(nameof(WindowsSmokeCollection))]

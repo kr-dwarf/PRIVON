@@ -238,6 +238,12 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
     internal void ConfirmWritten(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments, string? policyAtCheck = null)
     {
         PasteLedger?.Allow(writtenText, policyAtCheck);   // every verified write, the decision prompt's included
+        KeepForUndo(rawText, writtenText, assignments);
+    }
+
+    /// <summary>0.6.0: keeps the pair for Undo without saying that the write happened.</summary>
+    internal void KeepForUndo(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments)
+    {
         if (_vault is null) return;
         try
         {
@@ -252,7 +258,7 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
 
     private ClipboardWritePlan Plan(string rawText, string writtenText, IReadOnlyList<AliasAssignment> assignments, string? policy = null) =>
         new(writtenText, _vault is null && PasteLedger is null ? null : () => ConfirmWritten(rawText, writtenText, assignments, policy),
-            _vault is null ? null : () => _vault.RecordWrite(rawText, writtenText, assignments));
+            _vault is null ? null : () => KeepForUndo(rawText, writtenText, assignments));
 
     /// <summary>0.6.0: whether the session really holds this pair for Undo, so that nothing is promised that is not there.</summary>
     internal bool CanUndo(string original, string written) =>

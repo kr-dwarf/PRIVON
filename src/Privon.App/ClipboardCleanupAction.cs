@@ -71,6 +71,7 @@ internal sealed class ClipboardCleanupAction
         try
         {
             // The tray menu may still be closing: a window that changed between the read and the write is tried again, anything else is not.
+            uint? asked = null;
             for (int attempt = 1; ; attempt++)
             {
                 // A password manager's mark, among others: rewriting it would turn the content into an ordinary one.
@@ -79,6 +80,9 @@ internal sealed class ClipboardCleanupAction
                 var target = _capture.Capture();
                 if (await ReadAsync(target, () => !IsMarked()).ConfigureAwait(false) is not { } snapshot)
                     return IsMarked() ? CleanupResult.MarkedToBeLeftAlone : CleanupResult.ClipboardUnavailable;
+                // The retry is for the window only. A copy made after the user asked is not the one asked about, and is left as it is.
+                if (asked is { } first && snapshot.SequenceNumber != first) return CleanupResult.WriteFailed;
+                asked = snapshot.SequenceNumber;
                 // What was cut may be nowhere else: it is replaced only when it can be kept for Undo.
                 if (snapshot.Text.Length > SessionVault.MaxUndoLength) return CleanupResult.TooLongToUndo;
                 if (_processor.ProtectEverything(target, snapshot) is not { } plan) return CleanupResult.NothingToProtect;

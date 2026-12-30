@@ -93,6 +93,8 @@ internal sealed class Win32ClipboardTextNative : IClipboardTextNative
         return result == 0;
     }
 
+    public bool IsClipboardEmpty() => NativeMethods.CountClipboardFormats() == 0 && Marshal.GetLastWin32Error() == 0;
+
     public bool EmptyClipboard(out int win32Error)
     {
         bool ok = NativeMethods.EmptyClipboard();
@@ -154,6 +156,9 @@ internal sealed class Win32ClipboardTextNative : IClipboardTextNative
 
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern nint GlobalFree(nint hMem);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern int CountClipboardFormats();
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool EmptyClipboard();

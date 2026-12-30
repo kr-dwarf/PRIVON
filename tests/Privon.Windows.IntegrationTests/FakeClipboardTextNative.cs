@@ -414,6 +414,16 @@ internal sealed class FakeClipboardTextNative : IClipboardTextNative, IDisposabl
     private readonly ManualResetEventSlim _emptyClipboardReleaseGate = new(initialState: true);
     public void ReleaseEmptyClipboard() => _emptyClipboardReleaseGate.Set();
 
+    public bool IsClipboardEmpty() => _payload.Length == 0 && _formatData.Count == 0;
+
+    /// <summary>Another program's content leaving the clipboard: nothing at all is on it.</summary>
+    public void EmptyByAnotherProgram()
+    {
+        _payload = [];
+        _formatData.Clear();
+        FreeBuffer();
+    }
+
     public bool EmptyClipboard(out int win32Error)
     {
         CallLog.Add(nameof(EmptyClipboard));

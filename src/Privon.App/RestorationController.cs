@@ -176,7 +176,8 @@ internal sealed class RestorationController : IDisposable
             if (plan.RestoredCount == 0) return RestorationResult.NothingToRestore;
             if (plan.ResultText.Length > SessionVault.MaxUndoLength) return RestorationResult.TooLarge;
 
-            return await WriteOriginalsAsync(target, snapshot.SequenceNumber, plan.ResultText, source, session).ConfigureAwait(false);
+            return await WriteOriginalsAsync(owner => _clipboard.WriteAsync(target, snapshot.SequenceNumber, plan.ResultText, owner), plan.ResultText, source,
+                session).ConfigureAwait(false);
         }
         finally
         {
@@ -196,10 +197,18 @@ internal sealed class RestorationController : IDisposable
 
             long session = Interlocked.Read(ref _endedSessions);
             if (!_vault.TryGetLastProtection(out var original, out var written)) return RestorationResult.NothingToUndo;
-            if (await ReadAsync(target).ConfigureAwait(false) is not { } snapshot) return RestorationResult.ClipboardUnavailable;
+            if (await ReadAsync(target).ConfigureAwait(false) is not { } snapshot)
+            {
+                // Nothing readable. A write and its rollback that both failed leave the clipboard empty: the original may go back there, and only there
+                // (the write refuses a clipboard that holds anything).
+                return await WriteOriginalsAsync(owner => _clipboard.WriteIfEmptyAsync(target, original, owner), original, written, session,
+                    untouched: RestorationResult.ClipboardUnavailable).ConfigureAwait(false);
+            }
+
             if (!string.Equals(WithoutOwnCopy(snapshot.Text), written, StringComparison.Ordinal)) return RestorationResult.ClipboardNoLongerProtected;
 
-            return await WriteOriginalsAsync(target, snapshot.SequenceNumber, original, written, session).ConfigureAwait(false);
+            return await WriteOriginalsAsync(owner => _clipboard.WriteAsync(target, snapshot.SequenceNumber, original, owner), original, written, session)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -283,11 +292,14 @@ internal sealed class RestorationController : IDisposable
 
     private bool IsOwnWindow(ForegroundTargetSnapshot target) => target.IsResolved && target.ProcessId == _ownProcessId;
 
-    private async Task<RestorationResult> WriteOriginalsAsync(ForegroundTargetSnapshot target, uint sequence, string originals, string replacement, long session)
+    // untouched: what to say when the write changed nothing.
+    private async Task<RestorationResult> WriteOriginalsAsync(
+        Func<Guid, Task<ClipboardWriteResult>> write, string originals, string replacement, long session,
+        RestorationResult untouched = RestorationResult.WriteFailed)
     {
         var owner = Guid.NewGuid();
         // An earlier copy stays tracked until this write is known to have changed the clipboard.
-        var result = await _clipboard.WriteAsync(target, sequence, originals, owner).ConfigureAwait(false);
+        var result = await write(owner).ConfigureAwait(false);
         if (!ClipboardWriteResultClassifier.IsRewriteVerified(result))
         {
             // Whatever part of it did reach the clipboard is taken back at once.
@@ -295,9 +307,10 @@ internal sealed class RestorationController : IDisposable
             {
                 Arm(owner, originals, replacement, lifetime: null);
                 await TakeBackAsync().ConfigureAwait(false);
+                return RestorationResult.WriteFailed;
             }
 
-            return RestorationResult.WriteFailed;
+            return untouched;
         }
 
         _noteOwnWrite(result.ResultSequence ?? 0);
