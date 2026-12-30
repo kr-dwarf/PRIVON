@@ -141,11 +141,29 @@ public sealed class DetectionPipeline
     {
         ArgumentNullException.ThrowIfNull(rawText);
 
-        // PRIVON 0.4.9: a text with zero-width characters is also read without them (see ZeroWidthReading).
-        return ZeroWidthReading.Complete(rawText, Scan(rawText), Scan);
+        // Each distinct text is scanned once, whatever is asked of the result.
+        var written = Scan(rawText);
+        var scans = new Dictionary<string, (DetectionResult Decided, DetectionResult Labelled)>(StringComparer.Ordinal) { [rawText] = written };
+        (DetectionResult Decided, DetectionResult Labelled) Once(string text) => scans.TryGetValue(text, out var scan) ? scan : scans[text] = Scan(text);
+
+        // 0.6.1: the other values and the labelled Korean ones are completed apart, so a labelled value never stands in the way of a further reading.
+        var decided = Readings(rawText, written.Decided, text => Once(text).Decided);
+        var labelled = Readings(rawText, written.Labelled, text => Once(text).Labelled);
+        return KoreanLabelledValues.Add(rawText, decided, labelled);
     }
 
-    private DetectionResult Scan(string rawText)
+    private static DetectionResult Readings(string rawText, DetectionResult asWritten, Func<string, DetectionResult> scan)
+    {
+        // PRIVON 0.4.9: a text with zero-width characters is also read without them (see ZeroWidthReading).
+        var result = ZeroWidthReading.Complete(rawText, asWritten, scan, TextNormalizer.IsZeroWidth);
+
+        // PRIVON 0.6.1: and one with a soft hyphen or a word joiner once more without any invisible character. It only adds to the result above.
+        return TextNormalizer.HasSoftHyphenOrWordJoiner(rawText)
+            ? ZeroWidthReading.Complete(rawText, result, scan, TextNormalizer.IsInvisible)
+            : result;
+    }
+
+    private (DetectionResult Decided, DetectionResult Labelled) Scan(string rawText)
     {
         // Built once and shared across every detector call -- RawText itself is never
         // modified, and no detector gets its own NormalizedView.
@@ -167,6 +185,10 @@ public sealed class DetectionPipeline
             // clean". No fallback/partial-result behavior is invented here.
             collected.AddRange(detector.Detect(context));
         }
+
+        // PRIVON 0.6.1: labelled Korean names and addresses are kept apart, so they can never change what the other detectors' values resolve to.
+        var labelled = collected.FindAll(KoreanLabelledValues.Is);
+        collected.RemoveAll(KoreanLabelledValues.Is);
 
         // Detector *registration* order must never affect the final resolved result.
         // OverlapResolver's own ordering is a stable sort over (RiskLevel, Confidence, span
@@ -193,7 +215,7 @@ public sealed class DetectionPipeline
         // no second RawText/NormalizedView is created for this step.
         var adjusted = ContextRiskAdjuster.Adjust(view, resolved);
 
-        return new DetectionResult(adjusted);
+        return (new DetectionResult(adjusted), KoreanLabelledValues.OfOneReading(view, labelled));
     }
 
     /// <summary>
@@ -317,7 +339,7 @@ public sealed class DetectionPipeline
 
         private bool IsStopped(Family family) => family.Owner is { } owner && IsStoppedPack(owner);
 
-        public DetectionResult Detect(string rawText, NormalizedView view, DetectionContext context)
+        public (DetectionResult Decided, DetectionResult Labelled) Detect(string rawText, NormalizedView view, DetectionContext context)
         {
             // Readiness is queried at use, never cached: every detector that is part of this scan (registered, not stopped by
             // an authenticated-OFF country) and every active country requirement must be registered and Ready, or the scan
@@ -384,6 +406,10 @@ public sealed class DetectionPipeline
                 collected.AddRange(arbitration!.Emitted);
             }
 
+            // PRIVON 0.6.1: labelled Korean names and addresses are kept apart and added after everything else is decided (see KoreanLabelledValues).
+            var labelled = collected.FindAll(KoreanLabelledValues.Is);
+            collected.RemoveAll(KoreanLabelledValues.Is);
+
             // 2b. PRIVON 0.4.7 (D2): the U.S. and U.K. values below Level 3 that an e-mail address overlaps are cut like the other packs cut theirs (see CountryPackBelowLevel3Cover).
             collected = CountryPackBelowLevel3Cover.Apply(context, collected);
 
@@ -395,7 +421,7 @@ public sealed class DetectionPipeline
             var completed = CountryPackEmailCompletion.Apply(context, resolved.Winners, resolved.Suppressed);
 
             // 4. The same post-resolution stage the legacy path applies.
-            return new DetectionResult(ContextRiskAdjuster.Adjust(view, completed));
+            return (new DetectionResult(ContextRiskAdjuster.Adjust(view, completed)), KoreanLabelledValues.OfOneReading(view, labelled));
         }
     }
 }

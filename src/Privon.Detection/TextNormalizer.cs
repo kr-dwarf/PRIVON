@@ -47,7 +47,13 @@ internal static class TextNormalizer
     private const char FullwidthDigitNine = (char)0xFF19;
 
     internal static bool IsZeroWidth(char c) =>
-        c == ZeroWidthSpace || c == ZeroWidthNonJoiner || c == ZeroWidthJoiner || c == ZeroWidthNoBreakSpace || c == SoftHyphen || c == WordJoiner;
+        c == ZeroWidthSpace || c == ZeroWidthNonJoiner || c == ZeroWidthJoiner || c == ZeroWidthNoBreakSpace;
+
+    // PRIVON 0.6.1: a soft hyphen and a word joiner are not shown either, but they are NOT removed from the first reading: the text as written is read exactly as
+    // before (they stand between two values there), and a further reading without them only adds what it finds (ZeroWidthReading).
+    internal static bool IsInvisible(char c) => IsZeroWidth(c) || c == SoftHyphen || c == WordJoiner;
+
+    internal static bool HasSoftHyphenOrWordJoiner(string text) => text.AsSpan().IndexOfAny(SoftHyphen, WordJoiner) >= 0;
 
     // PRIVON 0.4.9: a no-break space (U+00A0, U+2007 figure space, U+202F narrow) is a blank. Text copied from web pages and documents holds them, and a detector
     // that does not treat them as blanks leaves the value in the clear. One character for one character, so raw positions do not move.
