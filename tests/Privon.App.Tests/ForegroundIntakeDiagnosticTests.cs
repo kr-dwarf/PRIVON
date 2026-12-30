@@ -96,7 +96,7 @@ public class ForegroundIntakeDiagnosticTests
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, capture, processor, writes, lifecycle, publisher, gate,
-            new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
+            
             diagnostics: recorder ?? diagnostics, foregroundTrigger: trigger, retryDelay: retry, intakeDiagnostics: intakeDiagnostics);
         coordinator.Start();
 
@@ -659,7 +659,7 @@ public class ForegroundIntakeDiagnosticTests
         try
         {
             var offMonitor = new ForegroundChangeMonitor();
-            using (var off = new PrivonAppComposition(root + "-off", new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), offMonitor, enableDiagnostics: false))
+            using (var off = new PrivonAppComposition(root + "-off", new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), offMonitor, enableDiagnostics: false))
             {
                 off.Start();
                 Assert.Null(Field(offMonitor, "DiagnosticObserved"));
@@ -667,7 +667,7 @@ public class ForegroundIntakeDiagnosticTests
             }
 
             var onMonitor = new ForegroundChangeMonitor();
-            using (var on = new PrivonAppComposition(root + "-on", new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), onMonitor, enableDiagnostics: true))
+            using (var on = new PrivonAppComposition(root + "-on", new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), onMonitor, enableDiagnostics: true))
             {
                 on.Start();
                 var subscribers = Assert.IsAssignableFrom<MulticastDelegate>(Field(onMonitor, "DiagnosticObserved"));

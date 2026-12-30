@@ -64,7 +64,7 @@ public sealed class UsAppCompositionOptInTests : IDisposable
     private PrivonAppComposition StartedComposition(Func<DetectionPipeline>? source, string? root = null)
     {
         var composition = new PrivonAppComposition(
-            root ?? NewRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(),
+            root ?? NewRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), 
             new ForegroundChangeMonitor(), enableDiagnostics: false, detectionPipelineSource: source);
         _compositions.Add(composition);
         composition.Start();
@@ -328,7 +328,7 @@ public sealed class UsAppCompositionOptInTests : IDisposable
         var write = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), new FakeClipboardDecisionScopeLifecycle(), new FakeForegroundTargetCapture(),
-            read, write, processor, new FakeClipboardComposerVerificationHandoff());
+            read, write, processor);
         var tracker = new RevisionTracker();
         var scope = new ClipboardDecisionScope(tracker, tracker.Observe(UsSsn), [item], generation: 0);
 

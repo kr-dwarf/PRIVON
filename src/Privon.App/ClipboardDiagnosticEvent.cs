@@ -88,7 +88,7 @@ internal sealed class ClipboardDiagnosticEvent
     public bool? HasWritePlan { get; init; }
     public bool? HasDecisionPlan { get; init; }
 
-    // ---- DecisionSessionPublishAttempted / ComposerVerificationHandoffPublished ----
+    // ---- DecisionSessionPublishAttempted ----
     public int? DecisionItemCount { get; init; }
     public bool? PublishAccepted { get; init; }
 
@@ -283,13 +283,6 @@ internal sealed class ClipboardDiagnosticEvent
             ClipboardMutated = clipboardMutated,
             RewriteVerified = rewriteVerified,
         };
-
-    public static ClipboardDiagnosticEvent ComposerVerificationHandoffPublished(long attemptId, bool published) => new()
-    {
-        AttemptId = attemptId,
-        Stage = ClipboardDiagnosticStage.ComposerVerificationHandoffPublished,
-        PublishAccepted = published,
-    };
 
     public static ClipboardDiagnosticEvent DecisionSessionPublishAttempted(
         long attemptId, int decisionItemCount, bool published) => new()

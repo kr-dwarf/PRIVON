@@ -493,7 +493,7 @@ public sealed class UsShippedOptInTests : IDisposable
         var store = PrivonLocalStore.OpenOrCreate(root);
         var owner = UsGatedOptInOwner.CreateProduction(store);
         var composition = new PrivonAppComposition(
-            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: owner);
         _disposables.Add(composition);
 
@@ -524,7 +524,7 @@ public sealed class UsShippedOptInTests : IDisposable
         var store = PrivonLocalStore.OpenOrCreate(root);
         var owner = UsGatedOptInOwner.CreateProduction(store);
         var composition = new PrivonAppComposition(
-            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: owner);
         _disposables.Add(composition);
 
@@ -547,7 +547,7 @@ public sealed class UsShippedOptInTests : IDisposable
 
         // the lock is gone now: a SECOND open of the same files would read the key fine, and would disagree with the owner
         var composition = new PrivonAppComposition(
-            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: owner);
         _disposables.Add(composition);
         composition.Start();
@@ -569,7 +569,7 @@ public sealed class UsShippedOptInTests : IDisposable
         var store = PrivonLocalStore.OpenOrCreate(root);
         var owner = UsGatedOptInOwner.Create(new StoreBackedCountrySettingSource(store), new StoreBackedUsActivationSource(store), UsAuthoritySet.Production);
         var composition = new PrivonAppComposition(
-            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: owner);
         _disposables.Add(composition);
 
@@ -596,7 +596,7 @@ public sealed class UsShippedOptInTests : IDisposable
     public void TheComposition_WithoutAGatedOwner_OffersNothingAndHasNoReadiness()
     {
         var composition = new PrivonAppComposition(
-            Path.Combine(_root, "plain"), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor());
+            Path.Combine(_root, "plain"), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor());
         _disposables.Add(composition);
         composition.Start();
 
@@ -612,7 +612,7 @@ public sealed class UsShippedOptInTests : IDisposable
         using var owner = UsGatedOptInOwner.CreateProduction(store);
 
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            Path.Combine(_root, "refuse"), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            Path.Combine(_root, "refuse"), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             detectionPipelineSource: DetectionPipeline.CreateDefault, usGatedOwner: owner));
     }
 

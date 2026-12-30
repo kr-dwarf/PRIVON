@@ -33,7 +33,7 @@ public class PrivonAppUiBridgeTests
     public void CreateProduction_CompositionNeverStarted_Throws()
     {
         using var composition = new PrivonAppComposition(
-            CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor());
+            CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor());
 
         Assert.Throws<InvalidOperationException>(() => PrivonAppUiBridge.CreateProduction(composition));
     }

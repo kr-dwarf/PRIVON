@@ -542,7 +542,7 @@ public sealed class ProtectionStatusDisplayTests : IDisposable
         using var coordinator = new ClipboardPrivacyCoordinator(
             read, new FakeForegroundTargetCapture(), new ClipboardPrivacyProcessor(() => host.Current(), new FakeTrustExceptionProvider()),
             write, lifecycle, new ClipboardDecisionSessionPublisher(lifecycle), new ClipboardOperationGate(),
-            new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(), diagnostics: tracker);
+            diagnostics: tracker);
         coordinator.Start();
 
         async Task ScanAsync(uint seq, string text)

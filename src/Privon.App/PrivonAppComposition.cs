@@ -22,8 +22,7 @@ namespace Privon.App;
 /// <see cref="ForegroundChangeMonitor"/> trigger (Phase 0.2A-D's HYBRID clipboard-protection
 /// architecture). Owns the ONE process-wide instance of every shared-identity leaf component
 /// (<see cref="ClipboardOperationGate"/>/<see cref="ClipboardDecisionScopeLifecycle"/>/
-/// <see cref="ClipboardComposerVerifier"/>/<see cref="ClipboardChangeMonitor"/>/
-/// <see cref="ComposerTextReader"/>/<see cref="ISessionLockNotification"/>/
+/// <see cref="ClipboardChangeMonitor"/>/<see cref="ISessionLockNotification"/>/
 /// <see cref="ForegroundChangeMonitor"/>), wires the real production object graph exactly once, and
 /// starts/stops it in the frozen order (Phase 3C STEP35/STEP35.1, extended STEP38, STEP61/Phase
 /// 0.2E). This is a plain CLR class -- no DI container/framework, no WPF <c>Application</c>/
@@ -42,11 +41,8 @@ namespace Privon.App;
 /// OBJECT_GRAPH / SHARED_IDENTITY (frozen, extended Phase 0.2E): exactly one
 /// <see cref="ClipboardOperationGate"/>, one <see cref="ClipboardDecisionScopeLifecycle"/> (backing
 /// all three of <see cref="IClipboardNotificationLifecycle"/>/<see cref="IClipboardDecisionScopeLifecycle"/>/
-/// <see cref="IClipboardGenerationSnapshot"/>), one <see cref="ClipboardComposerVerifier"/> (backing
-/// both <see cref="IClipboardComposerVerificationHandoff"/> and
-/// <see cref="IClipboardComposerVerificationInvalidation"/> for the coordinator AND the resolver's
-/// own handoff), one <see cref="ClipboardChangeMonitor"/> (backing both the read and write
-/// transports), one <see cref="ComposerTextReader"/>, one <see cref="ISessionLockNotification"/>, and
+/// <see cref="IClipboardGenerationSnapshot"/>), one <see cref="ClipboardChangeMonitor"/> (backing both the read and write
+/// transports), one <see cref="ISessionLockNotification"/>, and
 /// one <see cref="ForegroundChangeMonitor"/> (backing the coordinator's own
 /// <see cref="IClipboardForegroundTrigger"/> dependency, via <see cref="ClipboardForegroundTrigger"/>)
 /// exist per instance of this type. The one <see cref="ClipboardPrivacyProcessor"/> and one
@@ -65,14 +61,14 @@ namespace Privon.App;
 /// DIRECT_OWNERSHIP (frozen minimal set, extended STEP38, extended Phase 0.2E): only the components
 /// that need lifecycle/disposal/entrypoint ownership are held as fields --
 /// <see cref="ISessionLockNotification"/>/<see cref="ClipboardChangeMonitor"/>/
-/// <see cref="ComposerTextReader"/>/<see cref="ForegroundChangeMonitor"/>/
+/// <see cref="ForegroundChangeMonitor"/>/
 /// <see cref="ClipboardOperationGate"/>/<see cref="ClipboardDecisionScopeLifecycle"/>/
-/// <see cref="ClipboardComposerVerifier"/>/<see cref="ClipboardPrivacyCoordinator"/>/
+/// <see cref="ClipboardPrivacyCoordinator"/>/
 /// <see cref="ClipboardDecisionActionResolver"/>. Transitive dependencies already kept alive by their
-/// live consumers (the read/write/composer-read/foreground-trigger transports, the trust/exception
+/// live consumers (the read/write/foreground-trigger transports, the trust/exception
 /// provider, the privacy processor, the decision-session publisher, the foreground target capture)
 /// are deliberately NOT duplicated as separate fields here -- GC reachability through the
-/// coordinator/resolver/verifier is sufficient, and a duplicate field would only be dead weight.
+/// coordinator/resolver is sufficient, and a duplicate field would only be dead weight.
 /// <see cref="ForegroundChangeMonitor"/> is held directly, exactly mirroring <see cref="ClipboardChangeMonitor"/>'s
 /// own reason for being a direct-ownership field despite the COORDINATOR (not this type) being what
 /// actually calls its <c>Start</c>/<c>Stop</c> (via the <see cref="ClipboardForegroundTrigger"/>
@@ -83,8 +79,7 @@ namespace Privon.App;
 /// START_ORDER (frozen, Phase 3C STEP35.1, revised STEP38, revised Phase 0.2E): the ENTIRE object
 /// graph is fully constructed (including subscribing <see cref="OnSessionLocked"/> to
 /// <see cref="ISessionLockNotification.Locked"/> -- see <see cref="BuildGraph"/>) before any callback
-/// source becomes live, then <see cref="ISessionLockNotification.Start"/>, then
-/// <see cref="ComposerTextReader.Start"/>, then <see cref="ClipboardPrivacyCoordinator.Start"/> LAST
+/// source becomes live, then <see cref="ISessionLockNotification.Start"/>, then <see cref="ClipboardPrivacyCoordinator.Start"/> LAST
 /// -- that single coordinator call is what ultimately starts BOTH <see cref="ClipboardChangeMonitor"/>
 /// (via its own internal <see cref="IClipboardReadTransport.Start"/> call) AND
 /// <see cref="ForegroundChangeMonitor"/> (via its own internal, optional
@@ -95,11 +90,11 @@ namespace Privon.App;
 /// (only ever through <see cref="ISessionLockNotification"/>). The session-lock observer becomes live
 /// BEFORE clipboard protection does, so a lock event can never be missed once protection begins
 /// (Phase 3C STEP38 instruction's explicit ordering preference) -- but its own callback targets
-/// (<c>_lifecycle</c>/<c>_verifier</c>) are already fully constructed by the time it starts, so no
+/// (<c>_lifecycle</c>) are already fully constructed by the time it starts, so no
 /// callback can ever reach a partially-built graph either.
 ///
 /// STARTUP_FAILURE_ROLLBACK (frozen, revised STEP38, revised Phase 0.2E): a single <c>try</c>/<c>catch</c>
-/// wraps graph construction, the session-lock-observer start, the composer-reader start, and the
+/// wraps graph construction, the session-lock-observer start and the
 /// coordinator start (which itself starts both the clipboard monitor and the foreground monitor)
 /// together -- ANY exception at ANY of those stages triggers the identical
 /// <see cref="RollbackPartialStartup"/> cleanup (each step individually swallowed so a cleanup
@@ -109,7 +104,7 @@ namespace Privon.App;
 /// failed <see cref="Start"/> always leaves this instance with no active protection pipeline. Session-
 /// lock detection is now REQUIRED security infrastructure (Phase 3C STEP38 instruction, frozen) --
 /// its own <see cref="ISessionLockNotification.Start"/> failure fails the whole composition-root
-/// startup exactly like a <see cref="ComposerTextReader.Start"/>/<see cref="ClipboardPrivacyCoordinator.Start"/>
+/// startup exactly like a <see cref="ClipboardPrivacyCoordinator.Start"/>
 /// failure already does; there is no "run without lock protection" fallback path anywhere in this
 /// type. If <see cref="ForegroundChangeMonitor.Start"/> itself fails INSIDE the coordinator's own
 /// <c>Start</c> call (e.g. it was already started via some other path before this composition ever
@@ -125,8 +120,7 @@ namespace Privon.App;
 /// callback can ever fire into a dependency this type is about to tear down, THEN
 /// <see cref="ClipboardPrivacyCoordinator.Dispose"/> (which itself stops both the clipboard transport
 /// and, if it owns it, the foreground trigger -- see that type's own PerformCleanup doc) -&gt;
-/// <see cref="ClipboardComposerVerifier.InvalidatePending"/> -&gt;
-/// <see cref="ClipboardDecisionScopeLifecycle.Reset"/> -&gt; <see cref="ComposerTextReader.Dispose"/>
+/// <see cref="ClipboardDecisionScopeLifecycle.Reset"/>
 /// -&gt; <see cref="ClipboardChangeMonitor.Dispose"/> -&gt; <see cref="ForegroundChangeMonitor.Dispose"/>
 /// -&gt; <see cref="ClipboardOperationGate.Dispose"/>. <see cref="ForegroundChangeMonitor.Dispose"/>
 /// is placed immediately after <see cref="ClipboardChangeMonitor.Dispose"/> -- mirroring the
@@ -161,9 +155,7 @@ namespace Privon.App;
 /// restore scope/grants/pending state on unlock and never will.
 ///
 /// OUT OF SCOPE for this STEP (deliberately not implemented anywhere near this type): a
-/// <c>ProtectionState</c> aggregator, any automatic/timer/callback-triggered
-/// <see cref="ClipboardComposerVerifier.VerifyAsync"/> call (remains explicit-user-triggered future
-/// behavior), Send-intent interception, BypassOnce, a <c>MainWindow</c>/<c>StartupUri</c>, hotkeys,
+/// <c>ProtectionState</c> aggregator, composer read-back (the product does not read a composer), Send-intent interception, BypassOnce, a <c>MainWindow</c>/<c>StartupUri</c>, hotkeys,
 /// and WTS session-disconnect/logoff hardening (<c>SESSION_DISCONNECT_HARDENING</c> remains
 /// OPEN/optional/deferred). NeedsDecision UI and the tray icon are NOT out of scope of the product
 /// as a whole -- both are live, owned by <see cref="PrivonAppUiBridge"/>, which is constructed
@@ -195,11 +187,9 @@ internal sealed class PrivonAppComposition : IDisposable
     // startup failure never leaves a field pointing at something this type never actually built.
     private readonly ISessionLockNotification _sessionLockNotification;
     private readonly ClipboardChangeMonitor _monitor;
-    private readonly ComposerTextReader _composerReader;
     private readonly ForegroundChangeMonitor _foregroundChangeMonitor;
     private ClipboardOperationGate? _operationGate;
     private ClipboardDecisionScopeLifecycle? _lifecycle;
-    private ClipboardComposerVerifier? _verifier;
     private ClipboardPrivacyCoordinator? _coordinator;
     private ClipboardDecisionActionResolver? _resolver;
     private ClipboardDecisionSessionPublisher? _sessionPublisher;
@@ -348,7 +338,7 @@ internal sealed class PrivonAppComposition : IDisposable
     /// <summary>
     /// PUBLIC_DIAGNOSTIC_DEFAULT_OFF (STEP43.1): the only constructor <c>App.xaml.cs</c> ever
     /// calls -- wires the real production <see cref="SessionLockNotificationAdapter"/>/
-    /// <see cref="ClipboardChangeMonitor"/>/<see cref="ComposerTextReader"/>/
+    /// <see cref="ClipboardChangeMonitor"/>/
     /// <see cref="ForegroundChangeMonitor"/> against the frozen production storage root, and enables
     /// the metadata-only diagnostic recorder ONLY when <see cref="DiagnosticsEnabledFromEnvironment"/>
     /// reports the explicit opt-in environment variable is set. A normal public launch (that
@@ -357,7 +347,7 @@ internal sealed class PrivonAppComposition : IDisposable
     /// file is ever created, no background writer thread is ever started, by default.
     /// </summary>
     public PrivonAppComposition()
-        : this(ProductionStorageRootPath, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(), DiagnosticsEnabledFromEnvironment())
+        : this(ProductionStorageRootPath, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(), DiagnosticsEnabledFromEnvironment())
     {
     }
 
@@ -378,7 +368,7 @@ internal sealed class PrivonAppComposition : IDisposable
     /// </summary>
     internal static PrivonAppComposition CreateWithUsOptIn(
         string storageRootPath, Func<DetectionPipeline> pipelineSource, Func<UsReadinessReport> readinessSource) =>
-        new(storageRootPath, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+        new(storageRootPath, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             DiagnosticsEnabledFromEnvironment(), pipelineSource, readinessSource, offerUnitedStatesChoice: true);
 
     /// <summary>
@@ -412,7 +402,7 @@ internal sealed class PrivonAppComposition : IDisposable
         }
 
         return new PrivonAppComposition(
-            ProductionStorageRootPath, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            ProductionStorageRootPath, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             DiagnosticsEnabledFromEnvironment(), usGatedOwner: owner, jpGatedOwner: japan, ukGatedOwner: unitedKingdom, brGatedOwner: brazil, inGatedOwner: india, caGatedOwner: canada, auGatedOwner: australia);
     }
 
@@ -424,7 +414,7 @@ internal sealed class PrivonAppComposition : IDisposable
     /// directory, or a deliberately-unusable path to force a storage-construction failure), an
     /// alternate <see cref="ISessionLockNotification"/> (a hand-written fake, to exercise this type's
     /// own callback wiring/ordering/failure handling without any real Windows session-lock delivery),
-    /// and/or an already-<see cref="ClipboardChangeMonitor.Start"/>-ed / already-<see cref="ComposerTextReader.Start"/>-ed
+    /// and/or an already-<see cref="ClipboardChangeMonitor.Start"/>-ed 
     /// / already-<see cref="ForegroundChangeMonitor.Start"/>-ed instance (to deterministically
     /// reproduce the real, documented "second Start() always throws" failure this type's own rollback
     /// logic must handle) -- without a mocking framework and without bypassing the real production
@@ -443,7 +433,6 @@ internal sealed class PrivonAppComposition : IDisposable
         string storageRootPath,
         ISessionLockNotification sessionLockNotification,
         ClipboardChangeMonitor monitor,
-        ComposerTextReader composerReader,
         ForegroundChangeMonitor foregroundChangeMonitor,
         bool enableDiagnostics = false,
         Func<DetectionPipeline>? detectionPipelineSource = null,
@@ -460,12 +449,10 @@ internal sealed class PrivonAppComposition : IDisposable
         ArgumentNullException.ThrowIfNull(storageRootPath);
         ArgumentNullException.ThrowIfNull(sessionLockNotification);
         ArgumentNullException.ThrowIfNull(monitor);
-        ArgumentNullException.ThrowIfNull(composerReader);
         ArgumentNullException.ThrowIfNull(foregroundChangeMonitor);
         _storageRootPath = storageRootPath;
         _sessionLockNotification = sessionLockNotification;
         _monitor = monitor;
-        _composerReader = composerReader;
         _foregroundChangeMonitor = foregroundChangeMonitor;
         _enableDiagnostics = enableDiagnostics;
         _detectionPipelineSource = detectionPipelineSource;
@@ -557,10 +544,6 @@ internal sealed class PrivonAppComposition : IDisposable
 
     /// <summary>The ONE foreground target capture the coordinator and the resolver already share; the decision prompt reads it only to remember the supported target it was shown for.</summary>
     internal IForegroundTargetCapture? TargetCapture => _targetCapture;
-
-    /// <summary>Reachable once <see cref="Start"/> has completed successfully -- the future direct
-    /// <c>VerifyAsync</c> entry point. <see langword="null"/> before a successful <see cref="Start"/>.</summary>
-    internal ClipboardComposerVerifier? Verifier => _verifier;
 
     /// <summary>Phase 3C STEP40 -- reachable once <see cref="Start"/> has completed successfully,
     /// for <see cref="PrivonAppUiBridge.CreateProduction"/> to subscribe its
@@ -706,7 +689,6 @@ internal sealed class PrivonAppComposition : IDisposable
         {
             BuildGraph();
             _sessionLockNotification.Start();
-            _composerReader.Start();
             _coordinator!.Start();
 
             // Gate 031F4.3 -- INITIAL_EPOCH established LAST, and only here. ClipboardPrivacyCoordinator
@@ -753,7 +735,7 @@ internal sealed class PrivonAppComposition : IDisposable
     // Constructs the complete object graph -- store/processor first (so a storage-construction
     // failure leaves every direct-ownership field untouched, satisfying "no partial runtime"), then
     // the shared roots, then the App-owned adapters, then the coordinator/resolver themselves, then
-    // (last, since it depends on _lifecycle/_verifier already existing) the session-lock callback
+    // (last, since it depends on _lifecycle already existing) the session-lock callback
     // subscription. Nothing capable of raising a live callback (the session-lock notification, the
     // monitor, the composer reader) is STARTED here -- only constructed/subscribed.
     private void BuildGraph()
@@ -802,7 +784,6 @@ internal sealed class PrivonAppComposition : IDisposable
 
         var readTransport = new ClipboardReadTransport(_monitor);
         var writeTransport = new ClipboardWriteTransport(_monitor);
-        var composerReadTransport = new ComposerReadTransport(_composerReader);
         _targetCapture = new ForegroundTargetCapture();
         // Phase 0.2E: the second, independent trigger -- wraps this instance's own directly-owned
         // _foregroundChangeMonitor (never a second, freshly-constructed ForegroundChangeMonitor) so
@@ -831,8 +812,6 @@ internal sealed class PrivonAppComposition : IDisposable
         _webManager = new WebChannelManager(_webRegistry);
         _webManager.PasteCheck = CheckPasteAsync;
         _webAuthorizationSource = new WebClipboardAuthorizationSource(_webManager, _webRegistry, _targetCapture, _epochTracker);
-
-        _verifier = new ClipboardComposerVerifier(_lifecycle, composerReadTransport, _operationGate);
 
         var sessionValues = _sessionVault!;
         _sessionPublisher = new ClipboardDecisionSessionPublisher(_lifecycle, () => sessionValues.Ends);
@@ -886,8 +865,6 @@ internal sealed class PrivonAppComposition : IDisposable
             _lifecycle,
             _sessionPublisher,
             _operationGate,
-            _verifier,
-            _verifier,
             diagnostics: (IClipboardDiagnosticRecorder?)_protectionStatus ?? _diagnostics,
             foregroundTrigger: foregroundTrigger,
             webAuthorizationSource: _webAuthorizationSource,
@@ -910,14 +887,13 @@ internal sealed class PrivonAppComposition : IDisposable
             readTransport,
             writeTransport,
             processor,
-            _verifier,
             webAuthorizationSource: _webAuthorizationSource,
             // DECISION_TERMINAL_STATUS -- the same tracker the coordinator reports to, so a decision's outcome reaches the status the user sees.
             diagnostics: _protectionStatus);
 
         DropPendingDecisionWhenSessionEnds(_sessionVault!, _lifecycle);
 
-        // SESSION_LOCK_CALLBACK subscription -- last, since it closes over _lifecycle/_verifier,
+        // SESSION_LOCK_CALLBACK subscription -- last, since it closes over _lifecycle,
         // which must already exist. Not started here (Start() is called separately, strictly before
         // the composer reader/coordinator, in the caller) -- subscribing alone raises nothing.
         _sessionLockNotification.Locked += OnSessionLocked;
@@ -943,7 +919,6 @@ internal sealed class PrivonAppComposition : IDisposable
     private void OnSessionLocked(object? sender, EventArgs e)
     {
         _lifecycle!.Reset();
-        _verifier!.InvalidatePending();
         EndSessionMemory();
     }
 
@@ -989,9 +964,7 @@ internal sealed class PrivonAppComposition : IDisposable
         Safe(() => _protectionPause?.Dispose());
         Safe(() => _idleTimer?.Dispose());
         Safe(() => _coordinator?.Dispose());
-        Safe(() => _verifier?.InvalidatePending());
         Safe(() => _lifecycle?.Reset());
-        Safe(() => _composerReader.Dispose());
         Safe(() => _monitor.Dispose());
         Safe(() => _foregroundChangeMonitor.Dispose());
         Safe(() => _epochTracker?.Dispose());
@@ -1012,7 +985,6 @@ internal sealed class PrivonAppComposition : IDisposable
         _epochTracker = null;
         _resolver = null;
         _sessionPublisher = null;
-        _verifier = null;
         _lifecycle = null;
         _targetCapture = null;
         _operationGate = null;
@@ -1071,9 +1043,7 @@ internal sealed class PrivonAppComposition : IDisposable
         Step(() => _protectionPause?.Dispose());
         Step(() => _idleTimer?.Dispose());
         Step(() => _coordinator?.Dispose());
-        Step(() => _verifier?.InvalidatePending());
         Step(() => _lifecycle?.Reset());
-        Step(() => _composerReader.Dispose());
         Step(() => _monitor.Dispose());
         Step(() => _foregroundChangeMonitor.Dispose());
         Step(() => _epochTracker?.Dispose());

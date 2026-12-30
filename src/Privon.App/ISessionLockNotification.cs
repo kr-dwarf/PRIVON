@@ -7,11 +7,9 @@ namespace Privon.App;
 /// so the composition root's session-lock callback wiring can be tested with a hand-written fake
 /// instead of a real Win32 session-lock listener, without widening <c>Privon.Windows</c>'s own
 /// public surface or reaching into its internal native seam via <c>InternalsVisibleTo</c> -- the
-/// same reasoning already used for <see cref="IClipboardReadTransport"/>/<see cref="IForegroundTargetCapture"/>/
-/// <see cref="IComposerReadTransport"/>.
+/// same reasoning already used for <see cref="IClipboardReadTransport"/>/<see cref="IForegroundTargetCapture"/>.
 ///
-/// This interface knows nothing about <c>ClipboardDecisionScopeLifecycle</c>/
-/// <c>ClipboardComposerVerifier</c>/"Reset"/"InvalidatePending" -- it is a pure OS-event seam; the
+/// This interface knows nothing about <c>ClipboardDecisionScopeLifecycle</c>/"Reset" -- it is a pure OS-event seam; the
 /// policy reaction to <see cref="Locked"/> lives entirely in <see cref="PrivonAppComposition"/>.
 /// </summary>
 internal interface ISessionLockNotification

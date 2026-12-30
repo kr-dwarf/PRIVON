@@ -255,7 +255,7 @@ public class WebAskAgainGuardTests
             };
             rig.Coordinator = new ClipboardPrivacyCoordinator(
                 transport, window, processor, writes, lifecycle, new ClipboardDecisionSessionPublisher(lifecycle), gate,
-                new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
+                
                 stopTimeoutOverride: null, diagnostics: new FakeClipboardDiagnosticRecorder(), foregroundTrigger: trigger, retryDelay: delays,
                 webAuthorizationSource: web, isPaused: () => rig.Paused);
             rig.Coordinator.Start();

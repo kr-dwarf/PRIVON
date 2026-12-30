@@ -224,20 +224,6 @@ public class Gate1C1_AuthenticodeCorrectionTests
         Assert.Equal(1, foregroundSource.DisposeCallCount);
     }
 
-    // ---- Same contract for ComposerTextReader. RED now. ----
-    [Fact]
-    public void Red6b_ComposerTextReaderDispose_ReachesDisposableForegroundSource()
-    {
-        var textSource = new FakeComposerTextSource();
-        var foregroundSource = new FakeForegroundTargetSource();
-        var reader = new ComposerTextReader(textSource, foregroundSource: foregroundSource);
-        reader.Start();
-
-        reader.Dispose();
-
-        Assert.Equal(1, foregroundSource.DisposeCallCount);
-    }
-
     // ---- The third independent production owner (ForegroundTargetInspector, behind
     // Privon.App.ForegroundTargetCapture) must also become disposable so PrivonAppComposition can
     // reach it. Reflection-based (not a direct .Dispose() call) because the type does not implement
@@ -274,21 +260,6 @@ public class Gate1C1_AuthenticodeCorrectionTests
 
         monitor.Dispose();
         var exception = Record.Exception(() => monitor.Dispose());
-
-        Assert.Null(exception);
-        Assert.Equal(1, foregroundSource.DisposeCallCount);
-    }
-
-    [Fact]
-    public void Red7b_ComposerTextReaderDoubleDispose_NoExceptionAndForegroundSourceDisposedOnce()
-    {
-        var textSource = new FakeComposerTextSource();
-        var foregroundSource = new FakeForegroundTargetSource();
-        var reader = new ComposerTextReader(textSource, foregroundSource: foregroundSource);
-        reader.Start();
-
-        reader.Dispose();
-        var exception = Record.Exception(() => reader.Dispose());
 
         Assert.Null(exception);
         Assert.Equal(1, foregroundSource.DisposeCallCount);

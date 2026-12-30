@@ -173,7 +173,7 @@ public sealed class UsCategoryBoundaryTests
         var write = new FakeClipboardWriteTransport();
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), new FakeClipboardDecisionScopeLifecycle(), new FakeForegroundTargetCapture(),
-            read, write, processor, new FakeClipboardComposerVerificationHandoff());
+            read, write, processor);
         return (resolver, read, write);
     }
 
@@ -343,7 +343,7 @@ public sealed class UsCategoryBoundaryTests
         var lifecycle = new ClipboardDecisionScopeLifecycle();
         var coordinator = new ClipboardPrivacyCoordinator(
             read, new FakeForegroundTargetCapture(), Processor(settings), write, lifecycle, new ClipboardDecisionSessionPublisher(lifecycle),
-            new ClipboardOperationGate(), new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
+            new ClipboardOperationGate(), 
             diagnostics: tracker);
         coordinator.Start();
 

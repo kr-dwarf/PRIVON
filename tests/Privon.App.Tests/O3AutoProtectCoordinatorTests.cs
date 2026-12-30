@@ -52,7 +52,6 @@ public sealed class O3AutoProtectCoordinatorTests
         public FakeClipboardNotificationLifecycle? Lifecycle { get; init; }
         public required IClipboardDecisionSessionPublisher PublisherView { get; init; }
         public FakeClipboardDecisionSessionPublisher? Publisher { get; init; }
-        public required FakeClipboardComposerVerificationHandoff Handoff { get; init; }
         public required FakeClipboardRetryDelay RetryDelay { get; init; }
         public required ClipboardOperationGate Gate { get; init; }
         public required FakeClipboardDiagnosticRecorder Recorder { get; init; }
@@ -80,7 +79,6 @@ public sealed class O3AutoProtectCoordinatorTests
         var write = new FakeClipboardWriteTransport();
         var fakeLifecycle = realLifecycle is null ? new FakeClipboardNotificationLifecycle() : null;
         var fakePublisher = realPublisher is null ? new FakeClipboardDecisionSessionPublisher() : null;
-        var handoff = new FakeClipboardComposerVerificationHandoff();
         var retryDelay = new FakeClipboardRetryDelay();
         var recorder = new FakeClipboardDiagnosticRecorder();
         var tracker = new ClipboardProtectionStatusTracker(recorder, Timeout.InfiniteTimeSpan);
@@ -90,7 +88,7 @@ public sealed class O3AutoProtectCoordinatorTests
             transport, capture, processor, write,
             (IClipboardNotificationLifecycle?)fakeLifecycle ?? realLifecycle!,
             (IClipboardDecisionSessionPublisher?)fakePublisher ?? realPublisher!,
-            gate, handoff, new FakeClipboardComposerVerificationInvalidation(),
+            gate, 
             stopTimeoutOverride: null, diagnostics: tracker, retryDelay: retryDelay);
         coordinator.Start();
 
@@ -99,7 +97,7 @@ public sealed class O3AutoProtectCoordinatorTests
             Coordinator = coordinator, Transport = transport, Capture = capture, Processor = processor, Write = write,
             LifecycleView = (IClipboardNotificationLifecycle?)fakeLifecycle ?? realLifecycle!, Lifecycle = fakeLifecycle,
             PublisherView = (IClipboardDecisionSessionPublisher?)fakePublisher ?? realPublisher!, Publisher = fakePublisher,
-            Handoff = handoff, RetryDelay = retryDelay, Gate = gate, Recorder = recorder, Tracker = tracker,
+            RetryDelay = retryDelay, Gate = gate, Recorder = recorder, Tracker = tracker,
         };
     }
 
@@ -147,7 +145,6 @@ public sealed class O3AutoProtectCoordinatorTests
         h.Write.NextResult = ClipboardWriteResult.Success(resultSequence: 9);
 
         h.Transport.RaiseChanged(TextNotification);
-        Assert.True(await WaitUntilAsync(() => h.Handoff.CallCount >= 1), "the protected write never completed");
         Assert.True(await FinishedAsync(h));
 
         Assert.Equal(1, h.Write.CallCount);
@@ -307,7 +304,6 @@ public sealed class O3AutoProtectCoordinatorTests
         Assert.True(await FinishedAsync(h));
 
         Assert.Equal(0, h.Publisher!.CallCount);
-        Assert.Equal(0, h.Handoff.CallCount);                                        // never handed over as protected
         Assert.Equal(ClipboardDiagnosticTerminalReason.WriteRejected, Terminals(h).Last());
         Assert.Equal(ProtectionState.Limited, h.Tracker.Current.State);
         Assert.False(h.Tracker.Current.ClaimsProtected);
@@ -331,10 +327,8 @@ public sealed class O3AutoProtectCoordinatorTests
         Assert.True(await WaitUntilAsync(() => h.Lifecycle!.CurrentGeneration >= 2));
         h.RetryDelay.ReleaseNext();
 
-        Assert.True(await WaitUntilAsync(() => h.Handoff.CallCount >= 1));
         Assert.True(await FinishedAsync(h));
 
-        Assert.DoesNotContain(1L, h.Handoff.ReceivedExpectedGenerations);
         Assert.Equal(0, h.Publisher!.CallCount);                                     // nothing for the stale copy, and the new copy needed no fallback
         Assert.Equal(2, h.Write.CallCount);
     }

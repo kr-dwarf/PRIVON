@@ -644,9 +644,9 @@ PRIVON does not claim or guarantee any of the following:
 - That pasted content in the ChatGPT composer definitely matches the protected clipboard
   text. An internal capability exists to verify that the Windows clipboard write itself
   succeeded and can be read back correctly — but that is a narrower guarantee than
-  confirming what ultimately ends up in the ChatGPT composer after a manual paste. That
-  broader composer-verification capability exists internally but is **not** exposed as a
-  public feature.
+  confirming what ultimately ends up in the ChatGPT composer after a manual paste. PRIVON
+  does not read a composer; an unused internal comparison that earlier versions carried was
+  removed in the 0.6.1 development line.
 - That automatic Level 3 protection always completes. If the automatic write fails, no
   protected text is claimed: the tray status shows "PRIVON — Protection not fully
   confirmed" or "PRIVON — Protection unconfirmed, original may remain", and the original

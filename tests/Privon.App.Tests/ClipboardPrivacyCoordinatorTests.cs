@@ -59,22 +59,19 @@ public class ClipboardPrivacyCoordinatorTests
     // ClipboardOperationGate for tests that need to observe/share the App-level serialization
     // seam. Kept as a separate, innermost helper so every pre-STEP23 test (via CreateStarted/
     // CreateStartedWithWrite/CreateStartedWithLifecycle/CreateStartedWithPublisher) keeps
-    // compiling and running completely unchanged. Now delegates to CreateStartedWithVerification
+    // compiling and running completely unchanged. Now delegates to CreateStartedOverFakes
     // (Phase 3C STEP32) and discards the two new verification fakes, exactly mirroring how
     // CreateStartedWithPublisher discards operationGate below -- unchanged for every existing
     // caller.
     private static (ClipboardPrivacyCoordinator Coordinator, FakeClipboardReadTransport Transport, FakeForegroundTargetCapture TargetCapture, FakeClipboardPrivacyProcessor Processor, FakeClipboardWriteTransport WriteTransport, FakeClipboardNotificationLifecycle NotificationLifecycle, FakeClipboardDecisionSessionPublisher DecisionSessionPublisher, ClipboardOperationGate OperationGate) CreateStartedWithGate(
         TimeSpan? stopTimeoutOverride = null)
     {
-        var (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, _, _) = CreateStartedWithVerification(stopTimeoutOverride);
+        var (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate) = CreateStartedOverFakes(stopTimeoutOverride);
         return (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate);
     }
 
-    // Phase 3C STEP32 -- like CreateStartedWithGate above, but also returns the two new
-    // composer-verification fakes for tests that need to observe the verified-write handoff /
-    // clipboard-notification invalidation seams. The new innermost helper -- constructs the
-    // coordinator directly.
-    private static (ClipboardPrivacyCoordinator Coordinator, FakeClipboardReadTransport Transport, FakeForegroundTargetCapture TargetCapture, FakeClipboardPrivacyProcessor Processor, FakeClipboardWriteTransport WriteTransport, FakeClipboardNotificationLifecycle NotificationLifecycle, FakeClipboardDecisionSessionPublisher DecisionSessionPublisher, ClipboardOperationGate OperationGate, FakeClipboardComposerVerificationHandoff VerificationHandoff, FakeClipboardComposerVerificationInvalidation VerificationInvalidation) CreateStartedWithVerification(
+    // The innermost helper: constructs the coordinator over the fakes.
+    private static (ClipboardPrivacyCoordinator Coordinator, FakeClipboardReadTransport Transport, FakeForegroundTargetCapture TargetCapture, FakeClipboardPrivacyProcessor Processor, FakeClipboardWriteTransport WriteTransport, FakeClipboardNotificationLifecycle NotificationLifecycle, FakeClipboardDecisionSessionPublisher DecisionSessionPublisher, ClipboardOperationGate OperationGate) CreateStartedOverFakes(
         TimeSpan? stopTimeoutOverride = null)
     {
         var transport = new FakeClipboardReadTransport();
@@ -84,20 +81,18 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
-        var coordinator = new ClipboardPrivacyCoordinator(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation, stopTimeoutOverride);
+        var coordinator = new ClipboardPrivacyCoordinator(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, stopTimeoutOverride);
         coordinator.Start();
-        return (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation);
+        return (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate);
     }
 
-    // Phase 0.2D (STEP61) -- like CreateStartedWithVerification above, but ALSO supplies an
+    // Phase 0.2D (STEP61) -- like CreateStartedOverFakes above, but ALSO supplies an
     // IClipboardForegroundTrigger (the fake, deterministic double) as the coordinator's new
     // optional trailing dependency, and returns it. Every pre-STEP61 test above (via CreateStarted/
-    // CreateStartedWithWrite/.../CreateStartedWithVerification, none of which pass a foreground
+    // CreateStartedWithWrite/.../CreateStartedOverFakes, none of which pass a foreground
     // trigger at all) keeps compiling and behaving completely unchanged -- this is a NEW, separate
     // innermost helper, not a modification of any existing one.
-    private static (ClipboardPrivacyCoordinator Coordinator, FakeClipboardReadTransport Transport, FakeForegroundTargetCapture TargetCapture, FakeClipboardPrivacyProcessor Processor, FakeClipboardWriteTransport WriteTransport, FakeClipboardNotificationLifecycle NotificationLifecycle, FakeClipboardDecisionSessionPublisher DecisionSessionPublisher, ClipboardOperationGate OperationGate, FakeClipboardComposerVerificationHandoff VerificationHandoff, FakeClipboardComposerVerificationInvalidation VerificationInvalidation, FakeClipboardForegroundTrigger ForegroundTrigger) CreateStartedWithForegroundTrigger(
+    private static (ClipboardPrivacyCoordinator Coordinator, FakeClipboardReadTransport Transport, FakeForegroundTargetCapture TargetCapture, FakeClipboardPrivacyProcessor Processor, FakeClipboardWriteTransport WriteTransport, FakeClipboardNotificationLifecycle NotificationLifecycle, FakeClipboardDecisionSessionPublisher DecisionSessionPublisher, ClipboardOperationGate OperationGate, FakeClipboardForegroundTrigger ForegroundTrigger) CreateStartedWithForegroundTrigger(
         TimeSpan? stopTimeoutOverride = null)
     {
         var transport = new FakeClipboardReadTransport();
@@ -107,15 +102,13 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation, stopTimeoutOverride,
+            operationGate, stopTimeoutOverride,
             foregroundTrigger: foregroundTrigger);
         coordinator.Start();
-        return (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation, foregroundTrigger);
+        return (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, foregroundTrigger);
     }
 
     // Thin wrapper over CreateStartedWithForegroundTrigger above for tests that only care about
@@ -124,7 +117,7 @@ public class ClipboardPrivacyCoordinatorTests
     private static (ClipboardPrivacyCoordinator Coordinator, FakeClipboardReadTransport Transport, FakeForegroundTargetCapture TargetCapture, FakeClipboardPrivacyProcessor Processor, FakeClipboardForegroundTrigger ForegroundTrigger) CreateStartedWithForegroundTriggerOnly(
         TimeSpan? stopTimeoutOverride = null)
     {
-        var (coordinator, transport, targetCapture, processor, _, _, _, _, _, _, foregroundTrigger) = CreateStartedWithForegroundTrigger(stopTimeoutOverride);
+        var (coordinator, transport, targetCapture, processor, _, _, _, _, foregroundTrigger) = CreateStartedWithForegroundTrigger(stopTimeoutOverride);
         return (coordinator, transport, targetCapture, processor, foregroundTrigger);
     }
 
@@ -755,11 +748,9 @@ public class ClipboardPrivacyCoordinatorTests
         var lifecycle = new ClipboardDecisionScopeLifecycle();
         var publisher = new ClipboardDecisionSessionPublisher(lifecycle);
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, lifecycle, publisher,
-            operationGate, verificationHandoff, verificationInvalidation);
+            operationGate);
         coordinator.Start();
 
         transport.RaiseChanged(TextNotification); // captures item.Generation = 1 (real lifecycle's own advance)
@@ -1380,9 +1371,7 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
-        var coordinator = new ClipboardPrivacyCoordinator(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation);
+        var coordinator = new ClipboardPrivacyCoordinator(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate);
 
         coordinator.Start();
         Assert.True(transport.StartCalled);
@@ -1406,9 +1395,7 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
-        var coordinator = new ClipboardPrivacyCoordinator(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation);
+        var coordinator = new ClipboardPrivacyCoordinator(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate);
 
         Assert.Throws<InvalidOperationException>(() => coordinator.Start());
 
@@ -1533,10 +1520,8 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         // Short override so the test doesn't wait the real 5s contract default.
-        var coordinator = new ClipboardPrivacyCoordinator(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation, TimeSpan.FromMilliseconds(50));
+        var coordinator = new ClipboardPrivacyCoordinator(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, TimeSpan.FromMilliseconds(50));
         coordinator.Start();
 
         transport.RaiseChanged(TextNotification);
@@ -1772,33 +1757,11 @@ public class ClipboardPrivacyCoordinatorTests
     // COMPOSER VERIFICATION HANDOFF / INVALIDATION (Phase 3C STEP32)
     // ==================================================================
 
-    // ---- a verified rewrite -> exactly one Publish call with THIS attempt's own exact
-    // target/replacement-text/generation ----
-    [Fact]
-    public async Task VerifiedWrite_PublishesExactTargetTextGeneration()
-    {
-        var (coordinator, transport, targetCapture, processor, writeTransport, _, _, _, verificationHandoff, _) = CreateStartedWithVerification();
-        var expectedTarget = new ForegroundTargetSnapshot(IsResolved: true, ProcessId: 9999, ProcessName: "ChatGPT", PackageIdentity: PackageIdentityResolution.Resolved, PackageFamilyName: "OpenAI.Codex_2p2nqsd0c76g0");
-        targetCapture.SnapshotToReturn = expectedTarget;
-        transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot(sequence: 42));
-        processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]");
-        writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 42);
-
-        transport.RaiseChanged(TextNotification);
-        await WaitUntilAsync(() => verificationHandoff.CallCount >= 1);
-
-        Assert.Equal(1, verificationHandoff.CallCount);
-        Assert.Equal(expectedTarget, verificationHandoff.ReceivedExpectedTargets[0]);
-        Assert.Equal("[전화번호1]", verificationHandoff.ReceivedExpectedProtectedTexts[0]);
-        Assert.Equal(1L, verificationHandoff.ReceivedExpectedGenerations[0]);
-        coordinator.Stop();
-    }
-
     // ---- write failure (Outcome != Success, ClipboardMutated false) -> no Publish ----
     [Fact]
     public async Task WriteFailure_NoPublish()
     {
-        var (coordinator, transport, _, processor, writeTransport, _, _, _, verificationHandoff, _) = CreateStartedWithVerification();
+        var (coordinator, transport, _, processor, writeTransport, _, _, _) = CreateStartedOverFakes();
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
         processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]");
         writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: false);
@@ -1807,7 +1770,6 @@ public class ClipboardPrivacyCoordinatorTests
         await WaitUntilAsync(() => writeTransport.CallCount >= 1);
         await Task.Delay(50);
 
-        Assert.Equal(0, verificationHandoff.CallCount);
         coordinator.Stop();
     }
 
@@ -1816,7 +1778,7 @@ public class ClipboardPrivacyCoordinatorTests
     [Fact]
     public async Task MutatedUnverifiedWrite_NoPublish()
     {
-        var (coordinator, transport, _, processor, writeTransport, _, _, _, verificationHandoff, _) = CreateStartedWithVerification();
+        var (coordinator, transport, _, processor, writeTransport, _, _, _) = CreateStartedOverFakes();
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
         processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]");
         writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.ReadBackMismatch, mutated: true);
@@ -1825,7 +1787,6 @@ public class ClipboardPrivacyCoordinatorTests
         await WaitUntilAsync(() => writeTransport.CallCount >= 1);
         await Task.Delay(50);
 
-        Assert.Equal(0, verificationHandoff.CallCount);
         coordinator.Stop();
     }
 
@@ -1833,7 +1794,7 @@ public class ClipboardPrivacyCoordinatorTests
     [Fact]
     public async Task DecisionPlanPresent_NoPublish()
     {
-        var (coordinator, transport, _, processor, _, _, _, _, verificationHandoff, _) = CreateStartedWithVerification();
+        var (coordinator, transport, _, processor, _, _, _, _) = CreateStartedOverFakes();
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
         processor.DecisionPlanToReturn = SampleDecisionPlan();
 
@@ -1841,7 +1802,6 @@ public class ClipboardPrivacyCoordinatorTests
         await WaitUntilAsync(() => processor.CallCount >= 1);
         await Task.Delay(50);
 
-        Assert.Equal(0, verificationHandoff.CallCount);
         coordinator.Stop();
     }
 
@@ -1849,7 +1809,7 @@ public class ClipboardPrivacyCoordinatorTests
     [Fact]
     public async Task NeitherPlanPresent_NoPublish()
     {
-        var (coordinator, transport, _, processor, _, _, _, _, verificationHandoff, _) = CreateStartedWithVerification();
+        var (coordinator, transport, _, processor, _, _, _, _) = CreateStartedOverFakes();
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
         processor.WritePlanToReturn = null;
         processor.DecisionPlanToReturn = null;
@@ -1858,7 +1818,6 @@ public class ClipboardPrivacyCoordinatorTests
         await WaitUntilAsync(() => processor.CallCount >= 1);
         await Task.Delay(50);
 
-        Assert.Equal(0, verificationHandoff.CallCount);
         coordinator.Stop();
     }
 
@@ -1895,10 +1854,10 @@ public class ClipboardPrivacyCoordinatorTests
     //     establish the full, composed claim across the real seam this architecture actually
     //     provides -- without fabricating cross-project access to do it.
     [Fact]
-    public async Task VerifiedSelfWrite_NoFurtherChangedEvent_GenerationLifecyclePendingVerificationAndAttemptCountsStayFixed()
+    public async Task VerifiedSelfWrite_NoFurtherChangedEvent_GenerationLifecycleAndAttemptCountsStayFixed()
     {
-        var (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, _, _, verificationHandoff, verificationInvalidation)
-            = CreateStartedWithVerification();
+        var (coordinator, transport, targetCapture, processor, writeTransport, notificationLifecycle, _, _)
+            = CreateStartedOverFakes();
         var expectedTarget = new ForegroundTargetSnapshot(IsResolved: true, ProcessId: 9999, ProcessName: "ChatGPT", PackageIdentity: PackageIdentityResolution.Resolved, PackageFamilyName: "OpenAI.Codex_2p2nqsd0c76g0");
         targetCapture.SnapshotToReturn = expectedTarget;
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot(sequence: 42));
@@ -1908,18 +1867,13 @@ public class ClipboardPrivacyCoordinatorTests
         writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 42);
 
         // Exactly ONE Changed invocation drives the entire attempt: capture -> guarded read ->
-        // process -> guarded write (verified at V=42) -> composer-verification handoff published.
+        // process -> guarded write (verified at V=42).
         transport.RaiseChanged(TextNotification);
-        await WaitUntilAsync(() => verificationHandoff.CallCount >= 1);
 
         int generationCalls = notificationLifecycle.CallCount;
-        int invalidateCalls = verificationInvalidation.CallCount;
-        int publishCalls = verificationHandoff.CallCount;
         int processorCalls = processor.CallCount;
         int writeCalls = writeTransport.CallCount;
         Assert.Equal(1, generationCalls); // no generation advance beyond the ONE originating notification
-        Assert.Equal(1, invalidateCalls); // the ONE InvalidatePending() that unconditionally precedes every notification's own processing -- never a second one
-        Assert.Equal(1, publishCalls); // pending composer-verification state published exactly once, never re-invalidated by a phantom second attempt
         Assert.Equal(1, processorCalls);
         Assert.Equal(1, writeCalls); // no extra clipboard processing attempt
 
@@ -1929,84 +1883,22 @@ public class ClipboardPrivacyCoordinatorTests
         coordinator.Stop();
 
         Assert.Equal(generationCalls, notificationLifecycle.CallCount);
-        Assert.Equal(invalidateCalls, verificationInvalidation.CallCount);
-        Assert.Equal(publishCalls, verificationHandoff.CallCount);
         Assert.Equal(processorCalls, processor.CallCount);
         Assert.Equal(writeCalls, writeTransport.CallCount);
     }
 
-    // ---- a text notification invokes InvalidatePending ----
+    // ---- the notification-lifecycle advance fires once per notification, for several notifications in a row ----
     [Fact]
-    public async Task TextNotification_InvokesInvalidatePending()
+    public async Task MultipleNotifications_AdvanceTheLifecycleOncePerNotification()
     {
-        var (coordinator, transport, targetCapture, _, _, _, _, _, _, verificationInvalidation) = CreateStartedWithVerification();
-
-        transport.RaiseChanged(TextNotification);
-        await WaitUntilAsync(() => targetCapture.CaptureCallCount >= 1);
-
-        Assert.Equal(1, verificationInvalidation.CallCount);
-        coordinator.Stop();
-    }
-
-    // ---- a non-text notification ALSO invokes InvalidatePending (before the text filter, exactly
-    // like the generation advance) ----
-    [Fact]
-    public void NonTextNotification_InvokesInvalidatePending()
-    {
-        var (coordinator, transport, _, _, _, _, _, _, _, verificationInvalidation) = CreateStartedWithVerification();
-
-        transport.RaiseChanged(NonTextNotification);
-
-        Assert.Equal(1, verificationInvalidation.CallCount);
-        coordinator.Stop();
-    }
-
-    // ---- the callback's InvalidatePending forwarding never waits on the shared operation gate --
-    // proven by a notification raised while the gate is held externally still reaching it
-    // immediately (the callback is synchronous and has already returned by the time RaiseChanged
-    // returns) ----
-    [Fact]
-    public async Task NewNotification_InvokesInvalidatePending_EvenWhileOperationGateIsHeld()
-    {
-        var (coordinator, transport, _, _, _, _, _, operationGate, _, verificationInvalidation) = CreateStartedWithVerification();
-        await operationGate.WaitAsync(); // external holder, standing in for an in-flight attempt
-
-        transport.RaiseChanged(TextNotification);
-
-        Assert.Equal(1, verificationInvalidation.CallCount);
-
-        operationGate.Release();
-        coordinator.Stop();
-    }
-
-    // ---- existing generation/lifecycle ordering unchanged: both the notification-lifecycle
-    // advance and the new verification invalidation fire once per notification, in lockstep, for
-    // several notifications in a row ----
-    [Fact]
-    public async Task MultipleNotifications_LifecycleAdvanceAndInvalidatePending_StayInLockstep()
-    {
-        var (coordinator, transport, _, _, _, lifecycle, _, _, _, verificationInvalidation) = CreateStartedWithVerification();
+        var (coordinator, transport, _, _, _, lifecycle, _, _) = CreateStartedOverFakes();
 
         transport.RaiseChanged(TextNotification);
         transport.RaiseChanged(new ClipboardChangeNotification(2, true, true));
         transport.RaiseChanged(new ClipboardChangeNotification(3, true, false));
 
         Assert.Equal(3, lifecycle.CallCount);
-        Assert.Equal(3, verificationInvalidation.CallCount);
         coordinator.Stop();
-    }
-
-    // ---- structural: the coordinator's verification-related fields are typed to the two narrow
-    // interfaces only -- never the concrete ClipboardComposerVerifier ----
-    [Fact]
-    public void Coordinator_HoldsOnlyTheNarrowComposerVerificationInterfaces()
-    {
-        var fields = typeof(ClipboardPrivacyCoordinator)
-            .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.DoesNotContain(fields, f => f.FieldType.Name == "ClipboardComposerVerifier");
-        Assert.Contains(fields, f => f.FieldType == typeof(IClipboardComposerVerificationHandoff));
-        Assert.Contains(fields, f => f.FieldType == typeof(IClipboardComposerVerificationInvalidation));
     }
 
     // ==================================================================
@@ -2026,12 +1918,10 @@ public class ClipboardPrivacyCoordinatorTests
         var lifecycle = new ClipboardDecisionScopeLifecycle();
         var publisher = new ClipboardDecisionSessionPublisher(lifecycle);
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, lifecycle, publisher,
-            operationGate, verificationHandoff, verificationInvalidation,
+            operationGate, 
             foregroundTrigger: foregroundTrigger);
         coordinator.Start();
         return (coordinator, transport, targetCapture, processor, foregroundTrigger, lifecycle);
@@ -2310,12 +2200,10 @@ public class ClipboardPrivacyCoordinatorTests
         var lifecycle = new ClipboardDecisionScopeLifecycle();
         var publisher = new ClipboardDecisionSessionPublisher(lifecycle);
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, lifecycle, publisher,
-            operationGate, verificationHandoff, verificationInvalidation,
+            operationGate, 
             foregroundTrigger: foregroundTrigger);
         coordinator.Start();
 
@@ -2463,12 +2351,10 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation, foregroundTrigger: foregroundTrigger);
+            operationGate, foregroundTrigger: foregroundTrigger);
 
         Assert.Throws<InvalidOperationException>(() => coordinator.Start());
 
@@ -2485,12 +2371,10 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger { ThrowOnStart = true };
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation, foregroundTrigger: foregroundTrigger);
+            operationGate, foregroundTrigger: foregroundTrigger);
 
         Assert.Throws<InvalidOperationException>(() => coordinator.Start());
 
@@ -2508,12 +2392,10 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger { ThrowOnStart = true };
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation, foregroundTrigger: foregroundTrigger);
+            operationGate, foregroundTrigger: foregroundTrigger);
 
         var ex = Assert.Throws<InvalidOperationException>(() => coordinator.Start());
         Assert.Contains("foreground trigger", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -2529,12 +2411,10 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger { ThrowOnStart = true };
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation, foregroundTrigger: foregroundTrigger);
+            operationGate, foregroundTrigger: foregroundTrigger);
 
         Assert.Throws<InvalidOperationException>(() => coordinator.Start());
         Assert.Throws<InvalidOperationException>(() => coordinator.Start());
@@ -2621,11 +2501,9 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation, TimeSpan.FromMilliseconds(50));
+            operationGate, TimeSpan.FromMilliseconds(50));
         coordinator.Start();
 
         transport.RaiseChanged(TextNotification);
@@ -2647,12 +2525,10 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger { ThrowOnStart = true };
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation, foregroundTrigger: foregroundTrigger);
+            operationGate, foregroundTrigger: foregroundTrigger);
 
         // Start fails at the foreground stage; its own rollback then also fails to stop the
         // already-started clipboard transport -- the ORIGINAL Start exception must still be what
@@ -2679,11 +2555,9 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation);
+            operationGate);
 
         coordinator.Dispose();
 
@@ -2700,11 +2574,9 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation);
+            operationGate);
 
         coordinator.Stop(); // must not throw
 
@@ -2723,11 +2595,9 @@ public class ClipboardPrivacyCoordinatorTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation);
+            operationGate);
 
         coordinator.Dispose();
         coordinator.Dispose(); // must not throw
@@ -2924,12 +2794,10 @@ public class ClipboardPrivacyCoordinatorTests
         var lifecycle = new ClipboardDecisionScopeLifecycle();
         var publisher = new ClipboardDecisionSessionPublisher(lifecycle);
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger();
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, lifecycle, publisher,
-            operationGate, verificationHandoff, verificationInvalidation,
+            operationGate, 
             foregroundTrigger: foregroundTrigger);
         coordinator.Start();
 

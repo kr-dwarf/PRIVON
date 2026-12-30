@@ -64,7 +64,7 @@
 ### `Verified`와 composer 확인의 구분
 
 - 앞의 "Clipboard `Verified`의 의미"는 그대로 유효하다. LOG-446에 따라 0.4.1-beta의 `Verified`는 clipboard 재작성과 read-back이 확인되었다는 뜻이며 composer 수준 확인이나 자동 전송 차단이 아니다. 사용자가 직접 붙여넣고 전송한다. 정책상 필수 보호 및 지원 대상 확인은 검증 의무로 유지한다. 원본 §9의 composer 기술적 간극은 OPEN이다.
-- composer 텍스트를 읽어 비교하는 내부 기능(`ClipboardComposerVerifier`)이 있다. 소스상 Windows 경로에서만, 검증된 clipboard 재작성 뒤 coordinator와 decision resolver가 각각 조건부로 비교 대상을 등록(Publish)한다. 등록은 거부될 수 있고(예: 이미 오래된 상태), 거부되어도 clipboard 성공 상태는 그대로이며, 등록 결과는 상태 표시에 반영되지 않는다. Web 경로는 등록하지 않는다. 이 등록은 composer 검증이 아니다. 제공된 production 소스 범위에서 `VerifyAsync` 호출은 찾지 못했으나(문자열 검색), 저장소 전체 호출 그래프는 확인하지 않았다.
+- PRIVON은 composer의 글을 읽지 않는다. 0.6.0까지는 검증된 clipboard 재작성 뒤 비교 대상(보호본)을 메모리에 등록하는 내부 기능이 있었으나 비교를 실행하는 호출이 없었고, 0.6.1에서 등록·비교·입력창 읽기(UI Automation)를 함께 제거했다. 이전 버전의 동작 설명은 해당 release 기록에 남긴다.
 
 ### 활성화, 저장소, 진단
 

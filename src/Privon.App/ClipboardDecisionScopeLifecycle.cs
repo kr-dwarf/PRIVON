@@ -26,9 +26,8 @@ namespace Privon.App;
 /// acts on a decision made from a stale read.
 ///
 /// Phase 3C STEP32 -- also implements <see cref="IClipboardGenerationSnapshot"/> as a THIRD narrow
-/// view on this same object (STEP30.1's frozen design): <see cref="ClipboardComposerVerifier"/>,
-/// live in production, depends only on that single-member interface for generation-freshness
-/// checks, never on
+/// view on this same object (STEP30.1's frozen design): a consumer that only needs
+/// generation-freshness checks depends on that single-member interface, never on
 /// <see cref="IClipboardDecisionScopeLifecycle"/>'s wider Runtime-Decision-scope surface, which it
 /// has no legitimate reason to touch. <see cref="CurrentGeneration"/>'s existing implementation
 /// (below) is unchanged -- this is purely an additional interface declaration.

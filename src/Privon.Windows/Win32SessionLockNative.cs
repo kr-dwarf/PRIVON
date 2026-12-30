@@ -11,7 +11,7 @@ namespace Privon.Windows;
 /// window-class/message-loop P/Invoke declarations below are DELIBERATELY a second, independent
 /// copy of the equivalent declarations in <see cref="Win32ClipboardMonitorNative"/> rather than an
 /// extracted shared helper -- exactly the same intentional-duplication precedent Phase 3C STEP29
-/// already established for <c>Win32ComposerTextSource</c>'s own foreground-check reimplementation.
+/// already established elsewhere in this project.
 ///
 /// Win32 constants below were verified against live Microsoft Learn documentation (not memory) at
 /// implementation time:

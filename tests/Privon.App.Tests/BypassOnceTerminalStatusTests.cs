@@ -40,12 +40,11 @@ public sealed class BypassOnceTerminalStatusTests : IDisposable
             Write = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
             var gate = new ClipboardOperationGate();
             var processor = new ClipboardPrivacyProcessor(DetectionPipeline.CreateDefault, new FakeTrustExceptionProvider());
-            var handoff = new FakeClipboardComposerVerificationHandoff();
             Coordinator = new ClipboardPrivacyCoordinator(
-                Read, Target, new PreRevisionClipboardProcessor(processor), Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), gate, handoff,
-                new FakeClipboardComposerVerificationInvalidation(), diagnostics: Tracker, foregroundTrigger: Foreground);
+                Read, Target, new PreRevisionClipboardProcessor(processor), Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), gate, 
+                diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
-            Resolver = new ClipboardDecisionActionResolver(gate, Lifecycle, Target, Read, Write, processor, handoff, diagnostics: Tracker);
+            Resolver = new ClipboardDecisionActionResolver(gate, Lifecycle, Target, Read, Write, processor, diagnostics: Tracker);
         }
 
         public FakeClipboardReadTransport Read { get; } = new();

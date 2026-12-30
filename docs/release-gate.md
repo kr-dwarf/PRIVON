@@ -1215,3 +1215,16 @@ CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub diges
 - **권고:** 조건은 충족. 필수 지정은 위 두 시험을 0.6.1 B1에서 판정·수정한 뒤 적용한다. 필수 검사 이름은 `Windows managed tests (T1)`. 적용은 별도 승인.
 
 0.6.1의 착수 기준선과 범위는 [`plans/privon-0.6.1-wp-b.md`](plans/privon-0.6.1-wp-b.md)에 둔다.
+
+## 0.6.1 개발 기록 (WP B, 진행 중 — 판정 아님)
+
+### B1 — CI와 간헐 실패
+- `SingleInstanceGuardTests.TryAcquire_AfterAbandonment…`: **시험 경합.** `Thread.Join`은 OS 스레드가 끝나기 전에 돌아올 수 있고, 그동안 0초 대기는 잠금이 아직 잡혀 있다고 본다. 합성 재현에서 2,589회 중 4회. 시험이 상한을 두고 다시 시도하게 했다. 제품 불변.
+- `LongInputCoordinatorTests.ExitAskedForDuringADenseGluedInputScan…`: **원인 미확정.** 러너의 같은 시험 480건은 중앙값 1.9초, 최대 3.1초로 한도 5초 안이다. 종료는 진행 중인 검사가 끝나야 하므로(검사 취소 없음) 느린 환경의 지연일 수 있다. 한도는 바꾸지 않았고 다음 실패 때 검사 시간이 함께 남는다.
+- 출고 방식 패키지의 `PRIVON.exe`로 Claude Code 훅 응답을 일회용 러너에서 확인하고, 패키지 파일별 크기·SHA-256을 남기는 워크플로를 추가했다(`shipped-exe.yml`, B6와 함께).
+
+### B2 — 쓰이지 않는 입력창 읽기 제거
+- **제거 전 확인:** `ClipboardComposerVerifier.VerifyAsync`를 부르는 곳이 `src/`에 없었다. coordinator와 resolver는 검증된 쓰기 뒤 보호본을 비교 대상으로 등록만 했고, 그 결과는 상태·화면에 쓰이지 않았다. `ComposerTextReader`는 시작 때 스레드를 만들었으나 읽기 호출자는 그 비교뿐이었다. Web 경로는 등록하지 않았다.
+- **제거:** 비교·등록·읽기 형식과 UI Automation 의존(`Privon.Windows`의 `UseWPF`), 진단 단계 `ComposerVerificationHandoffPublished`, 그것만 검증하던 시험. 다른 동작을 검증하던 시험은 남기고 등록 횟수 확인만 뺐다. 확정과 상태 보고 사이에 새 복사가 끼는 경합 시험은 등록 호출 대신 lifecycle 확인 지점을 쓰도록 바꿨다.
+- **남는 확인:** CI의 T1·실기기 계열 결과, 실기기의 시작·첫 보호.
+

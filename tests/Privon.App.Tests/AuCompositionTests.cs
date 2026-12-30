@@ -39,7 +39,7 @@ public sealed class AuCompositionTests : IDisposable
         _disposables.Add(canada);
         var australia = withAu ? AuGatedOptInOwner.CreateProduction(store, us, jp, uk, br, india, canada) : null;
         var composition = new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: us, jpGatedOwner: jp, ukGatedOwner: uk, brGatedOwner: br, inGatedOwner: india, caGatedOwner: canada, auGatedOwner: australia);
         _disposables.Add(composition);
         return composition;
@@ -91,13 +91,13 @@ public sealed class AuCompositionTests : IDisposable
         _disposables.Add(us);
 
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: us, jpGatedOwner: jp, ukGatedOwner: uk, brGatedOwner: br, auGatedOwner: australia));
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, auGatedOwner: australia));
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: us, jpGatedOwner: jp, ukGatedOwner: uk, brGatedOwner: br, inGatedOwner: india, auGatedOwner: australia));   // no Canada owner below it
     }
 }

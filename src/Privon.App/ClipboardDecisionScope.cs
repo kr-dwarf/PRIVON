@@ -14,7 +14,7 @@ namespace Privon.App;
 /// provisional/final choices, minted one-time bypass grants, and a committed flag -- all reachable
 /// through exactly ONE additional field, <see cref="_resolutionState"/>. Phase 3C STEP34 adds
 /// exactly one more immutable field, <see cref="Generation"/> (see this type's own GENERATION doc
-/// below) -- needed only because <see cref="IClipboardComposerVerificationHandoff"/> requires an
+/// below) -- the status report of a decision's outcome needs an
 /// actual generation NUMBER, a fundamentally different identity mechanism than this type's own
 /// reference-based <see cref="IClipboardDecisionScopeLifecycle.IsActive"/> check. This type still
 /// carries NO raw text field, no <c>ForegroundTargetSnapshot</c>, no clipboard

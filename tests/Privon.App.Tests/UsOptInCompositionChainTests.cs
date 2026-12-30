@@ -77,7 +77,7 @@ public sealed class UsOptInCompositionChainTests : IDisposable
         _roots.Add(root);
         // the composition is constructed (so its two delegates are the ones the bridge is handed) but never started: no monitor, no hook
         var composition = new PrivonAppComposition(
-            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, detectionPipelineSource: pipelineSource, usReadinessSource: readinessSource);
         _disposables.Add(composition);
 

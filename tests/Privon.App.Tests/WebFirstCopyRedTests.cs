@@ -153,7 +153,7 @@ public class WebFirstCopyRedTests
             var trigger = new Signal();
             var coordinator = new ClipboardPrivacyCoordinator(
                 transport, window, processor, writes, lifecycle, new ClipboardDecisionSessionPublisher(lifecycle), gate,
-                new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
+                
                 stopTimeoutOverride: null, diagnostics: new FakeClipboardDiagnosticRecorder(), foregroundTrigger: trigger, retryDelay: delays,
                 webAuthorizationSource: source);
             coordinator.Start();

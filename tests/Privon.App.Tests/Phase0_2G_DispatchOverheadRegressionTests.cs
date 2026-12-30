@@ -50,12 +50,10 @@ public class Phase0_2G_DispatchOverheadRegressionTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle,
-            decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation);
+            decisionSessionPublisher, operationGate);
         coordinator.Start();
         try
         {
@@ -97,13 +95,11 @@ public class Phase0_2G_DispatchOverheadRegressionTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var foregroundTrigger = new FakeClipboardForegroundTrigger();
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle,
-            decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation,
+            decisionSessionPublisher, operationGate, 
             foregroundTrigger: foregroundTrigger);
         coordinator.Start();
         try

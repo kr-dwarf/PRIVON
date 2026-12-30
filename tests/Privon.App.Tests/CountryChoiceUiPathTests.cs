@@ -521,7 +521,7 @@ public sealed class CountryChoiceUiPathTests : IDisposable
         {
             string root = Path.Combine(_root, offer ? "offer" : "default");
             var composition = new PrivonAppComposition(
-                root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+                root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
                 enableDiagnostics: false, offerUnitedStatesChoice: offer);
             _disposables.Add(composition);
             composition.Start();

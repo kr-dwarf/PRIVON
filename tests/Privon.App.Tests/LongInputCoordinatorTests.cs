@@ -118,7 +118,7 @@ public sealed class LongInputCoordinatorTests
             Status.Changed += (_, _) => Seen.Enqueue(Status.Current);
             Coordinator = new ClipboardPrivacyCoordinator(
                 Read, new FakeForegroundTargetCapture(), Processor, Clipboard, new ClipboardDecisionScopeLifecycle(), new FakeClipboardDecisionSessionPublisher(),
-                new ClipboardOperationGate(), new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(), diagnostics: Status);
+                new ClipboardOperationGate(), diagnostics: Status);
             Coordinator.Start();
         }
 

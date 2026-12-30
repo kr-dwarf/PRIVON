@@ -93,22 +93,6 @@ public class Bug004IdentityContinuityTests
         Assert.Equal(ClipboardReadOutcome.Success, result.Outcome);
     }
 
-    // Control for the composer path, for the same reason: proves ComposerReadOutcome.Success is
-    // genuinely reachable with this harness, so the composer rejection assertions below cannot pass
-    // merely because the composer read was failing for an unrelated setup reason.
-    [Fact]
-    public async Task RedId001And005_ComposerRead_FullyCoherentMatchingIdentity_GuardPermits()
-    {
-        var foreground = CurrentForeground(PackageIdentityResolution.Resolved, PinnedPfn);
-        var reader = new ComposerTextReader(new FakeComposerTextSource(), foreground);
-        reader.Start();
-
-        var result = await reader.ReadFocusedComposerTextAsync(ExpectedPinned()).WaitAsync(WaitTimeout);
-        reader.Stop();
-
-        Assert.Equal(ComposerReadOutcome.Success, result.Outcome);
-    }
-
     // ==================================================================
     // RED-ID-002 / 003 / 004 -- the core BUG004-TOCTOU-001 regressions
     // ==================================================================
@@ -209,46 +193,6 @@ public class Bug004IdentityContinuityTests
         Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
         Assert.False(result.ClipboardMutated);
         Assert.DoesNotContain(nameof(FakeClipboardTextNative.EmptyClipboard), textNative.CallLog);
-    }
-
-    // ---- composer read, CHECK1 ----
-    [Theory]
-    [MemberData(nameof(DivergentCurrentIdentities))]
-    public async Task RedId002To004_ComposerRead_Check1_DivergentPackageIdentity_Rejected(
-        PackageIdentityResolution currentIdentity, string? currentPfn)
-    {
-        var foreground = CurrentForeground(currentIdentity, currentPfn);
-        var reader = new ComposerTextReader(new FakeComposerTextSource(), foreground);
-        reader.Start();
-
-        var result = await reader.ReadFocusedComposerTextAsync(ExpectedPinned()).WaitAsync(WaitTimeout);
-        reader.Stop();
-
-        Assert.NotEqual(ComposerReadOutcome.Success, result.Outcome);
-    }
-
-    // ---- composer read, CHECK2 ----
-    [Theory]
-    [MemberData(nameof(DivergentCurrentIdentities))]
-    public async Task RedId002To004_ComposerRead_Check2_DivergentPackageIdentity_Rejected(
-        PackageIdentityResolution currentIdentity, string? currentPfn)
-    {
-        var foreground = CurrentForeground(PackageIdentityResolution.Resolved, PinnedPfn);
-        // ONLY the package identity may diverge at CHECK2 -- PID and ProcessName are pinned to the
-        // expected values on the "After" state too, so a rejection can ONLY be attributable to the
-        // package-identity divergence, never to the fake's own default name/PID drift.
-        foreground.ChangeAfterAttempt = 1;
-        foreground.WindowThreadProcessIdValueAfter = PinnedPid;
-        foreground.ProcessNameValueAfter = PinnedProcessName;
-        foreground.PackageIdentityValueAfter = currentIdentity;
-        foreground.PackageFamilyNameValueAfter = currentPfn;
-        var reader = new ComposerTextReader(new FakeComposerTextSource(), foreground);
-        reader.Start();
-
-        var result = await reader.ReadFocusedComposerTextAsync(ExpectedPinned()).WaitAsync(WaitTimeout);
-        reader.Stop();
-
-        Assert.NotEqual(ComposerReadOutcome.Success, result.Outcome);
     }
 
     // ==================================================================

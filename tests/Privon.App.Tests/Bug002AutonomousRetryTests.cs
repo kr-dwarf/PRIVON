@@ -72,7 +72,6 @@ public class Bug002AutonomousRetryTests
         public required FakeClipboardPrivacyProcessor Processor { get; init; }
         public required FakeClipboardWriteTransport WriteTransport { get; init; }
         public required FakeClipboardNotificationLifecycle Lifecycle { get; init; }
-        public required FakeClipboardComposerVerificationHandoff VerificationHandoff { get; init; }
         public required FakeClipboardRetryDelay RetryDelay { get; init; }
 
         public void Dispose()
@@ -95,13 +94,11 @@ public class Bug002AutonomousRetryTests
         var lifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var retryDelay = new FakeClipboardRetryDelay();
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, lifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation,
+            operationGate, 
             stopTimeoutOverride: null,
             retryDelay: retryDelay);
         coordinator.Start();
@@ -114,7 +111,6 @@ public class Bug002AutonomousRetryTests
             Processor = processor,
             WriteTransport = writeTransport,
             Lifecycle = lifecycle,
-            VerificationHandoff = verificationHandoff,
             RetryDelay = retryDelay,
         };
     }
@@ -179,7 +175,7 @@ public class Bug002AutonomousRetryTests
         h.Transport.RaiseChanged(TextNotification);
 
         Assert.True(
-            await WaitUntilAsync(() => h.VerificationHandoff.CallCount >= 1),
+            await WaitUntilAsync(() => h.Lifecycle.CompleteEvaluationCallCount >= 1),
             "A normal protected write never completed -- harness setup is wrong, not the seam.");
         Assert.Equal(0, h.RetryDelay.CallCount);
     }
@@ -220,7 +216,6 @@ public class Bug002AutonomousRetryTests
         Assert.Equal(1, h.RetryDelay.CallCount);
         Assert.Equal(ContractRetryDelay, Assert.Single(h.RetryDelay.RequestedDurations));
         Assert.Equal(ProtectedAlias, Assert.Single(h.WriteTransport.ReceivedReplacementTexts));
-        Assert.Equal(1, h.VerificationHandoff.CallCount);
         // Attempt 1 abandoned (retryable), attempt 2 completed (verified) -- exactly one transition
         // per attempt, none of them made by the retry controller itself.
         Assert.Equal(1, h.Lifecycle.AbandonEvaluationCallCount);
@@ -254,7 +249,6 @@ public class Bug002AutonomousRetryTests
 
         Assert.Equal(2, h.Transport.ReadCallCount);
         Assert.Equal(1, h.RetryDelay.CallCount);
-        Assert.Equal(1, h.VerificationHandoff.CallCount);
         Assert.Equal(1, h.Lifecycle.AbandonEvaluationCallCount);
         Assert.Equal(1, h.Lifecycle.CompleteEvaluationCallCount);
     }
@@ -282,13 +276,11 @@ public class Bug002AutonomousRetryTests
             "confirmed target departure) abandoned the evaluation with no autonomous retry -- the " +
             "still-supported ChatGPT target was never re-captured and the clipboard was never protected.");
 
-        Assert.True(await WaitUntilAsync(() => h.VerificationHandoff.CallCount >= 1), "The protected attempt never published its verification hand-off.");
 
         // The retry must take a FRESH foreground capture rather than reusing attempt 1's snapshot.
         Assert.Equal(2, h.TargetCapture.CaptureCallCount);
         Assert.Equal(2, h.Transport.ReadCallCount);
         Assert.Equal(1, h.RetryDelay.CallCount);
-        Assert.Equal(1, h.VerificationHandoff.CallCount);
     }
 
     // RED-004: VerificationUnavailable -- no false verified-success handoff, then a fresh retry that
@@ -329,7 +321,6 @@ public class Bug002AutonomousRetryTests
         Assert.True(await WaitUntilAsync(() => h.Lifecycle.CompleteEvaluationCallCount >= 1), "The attempt that protected the clipboard never reported its completion.");
 
         // The unverified write must never be reported as a protection success.
-        Assert.Equal(0, h.VerificationHandoff.CallCount);
         // The retry must re-run the full pipeline against a FRESH read, not re-issue a cached rewrite.
         Assert.Equal(2, h.Transport.ReadCallCount);
         Assert.Equal(1, h.WriteTransport.CallCount);
@@ -364,7 +355,6 @@ public class Bug002AutonomousRetryTests
         Assert.Equal(7, h.Lifecycle.AbandonEvaluationCallCount);
         Assert.Equal(0, h.Lifecycle.CompleteEvaluationCallCount);
         Assert.Equal(0, h.WriteTransport.CallCount);
-        Assert.Equal(0, h.VerificationHandoff.CallCount);
     }
 
     // RED-006: shutdown begins while a retry delay is pending -- zero new admission afterwards.
@@ -439,12 +429,10 @@ public class Bug002AutonomousRetryTests
         h.RetryDelay.ReleaseNext();
 
         Assert.True(
-            await WaitUntilAsync(() => h.VerificationHandoff.CallCount >= 1),
+            await WaitUntilAsync(() => h.Lifecycle.CompleteEvaluationCallCount >= 1),
             "The newer generation was never protected after the stale retry was rejected.");
 
         // The stale generation must never reach a verified protected write; only the newer one may.
-        Assert.DoesNotContain(1L, h.VerificationHandoff.ReceivedExpectedGenerations);
-        Assert.Contains(2L, h.VerificationHandoff.ReceivedExpectedGenerations);
     }
 
     // RED-008: the foreground target leaves ChatGPT while a retry delay is pending.
@@ -475,7 +463,6 @@ public class Bug002AutonomousRetryTests
 
         Assert.Equal(1, h.Transport.ReadCallCount);
         Assert.Equal(0, h.WriteTransport.CallCount);
-        Assert.Equal(0, h.VerificationHandoff.CallCount);
     }
 
     // ==================================================================
@@ -508,7 +495,6 @@ public class Bug002AutonomousRetryTests
 
         Assert.Equal(0, h.RetryDelay.CallCount);
         Assert.Equal(1, h.WriteTransport.CallCount);
-        Assert.Equal(0, h.VerificationHandoff.CallCount);
     }
 
     // GUARD-005: an unexpected exception is NOT a known-transient clipboard outcome -- exactly one

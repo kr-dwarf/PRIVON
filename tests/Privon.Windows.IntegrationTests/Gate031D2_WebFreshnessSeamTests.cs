@@ -228,19 +228,4 @@ public class Gate031D2_WebFreshnessSeamTests
     }
 
     // ==================================================================
-    // B2 boundary -- ComposerTextReader must never receive this hook
-    // ==================================================================
-
-    [Fact]
-    public void R4_ComposerTextReader_MustReceiveNoFreshnessHook_ByDesign()
-    {
-        // Gate 031F4 section 12 -- ComposerTextReader is out of scope for this seam (deferred B2
-        // boundary). Forward regression lock: its own CheckForegroundTarget sites must stay
-        // exactly as they are today, with no freshness-shaped parameter ever added.
-        var method = typeof(ComposerTextReader).GetMethod(nameof(ComposerTextReader.ReadFocusedComposerTextAsync));
-
-        Assert.NotNull(method);
-        Assert.Single(method!.GetParameters());
-        Assert.Equal(typeof(ForegroundTargetSnapshot), method.GetParameters()[0].ParameterType);
-    }
 }

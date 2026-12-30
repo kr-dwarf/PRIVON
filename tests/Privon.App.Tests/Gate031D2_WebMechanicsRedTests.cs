@@ -687,8 +687,6 @@ public class Gate031D2_WebMechanicsRedTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var diagnostics = new FakeClipboardDiagnosticRecorder();
         var webAuthorizationSource = new FakeWebClipboardAuthorizationSource
         {
@@ -697,7 +695,7 @@ public class Gate031D2_WebMechanicsRedTests
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle,
-            decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation,
+            decisionSessionPublisher, operationGate, 
             diagnostics: diagnostics, webAuthorizationSource: webAuthorizationSource);
         coordinator.Start();
 
@@ -719,7 +717,6 @@ public class Gate031D2_WebMechanicsRedTests
         Assert.Contains(ClipboardDiagnosticTerminalReason.Success, actualTerminalReasons);
         Assert.Equal(1, notificationLifecycle.CompleteEvaluationCallCount);
         Assert.Equal(0, notificationLifecycle.AbandonEvaluationCallCount);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     private sealed class StubFreshness : IClipboardAuthorizationFreshness

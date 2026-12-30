@@ -10,9 +10,7 @@ namespace Privon.App;
 /// Phase 3B STEP17 with the atomic clipboard-attempt generation lifecycle (Phase 3B
 /// STEP16/STEP16.1), in Phase 3B STEP21 with decision-session publication (Phase 3B STEP20
 /// audit), in Phase 3B STEP23 with the shared App-level operation gate (Phase 3B STEP22
-/// audit's SELECTED_EXECUTION_LANE, MODEL D), in Phase 3C STEP32 with the composer-verification
-/// handoff/invalidation seams (<see cref="IClipboardComposerVerificationHandoff"/>/
-/// <see cref="IClipboardComposerVerificationInvalidation"/>, Phase 3C STEP31/31.1 audits, frozen),
+/// audit's SELECTED_EXECUTION_LANE, MODEL D),
 /// and in Phase 0.2D (STEP61) with a SECOND, independent trigger --
 /// <see cref="IClipboardForegroundTrigger"/> -- sharing this same worker lane, mailbox, and privacy
 /// pipeline (Phase 0.2A/STEP55 HYBRID architecture, Phase 0.2B/STEP56 foreground-signal contract,
@@ -34,10 +32,7 @@ namespace Privon.App;
 /// <see cref="ClipboardDecisionScope"/>/<c>IClipboardDecisionScopeLifecycle</c> (the
 /// future-Runtime-Decision-facing half of the generation lifecycle -- see
 /// <see cref="IClipboardNotificationLifecycle"/>'s own doc for why this type is deliberately never
-/// given that wider interface), one-time grants, <c>ProtectionState</c> aggregation, or the concrete
-/// <c>ClipboardComposerVerifier</c> itself (it holds only the two narrow handoff/invalidation
-/// interfaces that type implements, never match semantics, never
-/// <c>PendingComposerVerification</c>/<c>ComposerVerificationResult</c>) --
+/// given that wider interface), one-time grants, or <c>ProtectionState</c> aggregation --
 /// <see cref="IClipboardPrivacyProcessor"/> remains the only privacy-engine-facing dependency it
 /// holds. <see cref="IClipboardWriteTransport"/>/<see cref="IClipboardNotificationLifecycle"/>/
 /// <see cref="IClipboardDecisionSessionPublisher"/>/<see cref="IClipboardOperationGate"/>/
@@ -179,8 +174,6 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
     private readonly IClipboardNotificationLifecycle _notificationLifecycle;
     private readonly IClipboardDecisionSessionPublisher _decisionSessionPublisher;
     private readonly IClipboardOperationGate _operationGate;
-    private readonly IClipboardComposerVerificationHandoff _verificationHandoff;
-    private readonly IClipboardComposerVerificationInvalidation _verificationInvalidation;
     private readonly IClipboardDiagnosticRecorder _diagnostics;
     private readonly IClipboardForegroundTrigger? _foregroundTrigger;
     private readonly IClipboardRetryDelay _retryDelay;
@@ -240,15 +233,13 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         IClipboardNotificationLifecycle notificationLifecycle,
         IClipboardDecisionSessionPublisher decisionSessionPublisher,
         IClipboardOperationGate operationGate,
-        IClipboardComposerVerificationHandoff verificationHandoff,
-        IClipboardComposerVerificationInvalidation verificationInvalidation,
         IClipboardDiagnosticRecorder? diagnostics = null,
         IClipboardForegroundTrigger? foregroundTrigger = null,
         IClipboardRetryDelay? retryDelay = null,
         IWebClipboardAuthorizationSource? webAuthorizationSource = null,
         bool intakeDiagnostics = false,
         Func<bool>? isPaused = null)
-        : this(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation, stopTimeoutOverride: null, diagnostics: diagnostics, foregroundTrigger: foregroundTrigger, retryDelay: retryDelay, webAuthorizationSource: webAuthorizationSource, intakeDiagnostics: intakeDiagnostics, isPaused: isPaused)
+        : this(transport, targetCapture, processor, writeTransport, notificationLifecycle, decisionSessionPublisher, operationGate, stopTimeoutOverride: null, diagnostics: diagnostics, foregroundTrigger: foregroundTrigger, retryDelay: retryDelay, webAuthorizationSource: webAuthorizationSource, intakeDiagnostics: intakeDiagnostics, isPaused: isPaused)
     {
     }
 
@@ -260,8 +251,6 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         IClipboardNotificationLifecycle notificationLifecycle,
         IClipboardDecisionSessionPublisher decisionSessionPublisher,
         IClipboardOperationGate operationGate,
-        IClipboardComposerVerificationHandoff verificationHandoff,
-        IClipboardComposerVerificationInvalidation verificationInvalidation,
         TimeSpan? stopTimeoutOverride,
         IClipboardDiagnosticRecorder? diagnostics = null,
         IClipboardForegroundTrigger? foregroundTrigger = null,
@@ -278,8 +267,6 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         ArgumentNullException.ThrowIfNull(notificationLifecycle);
         ArgumentNullException.ThrowIfNull(decisionSessionPublisher);
         ArgumentNullException.ThrowIfNull(operationGate);
-        ArgumentNullException.ThrowIfNull(verificationHandoff);
-        ArgumentNullException.ThrowIfNull(verificationInvalidation);
         _transport = transport;
         _targetCapture = targetCapture;
         _processor = processor;
@@ -287,8 +274,6 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         _notificationLifecycle = notificationLifecycle;
         _decisionSessionPublisher = decisionSessionPublisher;
         _operationGate = operationGate;
-        _verificationHandoff = verificationHandoff;
-        _verificationInvalidation = verificationInvalidation;
         // Phase 3C STEP41 -- temporary diagnostic recorder seam, optional and trailing so every
         // pre-STEP41 constructor call (public or internal, 9 or 10 positional args) keeps compiling
         // and behaving identically: omitting this argument defaults to a pure no-op recorder (see
@@ -662,30 +647,24 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
 
     /// <summary>
     /// CALLBACK_BOUNDARY (frozen, extended Phase 3B STEP17, extended Phase 3C STEP32): runs
-    /// synchronously on the Windows clipboard owner thread. Does exactly four things, in this
+    /// synchronously on the Windows clipboard owner thread. Does exactly three things, in this
     /// exact order -- (1) UNCONDITIONALLY advances <see cref="_notificationLifecycle"/> for EVERY
     /// notification received here, text or not (Phase 3B STEP16's NON_TEXT_INVALIDATION/
     /// UNSUPPORTED_TARGET_INVALIDATION findings: the mere fact that the clipboard changed to
     /// something -- an image, a change nobody will ever authorize PRIVON to read -- is itself
     /// proof any old pending decision scope is no longer trustworthy, so this must happen BEFORE
     /// the text filter below and is structurally already before <see cref="TargetGate"/>, which
-    /// only ever runs later inside worker processing); (2) UNCONDITIONALLY invokes
-    /// <see cref="_verificationInvalidation"/>'s <see cref="IClipboardComposerVerificationInvalidation.InvalidatePending"/>
-    /// for the SAME reason and at the SAME point as (1) -- Phase 3C STEP31 audit's
-    /// NOTIFICATION_INVALIDATION finding, a second, independently-owned piece of sensitive-adjacent
-    /// state that must be eagerly dropped on every notification, not just a Runtime-Decision scope;
-    /// (3) checks <see cref="ClipboardChangeNotification.HasUnicodeText"/> (APP_NON_TEXT_EVENT_POLICY:
-    /// a non-text notification is discarded here, AFTER both invalidations above, before
-    /// enqueueing, before any foreground inspection, before any read attempt); and (4), for a text
+    /// only ever runs later inside worker processing); (2) checks <see cref="ClipboardChangeNotification.HasUnicodeText"/> (APP_NON_TEXT_EVENT_POLICY:
+    /// a non-text notification is discarded here, AFTER the generation advance above, before
+    /// enqueueing, before any foreground inspection, before any read attempt); and (3), for a text
     /// notification, a single non-blocking <see cref="ChannelWriter{T}.TryWrite"/> of a
     /// <see cref="ClipboardCoordinatorWorkItem"/> (Phase 0.2D, replacing the clipboard-only
     /// <c>ClipboardDispatchItem</c>) carrying the notification and the EXACT generation the
     /// advance above returned -- then returns. Both
-    /// <see cref="IClipboardNotificationLifecycle.AdvanceOnClipboardNotification"/> and
-    /// <see cref="IClipboardComposerVerificationInvalidation.InvalidatePending"/> are themselves
-    /// proven-bounded, lock-guarded metadata operations (Phase 3B STEP16.1's
-    /// CALLBACK_LOCK_ACCEPTABILITY finding, applied identically to the second lock) -- taking
-    /// either here does not violate this callback's own promptness contract, and neither ever
+    /// <see cref="IClipboardNotificationLifecycle.AdvanceOnClipboardNotification"/> is itself
+    /// a proven-bounded, lock-guarded metadata operation (Phase 3B STEP16.1's
+    /// CALLBACK_LOCK_ACCEPTABILITY finding) -- taking that lock
+    /// here does not violate this callback's own promptness contract, and it never
     /// acquires <see cref="_operationGate"/>. No foreground capture, no clipboard read, no UI
     /// Automation work, no async work, no logging of any content, no UI Dispatcher call ever
     /// happens here. <c>TryWrite</c>'s return value is never used to alter control flow -- as of
@@ -702,7 +681,6 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
         Diagnose(ClipboardDiagnosticEvent.AppClipboardChangeReceived(
             generation, notification.SequenceNumber, notification.HasReliableSequence, notification.HasUnicodeText));
 
-        _verificationInvalidation.InvalidatePending();
         if (!notification.HasUnicodeText)
         {
             Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(generation, ClipboardDiagnosticTerminalReason.NonTextNotification));
@@ -1245,12 +1223,6 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 {
                     outcome.WritePlan.Confirmed?.Invoke();
 
-                    if (authorization.Kind != ClipboardAuthorizationKind.WebTarget)
-                    {
-                        bool published = _verificationHandoff.Publish(target, outcome.WritePlan.ReplacementText, claimedGeneration);
-                        Diagnose(ClipboardDiagnosticEvent.ComposerVerificationHandoffPublished(claimedGeneration, published));
-                    }
-
                     Diagnose(ClipboardDiagnosticEvent.AttemptTerminal(claimedGeneration, ClipboardDiagnosticTerminalReason.Success));
                     _notificationLifecycle.CompleteEvaluation(claimedGeneration);
                     return ClipboardAttemptOutcome.Done;
@@ -1335,7 +1307,6 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
 
         var generation = _notificationLifecycle.AdvanceOnClipboardNotification();
         Volatile.Write(ref _lastNotified, sequence != 0 ? new NotifiedSequence(generation, sequence) : null);
-        _verificationInvalidation.InvalidatePending();
         return generation;
     }
 

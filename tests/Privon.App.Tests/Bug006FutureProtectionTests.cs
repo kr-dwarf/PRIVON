@@ -46,7 +46,6 @@ public class Bug006FutureProtectionTests
         public required FakeClipboardPrivacyProcessor Processor { get; init; }
         public required FakeClipboardWriteTransport WriteTransport { get; init; }
         public required FakeClipboardNotificationLifecycle Lifecycle { get; init; }
-        public required FakeClipboardComposerVerificationHandoff VerificationHandoff { get; init; }
         public required FakeClipboardRetryDelay RetryDelay { get; init; }
 
         public void Dispose()
@@ -69,13 +68,11 @@ public class Bug006FutureProtectionTests
         var lifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var retryDelay = new FakeClipboardRetryDelay();
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, lifecycle, decisionSessionPublisher,
-            operationGate, verificationHandoff, verificationInvalidation,
+            operationGate, 
             stopTimeoutOverride: null,
             retryDelay: retryDelay);
         coordinator.Start();
@@ -88,7 +85,6 @@ public class Bug006FutureProtectionTests
             Processor = processor,
             WriteTransport = writeTransport,
             Lifecycle = lifecycle,
-            VerificationHandoff = verificationHandoff,
             RetryDelay = retryDelay,
         };
     }
@@ -154,7 +150,7 @@ public class Bug006FutureProtectionTests
         // G' reaches its own fresh read/protect/verify cycle over the restored raw content, once
         // G's whole attempt (OPERATION_GATE_ACQUISITION_BOUNDARY) has fully released the gate.
         Assert.True(
-            await WaitUntilAsync(() => h.VerificationHandoff.CallCount >= 1),
+            await WaitUntilAsync(() => h.Lifecycle.CompleteEvaluationCallCount >= 1),
             "RAW_RESTORED_BUT_UNPROTECTED: the restored content never reached a future protection " +
             "attempt -- either the newer generation was never claimed, or the stale retry incorrectly " +
             "consumed it first.");
@@ -166,6 +162,5 @@ public class Bug006FutureProtectionTests
         Assert.All(h.Processor.ReceivedSnapshots, s => Assert.Equal(RawSyntheticA, s.Text));
         Assert.Equal(1, h.RetryDelay.CallCount); // only G's own single retry-delay entry -- never a second
         Assert.Equal(ProtectedB, h.WriteTransport.ReceivedReplacementTexts[^1]);
-        Assert.Equal(1, h.VerificationHandoff.CallCount); // only G' was ever verified/published
     }
 }
