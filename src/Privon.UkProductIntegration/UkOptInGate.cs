@@ -1,5 +1,4 @@
 using Privon.Detection;
-using Privon.Detection.Family;
 using Privon.Detection.Scope;
 using Privon.JpProductIntegration;
 using Privon.Storage;
@@ -22,6 +21,7 @@ namespace Privon.UkProductIntegration;
 //         serve a UK pipeline before an intact activation, or touch the Korean / Global / U.S. / Japan detectors.
 // NAVIGATE: JpGatedOptInOwner and UsGatedOptInOwner (the layers this composes on), PrivonLocalStore.LoadCountryActivation / SaveCountryActivation (country id
 //           "UnitedKingdom"), PrivonApp CountryChoiceService (the only writer, from a Settings user action).
+//           LayeredCountryPipeline (how the gates and choices below are read, and how the pipeline is composed and kept).
 
 public enum UkOptInGate
 {
@@ -66,36 +66,32 @@ public static class UkPackScope
 
 public sealed class UkGatedOptInOwner : IDisposable
 {
-    private readonly record struct Key(
-        bool UsActive, CountrySettingObservation? UsObservation, bool JpActive, CountrySettingObservation? JpObservation, CountrySettingObservation UkObservation);
-
-    private readonly UsGatedOptInOwner? _us;
-    private readonly JpGatedOptInOwner? _jp;
-    private readonly ICountrySettingSource _usChoice;
-    private readonly ICountrySettingSource _jpChoice;
-    private readonly ICountrySettingSource _ukChoice;
+    private readonly LayeredCountryPipeline _layers;
     private readonly IUkActivationSource _activation;
     private readonly PrivonLocalStore? _store;
-    private readonly object _gate = new();
-    private (Key Key, DetectionPipeline Pipeline)? _cached;
-    private DetectionPipeline? _shipped;
     private int _disposed;
-    private int _buildCount;
 
     private UkGatedOptInOwner(
-        UsGatedOptInOwner? us, JpGatedOptInOwner? jp, ICountrySettingSource usChoice, ICountrySettingSource jpChoice, ICountrySettingSource ukChoice,
+        UsGatedOptInOwner? us, JpGatedOptInOwner? jp,
+        ICountrySettingSource usChoice, ICountrySettingSource jpChoice, ICountrySettingSource ukChoice,
         IUkActivationSource activation, PrivonLocalStore? store)
     {
-        _us = us;
-        _jp = jp;
-        _usChoice = usChoice;
-        _jpChoice = jpChoice;
-        _ukChoice = ukChoice;
+        _layers = new LayeredCountryPipeline(
+            us,
+            usChoice,
+            [
+                LowerCountryPack.Japan(jp, jpChoice)
+            ],
+            ukChoice,
+            UkIntegrationCandidates.CreateDetectors,
+            UkPackScope.Create,
+            "ukObservation");
         _activation = activation;
         _store = store;
     }
 
-    public static UkGatedOptInOwner CreateProduction(PrivonLocalStore store, UsGatedOptInOwner? us, JpGatedOptInOwner? jp)
+    public static UkGatedOptInOwner CreateProduction(
+        PrivonLocalStore store, UsGatedOptInOwner? us, JpGatedOptInOwner? jp)
     {
         ArgumentNullException.ThrowIfNull(store);
         return new UkGatedOptInOwner(
@@ -109,7 +105,9 @@ public sealed class UkGatedOptInOwner : IDisposable
     }
 
     public static UkGatedOptInOwner Create(
-        UsGatedOptInOwner? us, JpGatedOptInOwner? jp, ICountrySettingSource usChoice, ICountrySettingSource jpChoice, ICountrySettingSource ukChoice, IUkActivationSource activation)
+        UsGatedOptInOwner? us, JpGatedOptInOwner? jp,
+        ICountrySettingSource usChoice, ICountrySettingSource jpChoice, ICountrySettingSource ukChoice,
+        IUkActivationSource activation)
     {
         ArgumentNullException.ThrowIfNull(usChoice);
         ArgumentNullException.ThrowIfNull(jpChoice);
@@ -120,79 +118,26 @@ public sealed class UkGatedOptInOwner : IDisposable
 
     public PrivonLocalStore? Store => _store;
 
-    public int BuildCount => Volatile.Read(ref _buildCount);
+    public int BuildCount => _layers.BuildCount;
 
     public UkOptInGate CurrentGate()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         CountryChoiceState state;
         try { state = _activation.Read(); }
-        catch (Exception) { state = CountryChoiceState.Unauthenticated; }   // cannot tell: the UK stays off, everything else keeps running
+        catch (Exception) { state = CountryChoiceState.Unauthenticated; }   // cannot tell: the United Kingdom stays off, everything else keeps running
         return UkOptInGateRules.Resolve(state);
     }
 
-    public DetectionPipeline CurrentPipeline()
-    {
-        if (CurrentGate() != UkOptInGate.OptedIn) return WithoutUk();
+    public DetectionPipeline CurrentPipeline() => CurrentGate() == UkOptInGate.OptedIn ? _layers.Current() : _layers.Below();
 
-        bool usActive = _us is not null && _us.CurrentGate() == UsOptInGate.OptedIn;
-        bool jpActive = _jp is not null && _jp.CurrentGate() == JpOptInGate.OptedIn;
-        CountrySettingObservation? usObservation = usActive ? _usChoice.Read() : null;     // a throw is "cannot tell": the scan fails, as in the other hosts
-        CountrySettingObservation? jpObservation = jpActive ? _jpChoice.Read() : null;
-        var ukObservation = _ukChoice.Read();
-        if (!Enum.IsDefined(ukObservation) || (usObservation is { } u && !Enum.IsDefined(u)) || (jpObservation is { } j && !Enum.IsDefined(j)))
-        {
-            throw new ArgumentOutOfRangeException(nameof(ukObservation), "The country setting observation is undefined.");
-        }
-
-        var key = new Key(usActive, usObservation, jpActive, jpObservation, ukObservation);
-        lock (_gate)
-        {
-            if (_cached is { } cached && cached.Key == key) return cached.Pipeline;
-
-            _cached = null;   // the pipeline for any other combination is never served again
-            var pipeline = Build(key);
-            _cached = (key, pipeline);
-            Interlocked.Increment(ref _buildCount);
-            return pipeline;
-        }
-    }
-
-    // Exactly what the shipped product serves when the UK is not activated: the Japan owner's pipeline (which is the U.S. owner's until Japan is activated), or the
-    // shipped default.
-    private DetectionPipeline WithoutUk()
-    {
-        if (_jp is not null) return _jp.CurrentPipeline();
-        if (_us is not null) return _us.CurrentPipeline();
-        lock (_gate) return _shipped ??= DetectionPipeline.CreateDefault();
-    }
-
-    private static DetectionPipeline Build(Key key)
-    {
-        var scopes = new List<CountryPackScope>();
-        var detectors = new List<IDetector>(UsOptInOwner.ShippedDetectors());
-        if (key.JpActive)
-        {
-            detectors.AddRange(JpIntegrationCandidates.CreateDetectors());
-            scopes.Add(JpPackScope.Create(key.JpObservation!.Value));
-        }
-
-        detectors.AddRange(UkIntegrationCandidates.CreateDetectors());
-        scopes.Add(UkPackScope.Create(key.UkObservation));
-
-        if (key.UsActive)
-        {
-            // The U.S. pack is active too: the very composer the U.S. owner uses, with the Japan (if active) and UK detectors and scopes added to it.
-            return UsOptInPipeline.CreateWithRegistry(
-                additionalDetectors: detectors,
-                unitedStatesSetting: key.UsObservation,
-                authority: UsAuthoritySet.Production,
-                additionalScopes: scopes).Pipeline;
-        }
-
-        var registry = DetectorRegistry.Create(detectors);
-        return new DetectionPipeline(registry, new EmptyDetectorFamilyArbiterProvider(), [], scopes);
-    }
+    /// <summary>How the packs above this one compose it.</summary>
+    public static LowerCountryPack AsLowerPack(UkGatedOptInOwner? owner, ICountrySettingSource choice) => new(
+        () => owner is not null && owner.CurrentGate() == UkOptInGate.OptedIn,
+        choice,
+        UkIntegrationCandidates.CreateDetectors,
+        UkPackScope.Create,
+        owner is null ? null : owner.CurrentPipeline);
 
     public void Dispose() => Interlocked.Exchange(ref _disposed, 1);
 }
