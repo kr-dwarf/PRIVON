@@ -452,6 +452,14 @@ public sealed class SessionVault
         }
     }
 
+    /// <summary>0.6.0: how many sessions have ended. A decision evaluated before an end is not kept after it.</summary>
+    public long Ends => 0;
+
+    /// <summary>0.6.0: a write of the kept original left the clipboard empty: the recovery is for that empty clipboard now.</summary>
+    public void NoteEmptied(uint emptiedSequence)
+    {
+    }
+
     public bool TryGetLastProtection(out string original, out string written) => TryGetLastProtection(out original, out written, out _);
 
     /// <summary>

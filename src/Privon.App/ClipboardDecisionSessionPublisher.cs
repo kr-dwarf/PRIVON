@@ -62,7 +62,7 @@ internal sealed class ClipboardDecisionSessionPublisher : IClipboardDecisionSess
 {
     private readonly IClipboardDecisionScopeLifecycle _lifecycle;
 
-    public ClipboardDecisionSessionPublisher(IClipboardDecisionScopeLifecycle lifecycle)
+    public ClipboardDecisionSessionPublisher(IClipboardDecisionScopeLifecycle lifecycle, Func<long>? sessionEnds = null)
     {
         ArgumentNullException.ThrowIfNull(lifecycle);
         _lifecycle = lifecycle;

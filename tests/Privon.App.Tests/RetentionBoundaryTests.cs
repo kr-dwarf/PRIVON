@@ -125,4 +125,26 @@ public sealed class RetentionBoundaryTests
         .Select(i => new ClipboardDecisionItem(
             new Privon.Detection.CanonicalValue(Privon.Detection.PiiType.GpsCoordinate, i.ToString().PadLeft(length, '1')), Privon.Core.RiskLevel.Level1))
         .ToList());
+
+    // Final review F-2: forgotten while the copy was being looked at -- its decision is not kept, and the copy can be looked at again.
+    [Fact]
+    public void ADecisionEvaluatedBeforeTheSessionEndedIsNotKept()
+    {
+        var vault = new SessionVault(() => new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero), () => "KRTWMB");
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        var publisher = new ClipboardDecisionSessionPublisher(lifecycle, () => vault.Ends);
+        var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: vault);
+        var target = new ForegroundTargetSnapshot(IsResolved: true, ProcessId: 4242, ProcessName: "ChatGPT");
+        var plan = processor.Process(target, new ClipboardTextSnapshot(1, true, "37.5665,126.9780")).DecisionPlan!;
+        long generation = lifecycle.CurrentGeneration;
+
+        vault.Clear();
+
+        Assert.False(publisher.TryPublish(generation, "37.5665,126.9780", plan));
+        Assert.False(lifecycle.HasActiveScope);
+        Assert.Equal(ClipboardEvaluationState.NotEvaluated, lifecycle.EvaluationState);
+
+        var again = processor.Process(target, new ClipboardTextSnapshot(1, true, "37.5665,126.9780")).DecisionPlan!;
+        Assert.True(publisher.TryPublish(lifecycle.CurrentGeneration, "37.5665,126.9780", again));
+    }
 }

@@ -112,6 +112,7 @@ public sealed class PrivateClipboardCopyTests
         Assert.False(result.ClipboardMutated);
         Assert.Null(text.CurrentText);
         Assert.Null(text.FormatData("PRIVON.PrivateCopy"));
+        Assert.Equal(10u, result.EmptiedSequence);
     }
 
     [Fact]

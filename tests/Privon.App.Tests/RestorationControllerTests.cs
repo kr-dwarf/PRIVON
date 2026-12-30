@@ -20,6 +20,15 @@ public sealed class RestorationControllerTests
 
         public Task<ClipboardWriteResult> WriteAsync(ForegroundTargetSnapshot expectedTarget, uint expectedSequence, string text, Guid owner)
         {
+            if (FailAndEmptyNextWrite is { } emptied)
+            {
+                FailAndEmptyNextWrite = null;
+                Empty = true;
+                EmptySequence = emptied;
+                read.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.FormatUnavailable);
+                return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: true) with { EmptiedSequence = emptied });
+            }
+
             if (WriteOutcome != ClipboardWriteOutcome.Success)
                 return Task.FromResult(ClipboardWriteResult.Failure(WriteOutcome, mutated: false));
             Writes.Add((text, owner));
@@ -32,9 +41,19 @@ public sealed class RestorationControllerTests
 
         public uint EmptySequence { get; set; } = 33;
 
+        /// <summary>The next write of each kind fails and leaves the clipboard empty at this number.</summary>
+        public uint? FailAndEmptyNextWrite { get; set; }
+        public uint? FailAndEmptyNextRecovery { get; set; }
+
         public Task<ClipboardWriteResult> WriteIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, uint emptiedSequence, string text, Guid owner)
         {
             if (!Empty || emptiedSequence != EmptySequence) return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.SequenceChanged, mutated: false));
+            if (FailAndEmptyNextRecovery is { } again)
+            {
+                FailAndEmptyNextRecovery = null;
+                EmptySequence = again;
+                return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: false) with { EmptiedSequence = again });
+            }
             Empty = false;
             return WriteAsync(expectedTarget, 20, text, owner);
         }
@@ -346,5 +365,36 @@ public sealed class RestorationControllerTests
 
         Assert.Equal(RestorationResult.ClipboardUnavailable, await rig.Controller.UndoAsync());
         Assert.Empty(rig.Clipboard.Writes);
+    }
+
+    // Final review F-1: a recovery that fails too can be tried again.
+    [Fact]
+    public async Task Undo_WhenTheRecoveryWriteFailsToo_CanBeTriedAgain()
+    {
+        var rig = new Rig();
+        rig.FailedAndEmptied(Phone, emptiedSequence: 33);
+        rig.Read.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.FormatUnavailable);
+        rig.Clipboard.Empty = true;
+        rig.Clipboard.FailAndEmptyNextRecovery = 50;
+
+        Assert.Equal(RestorationResult.ClipboardUnavailable, await rig.Controller.UndoAsync());
+        Assert.Equal(RestorationResult.Done, await rig.Controller.UndoAsync());
+
+        Assert.Equal(Phone, Assert.Single(rig.Clipboard.Writes).Text);
+    }
+
+    // Final review F-1: Undo's own write can be the one that empties the clipboard.
+    [Fact]
+    public async Task Undo_WhoseOwnWriteEmptiedTheClipboard_CanStillGiveTheOriginalBack()
+    {
+        var rig = new Rig();
+        var written = rig.Protect(Phone);
+        rig.OnClipboard(written);
+        rig.Clipboard.FailAndEmptyNextWrite = 60;
+
+        Assert.Equal(RestorationResult.WriteFailed, await rig.Controller.UndoAsync());
+        Assert.Equal(RestorationResult.Done, await rig.Controller.UndoAsync());
+
+        Assert.Equal(Phone, Assert.Single(rig.Clipboard.Writes).Text);
     }
 }

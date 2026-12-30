@@ -249,4 +249,22 @@ public sealed class ClipboardCleanupActionTests
         Assert.True(rig.Vault.TryGetLastProtection(out _, out _, out var emptied));
         Assert.Equal(55u, emptied);
     }
+
+    // Final review: what was asked about is what is replaced, up to the read; an unknown number is not taken as unchanged.
+    [Fact]
+    public async Task TheReplacementIsOfTheContentTheCallerNamed()
+    {
+        var rig = new Rig { Current = 12 };
+        rig.OnClipboard("새 복사 010-0000-2222", sequence: 12);
+
+        Assert.Equal(CleanupResult.WriteFailed, await rig.Action.ReplaceWithProtectedAsync(asked: 10));
+        Assert.Empty(rig.Write.ReceivedReplacementTexts);
+    }
+
+    [Theory]
+    [InlineData(10u, 10u, true)]
+    [InlineData(10u, 12u, false)]
+    [InlineData(0u, 0u, false)]
+    public void StillAsked(uint asked, uint current, bool expected) =>
+        Assert.Equal(expected, ClipboardCleanupAction.StillAsked(asked, current));
 }

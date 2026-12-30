@@ -31,5 +31,8 @@ internal sealed class ClipboardDecisionPlan
 
     public IReadOnlyList<ClipboardDecisionItem> Items { get; }
 
+    /// <summary>0.6.0: the session's end count when the evaluation started; null when there is no session.</summary>
+    public long? SessionEnds { get; init; }
+
     public override string ToString() => $"{nameof(ClipboardDecisionPlan)} {{ ItemCount = {Items.Count} }}";
 }

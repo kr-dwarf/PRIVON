@@ -21,6 +21,8 @@ internal enum CleanupResult
     MarkedToBeLeftAlone,
     /// <summary>PRIVON's restored copy is no longer on the clipboard (taken back, emptied or already copied over); nothing else was replaced.</summary>
     RestoredCopyTakenBack,
+    /// <summary>The clipboard holds something else than when the clean-up was asked for: nothing was changed.</summary>
+    ClipboardChanged,
     /// <summary>The user did not confirm: nothing was read or changed by the clean-up.</summary>
     Cancelled,
 }
@@ -70,7 +72,10 @@ internal sealed class ClipboardCleanupAction
         _currentSequence = currentSequence;
     }
 
-    public async Task<CleanupResult> ReplaceWithProtectedAsync()
+    /// <summary>Whether the clipboard still is what the user was asked about; an unknown number proves nothing.</summary>
+    internal static bool StillAsked(uint asked, uint current) => true;
+
+    public async Task<CleanupResult> ReplaceWithProtectedAsync(uint asked = 0)
     {
         // What the user asked about is what is on the clipboard now, not what may be there once the gate is free. 0: not known.
         uint atRequest = _currentSequence?.Invoke() ?? 0;
@@ -78,7 +83,7 @@ internal sealed class ClipboardCleanupAction
         try
         {
             // The tray menu may still be closing: a window that changed between the read and the write is tried again, anything else is not.
-            uint? asked = atRequest == 0 ? null : atRequest;
+            uint? pinned = atRequest == 0 ? null : atRequest;
             for (int attempt = 1; ; attempt++)
             {
                 // A password manager's mark, among others: rewriting it would turn the content into an ordinary one.
@@ -88,8 +93,8 @@ internal sealed class ClipboardCleanupAction
                 if (await ReadAsync(target, () => !IsMarked()).ConfigureAwait(false) is not { } snapshot)
                     return IsMarked() ? CleanupResult.MarkedToBeLeftAlone : CleanupResult.ClipboardUnavailable;
                 // The retry is for the window only. A copy made after the user asked -- before the first read or between two -- is left as it is.
-                if (asked is { } first && snapshot.SequenceNumber != first) return CleanupResult.WriteFailed;
-                asked = snapshot.SequenceNumber;
+                if (pinned is { } first && snapshot.SequenceNumber != first) return CleanupResult.WriteFailed;
+                pinned = snapshot.SequenceNumber;
                 // What was cut may be nowhere else: it is replaced only when it can be kept for Undo.
                 if (snapshot.Text.Length > SessionVault.MaxUndoLength) return CleanupResult.TooLongToUndo;
                 if (_processor.ProtectEverything(target, snapshot) is not { } plan) return CleanupResult.NothingToProtect;
