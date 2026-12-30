@@ -300,8 +300,9 @@ v0.5.1-beta adds three ways to use PRIVON besides the clipboard, under
 - **Claude Code connection** (2.1.299 or later) — official hooks meant to block prompts, `@` files and the Read, Grep, Write and Edit
   tools when a value would be exposed. **Not protected:** output of shell commands, MCP and web tools, skills that run commands, and files
   Claude Code loads by itself. **Attachments:** Claude Code 2.1.295, 2.1.296 and 2.1.299 did not show the hook documents or pictures
-  attached to a message sent by a program, so their values reached the model request while connected (2.1.358 showed them and they were
-  blocked; versions in between and pasting into the interactive screen were not checked). **Tried** only with a test version of the hook
+  attached to a message sent by a program, so their values reached the model request while connected. **2.1.358 is the only version seen
+  to show them and have them blocked.** With any other version, and for anything pasted into the interactive screen, attachments are not
+  guaranteed to be checked: do not rely on the connection for them. **Tried** only with a test version of the hook
   (not the shipped `PRIVON.exe`), real Claude Code and a stand-in model on a build server: prompts, `@` files, Read, Grep, writing a
   placeholder, Edit, NotebookEdit (up to 2.1.299), one command each in Bash and PowerShell, attachments and a failing hook. MultiEdit
   has not been tried.

@@ -25,6 +25,44 @@ public class ClipboardPrivacyProcessorUserExceptionTests
             new FakeProtectionCategorySettingsProvider(categories ?? ProtectionCategorySettings.AllOn),
             new FakeUserExceptionProvider(exceptions));
 
+    // ---- 0.6.1 (accepted by the Controller): a weakly labelled name goes with what is rewritten at once, and the settings keep their say ----
+    private const string NameAboveAPhone = "성함 김하나\n연락처 010-1234-5678";
+
+    [Fact]
+    public void WithTheNameCategoryOff_TheWeakNameStaysAsTyped_AndThePhoneIsRewritten()
+    {
+        var processor = MakeProcessor([], ProtectionCategorySettings.AllOn with { NameEnabled = false });
+
+        var outcome = processor.Process(ChatGpt, Snapshot(NameAboveAPhone));
+
+        Assert.Null(outcome.DecisionPlan);
+        Assert.Contains("김하나", outcome.WritePlan!.ReplacementText);
+        Assert.DoesNotContain("010-1234-5678", outcome.WritePlan.ReplacementText);
+    }
+
+    [Fact]
+    public void WithThePhoneExcepted_NothingIsRewrittenAtOnce_SoTheWeakNameIsStillAsked()
+    {
+        var phone = DiscoverCanonical("010-1234-5678", PiiType.Phone);
+        var processor = MakeProcessor([new UserExceptionValue(PiiType.Phone, phone)]);
+
+        var outcome = processor.Process(ChatGpt, Snapshot(NameAboveAPhone));
+
+        Assert.Null(outcome.WritePlan);
+        Assert.NotNull(outcome.DecisionPlan);
+    }
+
+    [Fact]
+    public void WithThePhoneCategoryOff_NothingIsRewrittenAtOnce_SoTheWeakNameIsStillAsked()
+    {
+        var processor = MakeProcessor([], ProtectionCategorySettings.AllOn with { PhoneEnabled = false });
+
+        var outcome = processor.Process(ChatGpt, Snapshot(NameAboveAPhone));
+
+        Assert.Null(outcome.WritePlan);
+        Assert.NotNull(outcome.DecisionPlan);
+    }
+
     // D3B0-A A.9 §7.2 -- DetectionCandidate.Canonical widened to CanonicalValue?.
     //
     // CONTRACT_IMPLEMENTATION_GAP: PROPERTY_PATTERN_CANONICAL_READ. This site reads Canonical
