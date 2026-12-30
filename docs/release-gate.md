@@ -1305,7 +1305,7 @@ CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub diges
 - [ ] 연결 화면이 화면 안에 다 보인다(격리 계정, 설정 폴더는 시험 폴더, **아니요**로 닫는다). `061co1`에서는 확인할 수 없다.
 - [ ] 릴리스 노트가 첨부 지원 범위, 시험한 Claude Code 버전 네 개, 폭 0 문자 사례를 그대로 적는다.
 
-공개된 0.5.1·0.6.0 릴리스 노트의 정정안은 준비했고 게시는 별도 승인이다.
+공개된 [0.5.1](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.5.1-beta)·[0.6.0](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.6.0-beta) 릴리스 노트는 Controller 승인으로 2026-12-31에 본문을 정정 게시했다(태그·자산·해시 불변, 로그인 없는 조회로 확인). 검증 범위를 넘던 주장(첨부, Claude Code 버전, 수명, 복원 시간)과 공개 뒤 발견 사항, 폭 0 문자 사례를 넣었다.
 
 ### 의존성 갱신 제안
 - [#14](https://github.com/kr-dwarf/PRIVON/pull/14) `ProtectedData` 9.0.0→11.0.1: **보류.** 실행 파일에 들어가는 런타임 구성요소 변경이라 T1과 실기기 확인이 필요하다.
