@@ -184,7 +184,12 @@ export class PrivonSession {
 
     this._port = port;
     port.onMessage.addListener((message) => this._onPortMessage(port, message));
-    port.onDisconnect.addListener(() => this._onPortDisconnect(port));
+    port.onDisconnect.addListener(() => {
+      // Chrome reports why a port closed (PRIVON not running, not connected) in runtime.lastError; unread, it stays on the extensions page as
+      // "Unchecked runtime.lastError". The reason changes nothing here: every disconnect recovers the same way.
+      void this._chrome.runtime.lastError;
+      this._onPortDisconnect(port);
+    });
 
     this._sendToPort(buildHello(), port);
     this._handshakeTimer = this._setTimeout(() => {

@@ -387,3 +387,17 @@ test("case22: a channel reset during a challenge observation prevents a stale-se
   assert.equal(port.sent.some((m) => m.type === "ChallengeResponse"), false,
     "a superseded-channel observation must never produce a challenge response, even on the same port object");
 });
+
+// 0.6.1: a disconnect reason that nothing reads is reported by Chrome as "Unchecked runtime.lastError".
+test("a port disconnect reads runtime.lastError", async () => {
+  const chromeApi = createFakeChrome();
+  let reads = 0;
+  Object.defineProperty(chromeApi.runtime, "lastError", { get: () => { reads += 1; return { message: "synthetic" }; } });
+  const timers = createFakeTimers();
+  const { port } = await connectAndAccept(chromeApi, timers, { url: "https://claude.ai/", windowId: 7 }, { id: 7, focused: true });
+  assert.equal(reads, 0);
+
+  port._emitDisconnectFromHost();
+
+  assert.equal(reads, 1);
+});
