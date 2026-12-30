@@ -860,6 +860,7 @@ public class ClipboardDecisionActionResolverTests
         Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
         Assert.True(result.ClipboardMutated);
         Assert.True(result.ScopeCommitted);
+        Assert.Equal(ChatGpt, Assert.Single(writeTransport.ReceivedExpectedTargets));
     }
 
     // ==================================================================
@@ -1160,7 +1161,7 @@ public class ClipboardDecisionActionResolverTests
     [Fact]
     public async Task UnexpectedFailureAfterConfirmedWrite_ReturnsFailed_WithClipboardMutatedTrue()
     {
-        var (resolver, lifecycle, _, readTransport, writeTransport, _) = CreateResolver();
+        var (resolver, lifecycle, _, readTransport, writeTransport, gate) = CreateResolver();
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
@@ -1180,6 +1181,10 @@ public class ClipboardDecisionActionResolverTests
         Assert.Equal(ClipboardDecisionActionOutcome.Failed, result.Outcome);
         Assert.True(result.ClipboardMutated);
         Assert.False(result.ScopeCommitted);
+
+        // The gate must have been released -- a subsequent acquisition must not hang.
+        await gate.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        gate.Release();
     }
 
     // ---- 8. a later resolve attempt can still acquire the gate after a prior failed attempt ----

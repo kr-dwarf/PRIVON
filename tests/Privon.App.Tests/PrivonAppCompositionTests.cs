@@ -327,17 +327,21 @@ public class PrivonAppCompositionTests
         }
     }
 
+    // The session observer is started before the coordinator, so a coordinator start failure must stop it again.
     [Fact]
-    public void Start_CoordinatorStartFailure_AfterReaderStarted_RollsBackReaderAndOriginalExceptionPropagates()
+    public void Start_CoordinatorStartFailure_StopsTheSessionObserverAlreadyStarted()
     {
         var preStartedMonitor = new ClipboardChangeMonitor();
         preStartedMonitor.Start();
         try
         {
-            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), preStartedMonitor, new ForegroundChangeMonitor());
+            var sessionLock = new FakeSessionLockNotification();
+            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), sessionLock, preStartedMonitor, new ForegroundChangeMonitor());
 
             Assert.Throws<InvalidOperationException>(composition.Start);
 
+            Assert.Equal(1, sessionLock.StartCallCount);
+            Assert.Equal(1, sessionLock.StopCallCount);
             Assert.Null(composition.Resolver);
         }
         finally
