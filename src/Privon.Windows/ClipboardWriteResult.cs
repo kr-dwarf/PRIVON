@@ -37,6 +37,9 @@ public readonly record struct ClipboardWriteResult
     public uint? ResultSequence { get; init; }
     public int? Win32Error { get; init; }
 
+    /// <summary>0.6.0: set only when this write emptied the clipboard and could not put anything back: the clipboard sequence of that empty state.</summary>
+    public uint? EmptiedSequence { get; init; }
+
     public static ClipboardWriteResult Success(uint resultSequence) =>
         new()
         {

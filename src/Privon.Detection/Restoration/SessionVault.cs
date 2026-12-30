@@ -441,6 +441,13 @@ public sealed class SessionVault
         }
     }
 
+    /// <summary>0.6.0: also the clipboard sequence of the empty clipboard a failed write left, 0 when there is none.</summary>
+    public bool TryGetLastProtection(out string original, out string written, out uint emptiedSequence)
+    {
+        emptiedSequence = 0;
+        return TryGetLastProtection(out original, out written);
+    }
+
     public bool TryGetLastProtection(out string original, out string written)
     {
         ExpireIfIdle();

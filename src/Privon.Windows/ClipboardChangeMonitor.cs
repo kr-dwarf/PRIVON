@@ -450,7 +450,7 @@ public sealed class ClipboardChangeMonitor : IDisposable
     /// 0.6.0 (docs/lifetime.md §5): the same private copy, only into a clipboard that holds nothing at all -- for an original whose write and rollback both
     /// failed. Anything on the clipboard, in any format, refuses it, so no copy is ever written over and there is nothing to roll back.
     /// </summary>
-    public Task<ClipboardWriteResult> WritePrivateTextIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, string text, Guid owner)
+    public Task<ClipboardWriteResult> WritePrivateTextIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, uint emptiedSequence, string text, Guid owner)
     {
         ArgumentNullException.ThrowIfNull(text);
 

@@ -30,9 +30,11 @@ public sealed class RestorationControllerTests
         /// <summary>Whether the clipboard holds nothing at all; a write into it is refused otherwise.</summary>
         public bool Empty { get; set; }
 
-        public Task<ClipboardWriteResult> WriteIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, string text, Guid owner)
+        public uint EmptySequence { get; set; } = 33;
+
+        public Task<ClipboardWriteResult> WriteIfEmptyAsync(ForegroundTargetSnapshot expectedTarget, uint emptiedSequence, string text, Guid owner)
         {
-            if (!Empty) return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.SequenceChanged, mutated: false));
+            if (!Empty || emptiedSequence != EmptySequence) return Task.FromResult(ClipboardWriteResult.Failure(ClipboardWriteOutcome.SequenceChanged, mutated: false));
             Empty = false;
             return WriteAsync(expectedTarget, 20, text, owner);
         }
@@ -74,6 +76,14 @@ public sealed class RestorationControllerTests
         }
 
         public void OnClipboard(string text) => Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(10, true, text));
+
+        // A write that emptied the clipboard and could not put anything back, as the pipeline records it.
+        public void FailedAndEmptied(string raw, uint emptiedSequence)
+        {
+            var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: Vault);
+            var outcome = processor.ProcessWithAutoProtect(Capture.SnapshotToReturn, new ClipboardTextSnapshot(5, true, raw));
+            outcome.WritePlan!.KeepForUndo!(emptiedSequence);
+        }
 
         // The protected text a confirmed write left behind, as the pipeline records it.
         public string Protect(string raw)
@@ -290,7 +300,7 @@ public sealed class RestorationControllerTests
     public async Task Undo_BringsTheOriginalBack_WhenAFailedWriteLeftTheClipboardEmpty()
     {
         var rig = new Rig();
-        rig.Protect(Phone);
+        rig.FailedAndEmptied(Phone, emptiedSequence: 33);
         rig.Read.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.FormatUnavailable);
         rig.Clipboard.Empty = true;
 
@@ -309,6 +319,32 @@ public sealed class RestorationControllerTests
 
         Assert.Equal(RestorationResult.ClipboardUnavailable, await rig.Controller.UndoAsync());
 
+        Assert.Empty(rig.Clipboard.Writes);
+    }
+
+    // Controller decision: only the recovery of a failed write -- not a clipboard the user emptied.
+    [Fact]
+    public async Task Undo_AfterAnOrdinaryProtection_DoesNotRefillAClipboardThatWasEmptied()
+    {
+        var rig = new Rig();
+        rig.Protect(Phone);
+        rig.Read.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.FormatUnavailable);
+        rig.Clipboard.Empty = true;
+
+        Assert.Equal(RestorationResult.ClipboardUnavailable, await rig.Controller.UndoAsync());
+        Assert.Empty(rig.Clipboard.Writes);
+    }
+
+    [Fact]
+    public async Task Undo_AfterTheClipboardWasUsedAndEmptiedAgain_DoesNotRefillIt()
+    {
+        var rig = new Rig();
+        rig.FailedAndEmptied(Phone, emptiedSequence: 33);
+        rig.Read.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.FormatUnavailable);
+        rig.Clipboard.Empty = true;
+        rig.Clipboard.EmptySequence = 40;
+
+        Assert.Equal(RestorationResult.ClipboardUnavailable, await rig.Controller.UndoAsync());
         Assert.Empty(rig.Clipboard.Writes);
     }
 }

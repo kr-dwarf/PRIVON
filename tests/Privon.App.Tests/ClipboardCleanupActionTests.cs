@@ -236,4 +236,17 @@ public sealed class ClipboardCleanupActionTests
         Assert.Empty(rig.Noted);
         Assert.False(rig.Vault.TryGetLastProtection(out _, out _));
     }
+
+    [Fact]
+    public async Task AWriteThatLeftTheClipboardEmptyIsRememberedAsSuch()
+    {
+        var rig = new Rig();
+        rig.OnClipboard("연락처 " + Phone);
+        rig.Write.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: true) with { EmptiedSequence = 55 };
+
+        Assert.Equal(CleanupResult.Unconfirmed, await rig.Action.ReplaceWithProtectedAsync());
+
+        Assert.True(rig.Vault.TryGetLastProtection(out _, out _, out var emptied));
+        Assert.Equal(55u, emptied);
+    }
 }

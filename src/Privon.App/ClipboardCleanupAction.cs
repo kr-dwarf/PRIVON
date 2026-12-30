@@ -21,6 +21,8 @@ internal enum CleanupResult
     MarkedToBeLeftAlone,
     /// <summary>PRIVON's restored copy is no longer on the clipboard (taken back, emptied or already copied over); nothing else was replaced.</summary>
     RestoredCopyTakenBack,
+    /// <summary>The user did not confirm: nothing was read or changed by the clean-up.</summary>
+    Cancelled,
 }
 
 /// <summary>
@@ -104,7 +106,7 @@ internal sealed class ClipboardCleanupAction
                 {
                     // Nothing is noted as PRIVON's own: a write that was not read back is announced by the monitor like any copy, and noting it here
                     // could make a newer copy stale.
-                    plan.KeepForUndo?.Invoke();
+                    plan.KeepForUndo?.Invoke(0);
                     return _processor.CanUndo(snapshot.Text, plan.ReplacementText) ? CleanupResult.Unconfirmed : CleanupResult.WriteFailed;
                 }
 

@@ -1660,11 +1660,11 @@ public class ClipboardDecisionActionResolverTests
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
-        writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.ReadBackMismatch, mutated: true);
+        writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: true) with { EmptiedSequence = 55 };
 
         await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
 
-        Assert.True(vault.TryGetLastProtection(out var original, out _));
-        Assert.Equal(Level1Text, original);
+        Assert.True(vault.TryGetLastProtection(out var original, out _, out var emptied));
+        Assert.Equal((Level1Text, 55u), (original, emptied));
     }
 }

@@ -46,6 +46,10 @@ public sealed class LifetimeUiCoordinatorTests
         public readonly List<string> Deleted = [];
         public bool SaveFails;
         public bool HoldsCopy;
+        public bool Confirm = true;
+        public int Confirmations;
+        public uint Sequence = 42;
+        public readonly List<uint> Replaced = [];
 
         public Rig()
         {
@@ -57,7 +61,9 @@ public sealed class LifetimeUiCoordinatorTests
                 () => true,
                 () => [new CopyRecordLine("a", "C:\\work", "C:\\copy", new DateTime(2026, 12, 1))],
                 ids => Deleted.AddRange(ids),
-                () => Task.FromResult(Cleanup),
+                asked => { Replaced.Add(asked); return Task.FromResult(Cleanup); },
+                () => { Confirmations++; Sequence++; return Confirm; },
+                () => Sequence,
                 () => Forgotten++,
                 () => { },
                 () => HoldsCopy);
@@ -134,5 +140,29 @@ public sealed class LifetimeUiCoordinatorTests
         var notice = Assert.Single(rig.Tray.Notices);
         Assert.Equal(warning, notice.Warning);
         Assert.Equal(LifetimePresenter.Cleanup((CleanupResult)result), notice.Message);
+    }
+
+    // 0.6.0: formats and pictures are lost by the replacement, so it is said -- and can be refused -- before anything is read or changed.
+    [Fact]
+    public void TheReplacementIsAskedAboutFirst_AndADeclineDoesNothing()
+    {
+        var rig = new Rig { Confirm = false };
+
+        rig.Tray.Replace();
+
+        Assert.Equal(1, rig.Confirmations);
+        Assert.Empty(rig.Replaced);
+        Assert.Empty(rig.Tray.Notices);
+    }
+
+    [Fact]
+    public void AConfirmedReplacementIsAboutWhatWasThereWhenItWasAskedFor()
+    {
+        var rig = new Rig();
+
+        rig.Tray.Replace();
+
+        Assert.Equal(42u, Assert.Single(rig.Replaced));   // the sequence before the question, not after it
+        Assert.Single(rig.Tray.Notices);
     }
 }

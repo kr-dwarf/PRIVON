@@ -201,7 +201,7 @@ internal sealed class RestorationController : IDisposable
             {
                 // Nothing readable. A write and its rollback that both failed leave the clipboard empty: the original may go back there, and only there
                 // (the write refuses a clipboard that holds anything).
-                return await WriteOriginalsAsync(owner => _clipboard.WriteIfEmptyAsync(target, original, owner), original, written, session,
+                return await WriteOriginalsAsync(owner => _clipboard.WriteIfEmptyAsync(target, 0, original, owner), original, written, session,
                     untouched: RestorationResult.ClipboardUnavailable).ConfigureAwait(false);
             }
 

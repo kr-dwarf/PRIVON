@@ -75,7 +75,7 @@ public sealed class PrivateClipboardCopyTests
         text.EmptyByAnotherProgram();
         var owner = Guid.NewGuid();
 
-        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, "synthetic original", owner).WaitAsync(Wait);
+        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, 10, "synthetic original", owner).WaitAsync(Wait);
         monitor.Stop();
 
         Assert.Equal(ClipboardWriteOutcome.Success, result.Outcome);
@@ -89,7 +89,7 @@ public sealed class PrivateClipboardCopyTests
     {
         var (monitor, _, text) = Start();
 
-        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
+        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, 10, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
         monitor.Stop();
 
         Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
@@ -105,7 +105,7 @@ public sealed class PrivateClipboardCopyTests
         text.EmptyByAnotherProgram();
         text.QueueSetClipboardDataResults((false, 5));
 
-        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
+        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, 10, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
         monitor.Stop();
 
         Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
@@ -151,5 +151,47 @@ public sealed class PrivateClipboardCopyTests
 
         Assert.Equal(PrivateCopyOutcome.Unavailable, await monitor.ReplacePrivateCopyAsync(owner, "protected").WaitAsync(Wait));
         monitor.Stop();
+    }
+
+    // 0.6.0: the recovery write is only for the empty clipboard that failed write left -- not for one emptied later.
+    [Fact]
+    public async Task AWriteIntoAnEmptyClipboard_RefusesOneEmptiedSinceTheFailure()
+    {
+        var (monitor, native, text) = Start();
+        text.EmptyByAnotherProgram();
+        native.SequenceNumber = 12;
+
+        var result = await monitor.WritePrivateTextIfEmptyAsync(Target, 10, "synthetic original", Guid.NewGuid()).WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
+        Assert.Null(text.CurrentText);
+    }
+
+    [Fact]
+    public async Task AWriteWhoseOldTextCouldNotBePutBack_SaysTheClipboardWasLeftEmpty()
+    {
+        var (monitor, _, text) = Start();
+        text.QueueSetClipboardDataResults((false, 5), (false, 5));
+
+        var result = await monitor.WriteTextIfSequenceMatchesAsync(Target, 10, "protected").WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.True(result.ClipboardMutated);
+        Assert.Null(text.CurrentText);
+        Assert.Equal(10u, result.EmptiedSequence);
+    }
+
+    [Fact]
+    public async Task AWriteWhoseOldTextWasPutBack_DoesNotSaySo()
+    {
+        var (monitor, _, text) = Start();
+        text.QueueSetClipboardDataResults((false, 5), (true, 0));
+
+        var result = await monitor.WriteTextIfSequenceMatchesAsync(Target, 10, "protected").WaitAsync(Wait);
+        monitor.Stop();
+
+        Assert.NotEqual(ClipboardWriteOutcome.Success, result.Outcome);
+        Assert.Null(result.EmptiedSequence);
     }
 }

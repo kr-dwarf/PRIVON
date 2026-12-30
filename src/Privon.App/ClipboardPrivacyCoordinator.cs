@@ -1261,7 +1261,7 @@ internal sealed class ClipboardPrivacyCoordinator : IDisposable
                 // offered as the fallback -- exactly what the clipboard coordinator did before this revision for every such copy. Any other failure (a changed sequence or target, a mutated
                 // or unverified clipboard, a rolled-back write, Stop, a newer generation) offers nothing and is reported below as a rejected write: never as protected, never as a prompt.
                 // 0.6.0: the clipboard was changed and not confirmed (a write and its rollback may both have failed): the original stays within reach of Undo.
-                if (writeResult.ClipboardMutated) outcome.WritePlan.KeepForUndo?.Invoke();
+                if (writeResult.ClipboardMutated) outcome.WritePlan.KeepForUndo?.Invoke(0);
 
                 if (finalAttempt
                     && outcome.DecisionPlan is not null

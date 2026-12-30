@@ -50,7 +50,9 @@ internal sealed record LifetimeActions(
     Func<bool> CoversSuspend,
     Func<IReadOnlyList<CopyRecordLine>> Copies,
     Action<IReadOnlyList<string>> DeleteCopies,
-    Func<Task<CleanupResult>> ReplaceClipboard,
+    Func<uint, Task<CleanupResult>> ReplaceClipboard,
+    Func<bool> ConfirmReplace,
+    Func<uint> ClipboardSequence,
     Action ForgetSession,
     Action OpenClipboardSettings,
     Func<bool> HoldsCopy);
@@ -143,7 +145,7 @@ internal sealed class LifetimeUiCoordinator : IDisposable
 
     private async Task<CleanupResult> ReplaceAsync()
     {
-        try { return await _actions.ReplaceClipboard(); }
+        try { return await _actions.ReplaceClipboard(0); }
         catch { return CleanupResult.WriteFailed; }
     }
 

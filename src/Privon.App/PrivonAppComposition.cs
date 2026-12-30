@@ -603,7 +603,7 @@ internal sealed class PrivonAppComposition : IDisposable
             () => (_sessionLockNotification as SessionLockNotificationAdapter)?.CoversSuspend ?? true,
             copies.List,
             copies.Delete,
-            async () =>
+            async asked =>
             {
                 // PRIVON's own restored copy carries the leave-alone marks: it is taken back first, so that it is not reported as another program's.
                 bool heldCopy = restoration.HoldsCopy;
@@ -612,6 +612,8 @@ internal sealed class PrivonAppComposition : IDisposable
                 // the take-back changed the clipboard: it is not said to have been left as it was (only when the copy is really gone)
                 return ClipboardCleanupAction.AfterTakeBack(heldCopy, restoration.HoldsCopy, result);
             },
+            () => true,
+            () => 0,
             restoration.ForgetAll,
             () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:clipboard") { UseShellExecute = true })?.Dispose(),
             () => restoration.HoldsCopy);
@@ -907,11 +909,17 @@ internal sealed class PrivonAppComposition : IDisposable
             // DECISION_TERMINAL_STATUS -- the same tracker the coordinator reports to, so a decision's outcome reaches the status the user sees.
             diagnostics: _protectionStatus);
 
+        DropPendingDecisionWhenSessionEnds(_sessionVault!, _lifecycle);
+
         // SESSION_LOCK_CALLBACK subscription -- last, since it closes over _lifecycle/_verifier,
         // which must already exist. Not started here (Start() is called separately, strictly before
         // the composer reader/coordinator, in the caller) -- subscribing alone raises nothing.
         _sessionLockNotification.Locked += OnSessionLocked;
         _sessionLockNotification.Suspending += OnSuspending;
+    }
+
+    internal static void DropPendingDecisionWhenSessionEnds(Privon.Detection.Restoration.SessionVault vault, ClipboardDecisionScopeLifecycle lifecycle)
+    {
     }
 
     // 0.6.0 (docs/lifetime.md §4): the computer is about to sleep. The session memory is already dropped (Locked); give the take-back of a copy of original

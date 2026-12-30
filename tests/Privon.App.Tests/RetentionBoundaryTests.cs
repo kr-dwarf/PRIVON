@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using Privon.App;
+using Privon.Detection.Restoration;
 using Privon.Windows;
 
 namespace Privon.App.Tests;
@@ -52,4 +53,76 @@ public sealed class RetentionBoundaryTests
 
         return found;
     }
+
+    // Controller decision: what waits for a decision is bounded, as the session map is.
+    [Theory]
+    [InlineData(SessionVault.MaxStoredValues + 1, 8)]
+    [InlineData(1, SessionVault.MaxStoredValueLength + 1)]
+    [InlineData(300, 4_000)]   // within both, over the total
+    public void ADecisionOverTheBoundsIsNotKept(int count, int length)
+    {
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        var publisher = new ClipboardDecisionSessionPublisher(lifecycle);
+
+        Assert.False(publisher.TryPublish(lifecycle.CurrentGeneration, "synthetic", Plan(count, length)));
+        Assert.Null(lifecycle.GetActiveScope());
+        Assert.True(publisher.TryPublish(lifecycle.CurrentGeneration, "synthetic", Plan(2, 8)));
+    }
+
+    [Fact]
+    public async Task ADecisionTooLargeToKeepIsShownAsNotProtected_NotAsAwaitingAChoice()
+    {
+        var read = new FakeClipboardReadTransport { NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(7, true, "synthetic")) };
+        var processor = new FakeClipboardPrivacyProcessor { DecisionPlanToReturn = Plan(SessionVault.MaxStoredValues + 1, 8) };
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        var recorder = new FakeClipboardDiagnosticRecorder();
+        var status = new ClipboardProtectionStatusTracker(recorder);
+        using var coordinator = new ClipboardPrivacyCoordinator(read, new FakeForegroundTargetCapture(), processor, new FakeClipboardWriteTransport(), lifecycle,
+            new ClipboardDecisionSessionPublisher(lifecycle), new ClipboardOperationGate(), new FakeClipboardComposerVerificationHandoff(),
+            new FakeClipboardComposerVerificationInvalidation(), diagnostics: status);
+        coordinator.Start();
+
+        read.RaiseChanged(new ClipboardChangeNotification(7, true, true, false));
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!recorder.Events.Any(e => e.Stage == ClipboardDiagnosticStage.AttemptTerminal) && DateTime.UtcNow < deadline) await Task.Delay(10);
+        coordinator.Stop();
+
+        Assert.False(lifecycle.HasActiveScope);
+        Assert.Equal(ClipboardDiagnosticTerminalReason.DecisionTooLarge, recorder.Events.Last(e => e.Stage == ClipboardDiagnosticStage.AttemptTerminal).Terminal);
+        Assert.True(status.Current.UnresolvedFailure);
+        Assert.NotEqual(Privon.Core.ProtectionState.NeedsDecision, status.Current.State);
+    }
+
+    // Controller decision: nothing waits for a decision past the end of the session -- "forget now" or the limits.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APendingDecisionIsDroppedWhenTheSessionEnds(bool byTheLimit)
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero);
+        var vault = new SessionVault(() => now, () => "KRTWMB");
+        var lifecycle = new ClipboardDecisionScopeLifecycle();
+        PrivonAppComposition.DropPendingDecisionWhenSessionEnds(vault, lifecycle);
+        var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: vault);
+        var target = new ForegroundTargetSnapshot(IsResolved: true, ProcessId: 4242, ProcessName: "ChatGPT");
+        var plan = processor.Process(target, new ClipboardTextSnapshot(1, true, "37.5665,126.9780")).DecisionPlan!;
+        Assert.True(new ClipboardDecisionSessionPublisher(lifecycle).TryPublish(lifecycle.CurrentGeneration, "37.5665,126.9780", plan));
+
+        if (byTheLimit)
+        {
+            now += SessionVault.DefaultAbsoluteLimit + TimeSpan.FromMinutes(1);
+            vault.ExpireIfIdle();
+        }
+        else
+        {
+            vault.Clear();
+        }
+
+        Assert.False(lifecycle.HasActiveScope);
+    }
+
+    private static ClipboardDecisionPlan Plan(int count, int length) => new(Enumerable.Range(0, count)
+        .Select(i => new ClipboardDecisionItem(
+            new Privon.Detection.CanonicalValue(Privon.Detection.PiiType.GpsCoordinate, i.ToString().PadLeft(length, '1')), Privon.Core.RiskLevel.Level1))
+        .ToList());
 }

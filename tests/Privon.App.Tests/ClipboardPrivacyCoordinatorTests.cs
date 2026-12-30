@@ -3213,11 +3213,11 @@ public class ClipboardPrivacyCoordinatorTests
         var (coordinator, transport, _, processor, writeTransport) = CreateStartedWithWrite();
         int kept = 0, confirmed = 0;
         transport.NextReadResult = ClipboardTextReadResult.Success(SuccessSnapshot());
-        processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]", () => confirmed++, () => Interlocked.Increment(ref kept));
-        writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.ReadBackMismatch, mutated: true);
+        processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]", () => confirmed++, emptied => Volatile.Write(ref kept, (int)emptied));
+        writeTransport.NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.NativeFailure, mutated: true) with { EmptiedSequence = 55 };
 
         transport.RaiseChanged(TextNotification);
-        await WaitUntilAsync(() => Volatile.Read(ref kept) == 1);
+        await WaitUntilAsync(() => Volatile.Read(ref kept) == 55);
 
         Assert.Equal(0, confirmed);
         coordinator.Stop();
