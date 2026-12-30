@@ -33,6 +33,13 @@ internal static class KoreanText
 
         // Settings window
         Label("PRIVON Settings", "PRIVON 설정");
+        Label("Protection", "보호");
+        Label("Lifetime", "수명");
+        Label("Connections", "연결");
+        Label("Language & other", "언어와 기타");
+        Label("What remains, and how long...", "남아 있는 것과 수명...");
+        Line("How long originals and protected copies may remain is set in its own window, which also shows what remains now.",
+            "원문과 보호 사본이 언제까지 남을지는 별도 창에서 정하며, 그 창에서 지금 남아 있는 것도 볼 수 있습니다.");
         Label("Protection Scope", "보호 범위");
         Label("Phone", "전화번호");
         Label("Email", "이메일");
@@ -134,7 +141,7 @@ internal static class KoreanText
         foreach (var (name, shortName, korean, article) in new[]
         {
             ("Japan", "Japan", "일본", "A"), ("United Kingdom", "UK", "영국", "A"), ("Brazil", "Brazil", "브라질", "A"),
-            ("India", "India", "인도", "An"), ("Canada", "Canada", "캐나다", "An"), ("Australia", "Australia", "호주", "An"),
+            ("India", "India", "인도", "An"), ("Canada", "Canada", "캐나다", "A"), ("Australia", "Australia", "호주", "An"),
         })
         {
             Label($"{name} personal information detection", $"{korean} 개인정보 검출");

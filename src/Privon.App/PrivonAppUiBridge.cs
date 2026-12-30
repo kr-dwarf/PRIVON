@@ -193,6 +193,8 @@ internal sealed class PrivonAppUiBridge : IDisposable
             ShowAutoStartState();
         });
 
+        _settingsCoordinator.LifetimeSettingsRequested += (_, _) => _lifetimeUi?.Open();
+
         // A stored United States choice changes what the opt-in pipeline follows: refresh the readiness line at once (a no-op without a readiness source).
         _settingsCoordinator.CountryChoiceChanged += (_, _) => NotifyUsReadinessChanged();
 

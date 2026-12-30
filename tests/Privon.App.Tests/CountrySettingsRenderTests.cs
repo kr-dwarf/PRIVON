@@ -28,7 +28,7 @@ public sealed class CountrySettingsRenderTests
         new("United Kingdom", "UK", "A", (enabled, basis, editable, gate) => Empty with { UkChoice = new(enabled, basis, editable, As<UkOptInGate>(gate)) }),
         new("Brazil", "Brazil", "A", (enabled, basis, editable, gate) => Empty with { BrChoice = new(enabled, basis, editable, As<BrOptInGate>(gate)) }),
         new("India", "India", "An", (enabled, basis, editable, gate) => Empty with { InChoice = new(enabled, basis, editable, As<InOptInGate>(gate)) }),
-        new("Canada", "Canada", "An", (enabled, basis, editable, gate) => Empty with { CaChoice = new(enabled, basis, editable, As<CaOptInGate>(gate)) }),
+        new("Canada", "Canada", "A", (enabled, basis, editable, gate) => Empty with { CaChoice = new(enabled, basis, editable, As<CaOptInGate>(gate)) }),
         new("Australia", "Australia", "An", (enabled, basis, editable, gate) => Empty with { AuChoice = new(enabled, basis, editable, As<AuOptInGate>(gate)) }),
     ];
 
@@ -44,7 +44,7 @@ public sealed class CountrySettingsRenderTests
             _ => basis switch
             {
                 CountryChoiceState.Corrupt or CountryChoiceState.Unauthenticated => $"{p.Name} detection was enabled earlier, but its saved on/off setting could not be verified, so it stays on as a protective fallback. This is not confirmed as your own choice. {p.Short} detection is Off by default until you enable it.",
-                // "An Canada" is what the window shows today; a wording change belongs to its own commit.
+                // The article is each pack's own ("A Canada" since 0.6.1; the window said "An Canada" before).
                 CountryChoiceState.UnknownVersion => $"{p.Article} {p.Name} on/off setting saved by a newer version exists and cannot be changed. Because {p.Short} detection was enabled earlier, it stays on as a protective fallback.",
                 _ => null,
             },

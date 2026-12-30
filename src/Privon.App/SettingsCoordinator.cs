@@ -84,6 +84,10 @@ internal sealed class SettingsCoordinator : IDisposable
 
     /// <summary>0.5.0: the screen language changed, so text drawn elsewhere (tray) is drawn again.</summary>
     public event EventHandler? UiLanguageChanged;
+
+    /// <summary>0.6.1: the user asked for the lifetime window from the settings window.</summary>
+    public event EventHandler? LifetimeSettingsRequested;
+
     private readonly Func<bool> _isTemporaryLocation;
     private readonly UserExceptionService _exceptionService;
     private readonly DetectionPipeline _pipeline;
@@ -244,6 +248,20 @@ internal sealed class SettingsCoordinator : IDisposable
                 UiLanguageChanged?.Invoke(this, EventArgs.Empty);
             });
         }
+
+        if (surface is ILifetimeSettingsSurface lifetimeSurface)
+        {
+            lifetimeSurface.LifetimeSettingsRequested += (_, _) => LifetimeSettingsRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        if (surface is IConnectionStatusSurface connectionSurface)
+        {
+            connectionSurface.ConnectionStatusRefreshRequested += (_, _) =>
+            {
+                if (!_disposed && ReferenceEquals(_currentSurface, surface)) connectionSurface.RenderConnectionStatus(InspectChrome(), InspectEdge());
+            };
+        }
+
         surface.ResetProtectionScopeRequested += (_, _) => HandleMutation(surface, () => _categoryService.Reset());
         surface.ResetExceptionsRequested += (_, _) => HandleMutation(surface, () => _exceptionService.Reset());
         surface.DeleteExceptionRequested += (_, value) =>

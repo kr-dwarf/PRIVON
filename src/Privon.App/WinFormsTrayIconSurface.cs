@@ -58,6 +58,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     private readonly ToolStripMenuItem _inReadinessItem;
     private readonly ToolStripMenuItem _caReadinessItem;
     private readonly ToolStripMenuItem _auReadinessItem;
+    // 0.6.1: the seven country lines sit under one entry, so the commands do not move down with every pack that is offered.
+    private readonly ToolStripMenuItem _countriesItem = new() { Visible = false };
     private string _usReadinessDetail = string.Empty;
     private bool _disposed;
 
@@ -154,20 +156,18 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
             CaReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
             AuReadinessRefreshRequested?.Invoke(this, EventArgs.Empty);
         };
-        _menu.Items.Add(_usReadinessItem);
-        _menu.Items.Add(_japanReadinessItem);
-        _menu.Items.Add(_ukReadinessItem);
-        _menu.Items.Add(_brReadinessItem);
-        _menu.Items.Add(_inReadinessItem);
-        _menu.Items.Add(_caReadinessItem);
-        _menu.Items.Add(_auReadinessItem);
+        // 0.6.1: what is still held comes first; then the country lines, folded.
+        _menu.Items.Add(_lifetimeItem);
+        _menu.Items.Add(new ToolStripSeparator());
+        foreach (var line in new[] { _usReadinessItem, _japanReadinessItem, _ukReadinessItem, _brReadinessItem, _inReadinessItem, _caReadinessItem, _auReadinessItem })
+            _countriesItem.DropDownItems.Add(line);
+        _menu.Items.Add(_countriesItem);
         _menu.Items.Add(_usReadinessSeparator);
         _menu.Items.Add(_restoreItem);
         _menu.Items.Add(_undoItem);
         _menu.Items.Add(_protectItem);
         _menu.Items.Add(_replaceClipboardItem);
         _menu.Items.Add(_forgetItem);
-        _menu.Items.Add(_lifetimeItem);
         _menu.Items.Add(_pauseItem);
         _protectedCopyItem.Click += (_, _) => ProtectedCopyRequested?.Invoke(this, EventArgs.Empty);
         _exportItem.Click += (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty);
@@ -230,6 +230,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _forgetItem.Text = Ui.T("Forget session values now", "세션 값 지금 지우기");
         _replaceClipboardItem.Text = Ui.T("Replace the clipboard with protected text", "클립보드를 보호본으로 바꾸기");
         _lifetimeItem.Text = Ui.T("What remains, and how long...", "남아 있는 것과 수명...");
+        _countriesItem.Text = Ui.T("Country detection", "국가별 검출");
         _pauseItem.Text = _paused ? Ui.T("Resume protection", "보호 다시 시작") : Ui.T("Pause protection for 10 minutes", "10분 동안 보호 일시정지");
         _connectionsItem.Text = Ui.T("AI tools and files", "AI 도구·파일");
         _protectedCopyItem.Text = Ui.T("Make a protected copy of a folder...", "폴더의 보호 사본 만들기...");
@@ -336,6 +337,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         SetLine(_usReadinessItem, presentation.MenuText, presentation.Detail);
         _usReadinessDetail = presentation.Detail;
         _usReadinessItem.Visible = true;
+        _countriesItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
 
@@ -347,6 +349,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
         SetLine(_japanReadinessItem, presentation.MenuText, presentation.Detail);
         _japanReadinessItem.Visible = true;
+        _countriesItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
 
@@ -358,6 +361,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
         SetLine(_ukReadinessItem, presentation.MenuText, presentation.Detail);
         _ukReadinessItem.Visible = true;
+        _countriesItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
 
@@ -369,6 +373,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
         SetLine(_brReadinessItem, presentation.MenuText, presentation.Detail);
         _brReadinessItem.Visible = true;
+        _countriesItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
 
@@ -380,6 +385,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
         SetLine(_inReadinessItem, presentation.MenuText, presentation.Detail);
         _inReadinessItem.Visible = true;
+        _countriesItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
 
@@ -391,6 +397,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
         SetLine(_caReadinessItem, presentation.MenuText, presentation.Detail);
         _caReadinessItem.Visible = true;
+        _countriesItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
 
@@ -402,6 +409,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
         SetLine(_auReadinessItem, presentation.MenuText, presentation.Detail);
         _auReadinessItem.Visible = true;
+        _countriesItem.Visible = true;
         _usReadinessSeparator.Visible = true;
     }
 
@@ -424,6 +432,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _settingsItem.Dispose();
         _autoStartItem.Dispose();
         _exitItem.Dispose();
+        _countriesItem.Dispose();
         _usReadinessItem.Dispose();
         _japanReadinessItem.Dispose();
         _ukReadinessItem.Dispose();

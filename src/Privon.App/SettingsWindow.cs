@@ -55,7 +55,7 @@ namespace Privon.App;
 /// PNG/ICO resources, never a filesystem path). Purely visual -- no control behavior, no
 /// provisioning/security state logic, and no architectural change to this window.
 /// </summary>
-internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettingsSurface
+internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettingsSurface, ILifetimeSettingsSurface, IConnectionStatusSurface
 {
     // CheckBox/RadioButton/TextBox/Button/ListBox are ambiguous between System.Windows.Controls and
     // System.Windows.Forms in this project (UseWPF + UseWindowsForms both true -- see
@@ -149,8 +149,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
     public SettingsWindow()
     {
         Title = "PRIVON Settings";
-        Width = 420;
-        Height = 480;
+        Width = 440;
+        Height = 560;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = BrandResources.LoadWindowIconImage();
@@ -220,7 +220,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
         _uk = MakeCountryControls("United Kingdom", "UK", "A", on => UkToggleRequested?.Invoke(this, on));
         _br = MakeCountryControls("Brazil", "Brazil", "A", on => BrToggleRequested?.Invoke(this, on));
         _in = MakeCountryControls("India", "India", "An", on => InToggleRequested?.Invoke(this, on));
-        _ca = MakeCountryControls("Canada", "Canada", "An", on => CaToggleRequested?.Invoke(this, on));
+        _ca = MakeCountryControls("Canada", "Canada", "A", on => CaToggleRequested?.Invoke(this, on));
         _au = MakeCountryControls("Australia", "Australia", "An", on => AuToggleRequested?.Invoke(this, on));
 
         // 0.5.0 screen language. Its own names are never translated, so either language can always be found again.
@@ -279,7 +279,7 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
 
         _languageHeader = new TextBlock { Text = "Replacement Language", FontWeight = FontWeights.Bold, Margin = new Thickness(16, 8, 16, 4), Visibility = Visibility.Collapsed };
         _languageBox = new System.Windows.Controls.ComboBox { Margin = new Thickness(16, 0, 16, 4), Visibility = Visibility.Collapsed };
-        foreach (var choice in LanguageChoices) _languageBox.Items.Add(choice.Name);
+        foreach (var choice in LanguageChoices) _languageBox.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = choice.Name });
         // A closed, focused ComboBox changes its selection on the mouse wheel: scrolling the page must not change and save the language.
         _languageBox.PreviewMouseWheel += (_, e) =>
         {
@@ -295,45 +295,77 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
         };
         _languageNote = new TextBlock { Text = "Changes only the labels written in place of protected values. It does not change what is detected.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 8), Visibility = Visibility.Collapsed };
 
-        var panel = new StackPanel();
-        panel.Children.Add(wordmark);
-        panel.Children.Add(_degradedBannerText);
-        panel.Children.Add(_statusText);
-        panel.Children.Add(scopeHeader);
-        panel.Children.Add(_phoneToggle);
-        panel.Children.Add(_emailToggle);
-        panel.Children.Add(_resetProtectionScopeButton);
-        panel.Children.Add(_languageHeader);
-        panel.Children.Add(_languageBox);
-        panel.Children.Add(_languageNote);
-        panel.Children.Add(_screenLanguageHeader);
-        panel.Children.Add(_screenLanguageBox);
-        panel.Children.Add(_countryHeader);
-        panel.Children.Add(_unitedStatesToggle);
-        panel.Children.Add(_unitedStatesNote);
-        panel.Children.Add(_japanToggle);
-        panel.Children.Add(_japanNote);
+        // 0.6.1 -- four groups. The two banners stay above them, in view whichever group is open.
+        var lifetimeNote = new TextBlock { Text = "How long originals and protected copies may remain is set in its own window, which also shows what remains now.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 12, 16, 8) };
+        var lifetimeButton = new System.Windows.Controls.Button { Content = "What remains, and how long...", Margin = new Thickness(16, 0, 16, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
+        lifetimeButton.Click += (_, _) => LifetimeSettingsRequested?.Invoke(this, EventArgs.Empty);
+
+        var protection = new StackPanel();
+        foreach (var child in new UIElement[] { scopeHeader, _phoneToggle, _emailToggle, _resetProtectionScopeButton, _countryHeader, _unitedStatesToggle, _unitedStatesNote, _japanToggle, _japanNote })
+            protection.Children.Add(child);
         foreach (var country in new[] { _uk, _br, _in, _ca, _au })
         {
-            panel.Children.Add(country.Toggle);
-            panel.Children.Add(country.Note);
+            protection.Children.Add(country.Toggle);
+            protection.Children.Add(country.Note);
         }
 
-        panel.Children.Add(exceptionsHeader);
-        panel.Children.Add(typePanel);
-        panel.Children.Add(_valueBox);
-        panel.Children.Add(_addButton);
-        panel.Children.Add(_exceptionList);
-        panel.Children.Add(listButtons);
-        panel.Children.Add(chromeHeader);
-        panel.Children.Add(_chromeStatusText);
-        panel.Children.Add(_chromeSetupButton);
-        panel.Children.Add(_chromeRepairButton);
-        panel.Children.Add(edgeHeader);
-        panel.Children.Add(_edgeStatusText);
-        panel.Children.Add(_edgeSetupButton);
-        panel.Children.Add(_edgeRepairButton);
-        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        foreach (var child in new UIElement[] { exceptionsHeader, typePanel, _valueBox, _addButton, _exceptionList, listButtons })
+            protection.Children.Add(child);
+
+        var lifetime = new StackPanel();
+        lifetime.Children.Add(lifetimeNote);
+        lifetime.Children.Add(lifetimeButton);
+
+        var connections = new StackPanel();
+        foreach (var child in new UIElement[] { chromeHeader, _chromeStatusText, _chromeSetupButton, _chromeRepairButton, edgeHeader, _edgeStatusText, _edgeSetupButton, _edgeRepairButton })
+            connections.Children.Add(child);
+
+        var other = new StackPanel();
+        foreach (var child in new UIElement[] { _languageHeader, _languageBox, _languageNote, _screenLanguageHeader, _screenLanguageBox })
+            other.Children.Add(child);
+
+        var groups = new System.Windows.Controls.TabControl { Margin = new Thickness(8, 4, 8, 8) };
+        foreach (var (header, panel) in new[] { ("Protection", protection), ("Lifetime", lifetime), ("Connections", connections), ("Language & other", other) })
+        {
+            groups.Items.Add(new System.Windows.Controls.TabItem
+            {
+                Header = header,
+                Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            });
+        }
+
+        var top = new StackPanel();
+        top.Children.Add(wordmark);
+        top.Children.Add(_degradedBannerText);
+        top.Children.Add(_statusText);
+        DockPanel.SetDock(top, System.Windows.Controls.Dock.Top);
+        var layout = new DockPanel();
+        layout.Children.Add(top);
+        layout.Children.Add(groups);
+        Content = layout;
+
+        // 0.6.1: the connection status was read when the window was drawn and then stayed, so coming back to the window reads it again. Not on the first
+        // activation: the window was just drawn, and start-up reads the status exactly once.
+        Deactivated += (_, _) => _wasLeft = true;
+        Activated += (_, _) =>
+        {
+            if (!_wasLeft) return;
+            _wasLeft = false;
+            ConnectionStatusRefreshRequested?.Invoke(this, EventArgs.Empty);
+        };
+    }
+
+    private bool _wasLeft;
+
+    public event EventHandler? LifetimeSettingsRequested;
+
+    public event EventHandler? ConnectionStatusRefreshRequested;
+
+    public void RenderConnectionStatus(NativeMessagingRegistrationReadiness chrome, NativeMessagingRegistrationReadiness edge)
+    {
+        RenderChromeSection(chrome);
+        RenderEdgeSection(edge);
+        DrawInLanguage(this);
     }
 
     event EventHandler? ISettingsSurface.Closed
@@ -392,6 +424,8 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
             _emailToggle.IsChecked = state.EmailEnabled;
             var languageVisibility = state.ReplacementLanguage is null ? Visibility.Collapsed : Visibility.Visible;
             _languageHeader.Visibility = _languageBox.Visibility = _languageNote.Visibility = languageVisibility;
+            for (int i = 0; i < LanguageChoices.Length; i++)   // the list's own names follow the screen language ("Korean (default)" stayed English)
+                ((System.Windows.Controls.ComboBoxItem)_languageBox.Items[i]).Content = KoreanText.Show(LanguageChoices[i].Name);
             _languageBox.SelectedIndex = state.ReplacementLanguage is { } language ? Array.FindIndex(LanguageChoices, choice => choice.Language == language) : -1;
             _screenLanguageHeader.Visibility = _screenLanguageBox.Visibility = state.UiLanguage is null ? Visibility.Collapsed : Visibility.Visible;
             _screenLanguageBox.SelectedIndex = state.UiLanguage is { } screen ? (screen == UiLanguage.Korean ? 1 : 0) : -1;
@@ -453,6 +487,9 @@ internal sealed class SettingsWindow : Window, ISettingsSurface, ILanguageSettin
                 break;
             case TextBlock block:
                 block.Text = Draw(element, block.Text);
+                break;
+            case HeaderedContentControl { Header: string header } headed:
+                headed.Header = Draw(element, header);
                 break;
             case System.Windows.Controls.ContentControl { Content: string content } control:
                 control.Content = Draw(element, content);

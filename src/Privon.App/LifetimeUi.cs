@@ -92,6 +92,9 @@ internal sealed class LifetimeUiCoordinator : IDisposable
         if (!_disposed) _tray.ShowNotice(LifetimePresenter.Reminder(kind), warning: true);
     });
 
+    /// <summary>Opens the window, or brings the open one forward (the tray command and the settings window's "Lifetime" group).</summary>
+    public void Open() => OnOpen(this, EventArgs.Empty);
+
     private void OnOpen(object? sender, EventArgs e)
     {
         if (_disposed) return;
