@@ -148,6 +148,45 @@ public sealed class SettingsGroupsTests
     }
 
     [Fact]
+    public void TheCountryEntrySaysWhenOneOfTheFoldedLinesNeedsLookingAt()
+    {
+        Exception? failure = null;
+        var texts = new List<string>();
+        var before = Ui.Language;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Ui.Language = UiLanguage.English;
+                using var tray = new WinFormsTrayIconSurface();
+                var countries = (System.Windows.Forms.ToolStripMenuItem)typeof(WinFormsTrayIconSurface)
+                    .GetField("_countriesItem", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
+
+                tray.SetUkReadiness(new UkReadinessPresentation(UkReadinessKind.EnabledConfigured, "UK", "UK"));
+                texts.Add(countries.Text!);
+                tray.SetAuReadiness(new AuReadinessPresentation(AuReadinessKind.ActivationUnverified, "AU", "AU"));
+                texts.Add(countries.Text!);
+                tray.SetUkReadiness(new UkReadinessPresentation(UkReadinessKind.EnabledConfigured, "UK", "UK"));
+                texts.Add(countries.Text!);   // another line being fine does not take the mark away
+                tray.SetAuReadiness(new AuReadinessPresentation(AuReadinessKind.NotEnabled, "AU", "AU"));
+                texts.Add(countries.Text!);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        bool finished = thread.Join(TimeSpan.FromSeconds(30));
+        Ui.Language = before;
+
+        Assert.True(finished);
+        Assert.Null(failure);
+        Assert.Equal(["Country detection", "Country detection (check)", "Country detection (check)", "Country detection"], texts);
+    }
+
+    [Fact]
     public void TheTrayMenuStartsWithWhatRemains_AndKeepsTheCountryLinesUnderOneEntry()
     {
         Exception? failure = null;

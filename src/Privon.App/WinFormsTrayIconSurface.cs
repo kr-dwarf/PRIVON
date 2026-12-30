@@ -60,6 +60,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
     private readonly ToolStripMenuItem _auReadinessItem;
     // 0.6.1: the seven country lines sit under one entry, so the commands do not move down with every pack that is offered.
     private readonly ToolStripMenuItem _countriesItem = new() { Visible = false };
+    // The lines are folded, so a state that needs looking at is also said on the entry that holds them.
+    private readonly HashSet<ToolStripMenuItem> _needsLook = [];
     private string _usReadinessDetail = string.Empty;
     private bool _disposed;
 
@@ -230,7 +232,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _forgetItem.Text = Ui.T("Forget session values now", "세션 값 지금 지우기");
         _replaceClipboardItem.Text = Ui.T("Replace the clipboard with protected text", "클립보드를 보호본으로 바꾸기");
         _lifetimeItem.Text = Ui.T("What remains, and how long...", "남아 있는 것과 수명...");
-        _countriesItem.Text = Ui.T("Country detection", "국가별 검출");
+        _countriesItem.Text = CountriesText();
         _pauseItem.Text = _paused ? Ui.T("Resume protection", "보호 다시 시작") : Ui.T("Pause protection for 10 minutes", "10분 동안 보호 일시정지");
         _connectionsItem.Text = Ui.T("AI tools and files", "AI 도구·파일");
         _protectedCopyItem.Text = Ui.T("Make a protected copy of a folder...", "폴더의 보호 사본 만들기...");
@@ -239,6 +241,19 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         _settingsItem.Text = Ui.T("Settings...", "설정...");
         _exitItem.Text = Ui.T("Exit", "종료");
         foreach (var (item, line) in _english) SetLine(item, line.Text, line.Detail);
+    }
+
+    private string CountriesText() =>
+        _needsLook.Count == 0 ? Ui.T("Country detection", "국가별 검출") : Ui.T("Country detection (check)", "국가별 검출 (확인 필요)");
+
+    private void ShowCountryLine(ToolStripMenuItem item, bool needsLook)
+    {
+        if (needsLook) _needsLook.Add(item);
+        else _needsLook.Remove(item);
+        item.Visible = true;
+        _countriesItem.Text = CountriesText();
+        _countriesItem.Visible = true;
+        _usReadinessSeparator.Visible = true;
     }
 
     public void SetPaused(bool paused)
@@ -336,9 +351,8 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
 
         SetLine(_usReadinessItem, presentation.MenuText, presentation.Detail);
         _usReadinessDetail = presentation.Detail;
-        _usReadinessItem.Visible = true;
-        _countriesItem.Visible = true;
-        _usReadinessSeparator.Visible = true;
+        ShowCountryLine(_usReadinessItem, presentation.Kind is UsReadinessKind.Unknown or UsReadinessKind.Partial
+            or UsReadinessKind.Unverifiable or UsReadinessKind.Unavailable);
     }
 
     // Japan saved-state line (offered only with a Japan pack). Menu text and tooltip only: no balloon, no click action, no change to the protection tooltip.
@@ -348,9 +362,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ArgumentNullException.ThrowIfNull(presentation);
 
         SetLine(_japanReadinessItem, presentation.MenuText, presentation.Detail);
-        _japanReadinessItem.Visible = true;
-        _countriesItem.Visible = true;
-        _usReadinessSeparator.Visible = true;
+        ShowCountryLine(_japanReadinessItem, presentation.Kind is JapanReadinessKind.ActivationUnverified or JapanReadinessKind.Unknown);
     }
 
     // United Kingdom saved-state line (offered only with a UK pack). Menu text and tooltip only: no balloon, no click action, no change to the protection tooltip.
@@ -360,9 +372,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ArgumentNullException.ThrowIfNull(presentation);
 
         SetLine(_ukReadinessItem, presentation.MenuText, presentation.Detail);
-        _ukReadinessItem.Visible = true;
-        _countriesItem.Visible = true;
-        _usReadinessSeparator.Visible = true;
+        ShowCountryLine(_ukReadinessItem, presentation.Kind is UkReadinessKind.ActivationUnverified or UkReadinessKind.Unknown);
     }
 
     // Brazil saved-state line (offered only with a Brazil pack). Menu text and tooltip only: no balloon, no click action, no change to the protection tooltip.
@@ -372,9 +382,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ArgumentNullException.ThrowIfNull(presentation);
 
         SetLine(_brReadinessItem, presentation.MenuText, presentation.Detail);
-        _brReadinessItem.Visible = true;
-        _countriesItem.Visible = true;
-        _usReadinessSeparator.Visible = true;
+        ShowCountryLine(_brReadinessItem, presentation.Kind is BrReadinessKind.ActivationUnverified or BrReadinessKind.Unknown);
     }
 
     // India saved-state line (offered only with a India pack). Menu text and tooltip only: no balloon, no click action, no change to the protection tooltip.
@@ -384,9 +392,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ArgumentNullException.ThrowIfNull(presentation);
 
         SetLine(_inReadinessItem, presentation.MenuText, presentation.Detail);
-        _inReadinessItem.Visible = true;
-        _countriesItem.Visible = true;
-        _usReadinessSeparator.Visible = true;
+        ShowCountryLine(_inReadinessItem, presentation.Kind is InReadinessKind.ActivationUnverified or InReadinessKind.Unknown);
     }
 
     // Canada saved-state line (offered only with a Canada pack). Menu text and tooltip only: no balloon, no click action, no change to the protection tooltip.
@@ -396,9 +402,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ArgumentNullException.ThrowIfNull(presentation);
 
         SetLine(_caReadinessItem, presentation.MenuText, presentation.Detail);
-        _caReadinessItem.Visible = true;
-        _countriesItem.Visible = true;
-        _usReadinessSeparator.Visible = true;
+        ShowCountryLine(_caReadinessItem, presentation.Kind is CaReadinessKind.ActivationUnverified or CaReadinessKind.Unknown);
     }
 
     // Australia saved-state line (offered only with an Australia pack). Menu text and tooltip only: no balloon, no click action, no change to the protection tooltip.
@@ -408,9 +412,7 @@ internal sealed class WinFormsTrayIconSurface : ITrayIconSurface, IProtectionSta
         ArgumentNullException.ThrowIfNull(presentation);
 
         SetLine(_auReadinessItem, presentation.MenuText, presentation.Detail);
-        _auReadinessItem.Visible = true;
-        _countriesItem.Visible = true;
-        _usReadinessSeparator.Visible = true;
+        ShowCountryLine(_auReadinessItem, presentation.Kind is AuReadinessKind.ActivationUnverified or AuReadinessKind.Unknown);
     }
 
     private void ShowUsReadinessDetail()
