@@ -14,7 +14,7 @@
          this is Microsoft's own first-party package (dotnet/runtime), safer than
          hand-rolled unsafe marshaling of a security-critical primitive. App size: single
          small assembly, DPAPI wrapper only, no transitive dependencies. -->
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
