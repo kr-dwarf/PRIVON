@@ -102,9 +102,9 @@ const quote = (text) => {
 // the "@" setting exists from 2.1.299 on; below it, only the prompt check stands between an "@" file and the model
 const version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(claude, ["--version"], { shell: true }).stdout.toString()).slice(1).map(Number);
 const hasMentionSetting = version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= 299)));
-// Seen: up to 2.1.299 the hook is not given attachments, from 2.1.358 it is. The versions in between have not been tried, so neither answer is expected of them.
+// Seen: up to 2.1.299 the hook is not given attachments; 2.1.352 and 2.1.358 give them. The versions in between have not been tried, so neither answer is expected of them.
 const atLeast = (patch) => version[0] > 2 || (version[0] === 2 && (version[1] > 1 || (version[1] === 1 && version[2] >= patch)));
-const attachmentExpectedToLeak = atLeast(358) ? false : atLeast(300) ? null : true;
+const attachmentExpectedToLeak = atLeast(352) ? false : atLeast(300) ? null : true;
 console.log(`Claude Code ${version.join(".")}, "@" setting ${hasMentionSetting ? "available" : "not available"}`);
 
 // content: a whole user message (text and attachments) given on standard input instead of a prompt argument. marker: what "leaked" looks for.
@@ -230,7 +230,7 @@ for (const [name, options] of [
   ["PowerShell Get-Content (best effort)", { prompt: "print it", tool: powershell, blocks: "tool", extraEnv: usePowerShell }],
   ["Edit a placeholder into a file outside a copy", { prompt: "change it", tool: [readNotes, editNotes], blocks: "tool", watch: "notes.txt", wantChange: false }],
   ["NotebookEdit a placeholder outside a copy", { prompt: "change it", tool: [readBook, editBook], blocks: "tool", watch: "book.ipynb", wantChange: false }],
-  // observed 0.6.1: up to 2.1.299 the hook is not told about an attachment, so its value reaches the model; 2.1.358 passes it and it is blocked.
+  // observed 0.6.1: up to 2.1.299 the hook is not told about an attachment, so its value reaches the model; 2.1.352 and 2.1.358 pass it and it is blocked.
   // The documents say so; a version that behaves differently fails here and the documents have to change with it.
   ["document attached", { content: withDocument, wantLeak: attachmentExpectedToLeak }],
   ["picture attached", { content: withPicture, wantLeak: attachmentExpectedToLeak, marker: PICTURE }],
@@ -258,6 +258,8 @@ if (!controlsSeen) {
 // a scenario that did not reach what it is about proves nothing, so it fails the run too
 const skipped = results.filter((r) => r.unavailable).map((r) => r.name);
 console.log(`not given to the model (n/a): ${skipped.length}${skipped.length ? " -- " + skipped.join("; ") : ""}`);
-// a pinned version has to answer every scenario; only the newest one may leave a tool out
-if (skipped.length && !process.env.CONFORMANCE_MAY_SKIP) process.exit(1);
+// A pinned version has to answer every scenario. Seen: 2.1.352 and 2.1.358 do not give the model NotebookEdit, so from 2.1.352 those scenarios, and
+// no others, may be left out; only the newest version may leave out anything else.
+const knownAbsent = (name) => atLeast(352) && name.includes("NotebookEdit");
+if (skipped.some((name) => !knownAbsent(name)) && !process.env.CONFORMANCE_MAY_SKIP) process.exit(1);
 process.exit(results.some((r) => !r.unavailable && (!passed(r) || !r.meaningful)) ? 1 : 0);

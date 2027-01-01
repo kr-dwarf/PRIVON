@@ -3,7 +3,7 @@
 # Safe means: managed code that never touches the real clipboard, DPAPI, the registry, native hooks,
 # a user profile or a real storage root. The tests that DO touch those (App/Storage/Windows integration and the
 # real-composition classes) are NOT part of this workflow's required checks; see docs/qa-environment.md
-# ("Test tiers") and the workflow "Windows managed tests" (runs on product pull requests and on demand; not required yet) for the middle tier.
+# ("Test tiers") and the workflow "Windows managed tests" (a required check on main since 2027-01-01) for the middle tier.
 name: CI
 
 on:
