@@ -17,10 +17,10 @@
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the Anthropic-signed desktop application (in v0.4.7-beta and earlier only the non-packaged build, so an MSIX installation is not protected there); an original may remain on the clipboard if the protecting write fails.
 - **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule. v0.4.9-beta adds no pack; values written with [no-break spaces or zero-width characters](#no-break-spaces-and-zero-width-characters-v049-beta) are no longer left unread. v0.5.0-beta adds [restore and undo](#restore-undo-and-pause-v050-beta). v0.6.0-beta adds no pack and changes no detection rule; it adds control over [how long original values stay](#how-long-original-values-stay-v060-beta). v0.6.1-beta adds no pack; it adds Korean names and addresses that stand behind a label to the [default categories](#supported-personal-information-categories).
-- **Status:** beta. This document describes the v0.6.1-beta line, a **pre-release**. Until v0.6.1-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.6.0-beta (December 30, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Status:** beta. This document describes the v0.6.1-beta line, published as a **pre-release** on January 1, 2027 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.6.1-beta release line, a
+> 1.0-level stability. This document describes the v0.6.1-beta release line, published as a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
 > v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta, v0.5.1-beta and v0.6.0-beta have already been published on GitHub (see
@@ -890,7 +890,7 @@ signing, and this release line has no automatic updater.)
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
 
-> **v0.6.1-beta verification status: partial — a pre-release, the release gate is not complete.** The product source differs from the QA candidate `061co1` (`69225c9`) only in the Claude Code connect screen's sentence about attachments; tests and documents also changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions, and the tests that use the real clipboard also ran on disposable runners.
+> **v0.6.1-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `8f84e0d94987117df018f72aefaaf081540354f6` (pull request #51); its product source differs from the QA candidate `061co1` (`69225c9`) only in the Claude Code connect screen's sentence about attachments; tests and documents also changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions, and the tests that use the real clipboard also ran on disposable runners.
 > Isolated QA of the candidate on one computer, with synthetic values and the ChatGPT desktop app as the target: labelled Korean names and addresses, an e-mail address with a phone number after it, the Brazil, India and Canada packs on and off, an upgrade from v0.6.0-beta with the United Kingdom and Australia packs on, the Settings and tray screens, restoring one answer, and the five web addresses with an unpublished copy of the extension.
 > **Not verified:** the published ZIP itself on a real device, the new connect screen on a device, Claude Desktop, a Claude Code session with a real account, the published extension and signed-in sites, the paste check on the AI sites, how long values stay on a device with this code, protection speed compared with v0.6.0-beta, exit during processing and Windows 10. On the QA computer the working set was about 150 MB (v0.6.0-beta about 146 MB); the cause is not established (see [release-gate.md](docs/release-gate.md)).
 
@@ -1170,6 +1170,18 @@ mean "works perfectly in every environment."
   ZIP itself on a real device, a remote disconnect, logoff and the session limits, the paste check on the AI sites, the
   Chrome web path and Windows 10) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
 <!-- PROVENANCE_CHECKED 2026-12-30: the v0.6.0-beta values above were compared with the public GitHub Release (publication time, prerelease), the tag (commit 3b663c3) and a fresh download of the release ZIP (69,972,107 bytes, SHA-256 72d61443...a9f1) against the .sha256 asset content. -->
+
+**v0.6.1-beta**
+
+- Published on GitHub Releases as a pre-release on January 1, 2027 (KST) (2027-01-01T09:32:48Z):
+  <https://github.com/kr-dwarf/PRIVON/releases/tag/v0.6.1-beta>
+- Tagged commit: `8f84e0d94987117df018f72aefaaf081540354f6` (a `main` commit)
+- Release ZIP `PRIVON-0.6.1-beta-win-x64.zip` (69,975,875 bytes) SHA-256:
+  `8c60ef0a3367510d6a497a3453c6dd7f5cb0c9b6f59c9d1ced2b818c980d4cfe`
+- The release was not marked as passing the full release gate. The open and unverified items (including the published
+  ZIP itself and the new connect screen on a real device, Claude Desktop, the paste check on the AI sites, the web path with
+  the published extension and Windows 10) are listed in the release notes and in [docs/release-gate.md](docs/release-gate.md).
+<!-- PROVENANCE_CHECKED 2027-01-01: the v0.6.1-beta values above were compared with the public GitHub Release read without sign-in (publication time, prerelease, asset sizes and the digests GitHub reports) and with the tag (commit 8f84e0d). The ZIP was not downloaded again. -->
 
 **v0.4.8-beta**
 
