@@ -1216,7 +1216,7 @@ CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub diges
 
 0.6.1의 착수 기준선과 범위는 [`plans/privon-0.6.1-wp-b.md`](plans/privon-0.6.1-wp-b.md)에 둔다.
 
-## 0.6.1 개발 기록 (WP B — 격리 QA 061co1 검증 범위 한정 PASS, 병합됨·공개 전)
+## 0.6.1 개발 기록 (WP B — 격리 QA 061co1 검증 범위 한정 PASS, 0.6.1-beta 공개)
 
 ### B1 — CI와 간헐 실패
 - `SingleInstanceGuardTests.TryAcquire_AfterAbandonment…`: **시험 경합.** `Thread.Join`은 OS 스레드가 끝나기 전에 돌아올 수 있고, 그동안 0초 대기는 잠금이 아직 잡혀 있다고 본다. 합성 재현에서 2,589회 중 4회. 시험이 상한을 두고 다시 시도하게 했다. 제품 불변.
@@ -1328,10 +1328,10 @@ CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub diges
 
 ### 최종 배포 전 확인 (Controller 2026-12-31)
 배포 파일은 `061co1`이 아니라 병합된 `main` commit에서 새로 만든다. 그 commit과 파일로 아래를 확인하기 전에는 공개하지 않는다.
-- [ ] 그 commit의 T1이 통과했고, 연결 화면 문구 시험(`The_connect_question_names_the_one_version_seen_to_check_attachments_…`)과 약한 이름·주소의 설정 우선 시험 3건이 실행됐다.
-- [ ] 패키지의 `PRIVON.exe`에 새 문장(영어·한국어)이 들어 있고 "pasted attachments"가 없다.
-- [ ] 연결 화면이 화면 안에 다 보인다(격리 계정, 설정 폴더는 시험 폴더, **아니요**로 닫는다). `061co1`에서는 확인할 수 없다.
-- [ ] 릴리스 노트가 첨부 지원 범위, 시험한 Claude Code 버전 네 개, 폭 0 문자 사례를 그대로 적는다.
+- [x] 그 commit의 T1이 통과했고, 연결 화면 문구 시험(`The_connect_question_names_the_one_version_seen_to_check_attachments_…`)과 약한 이름·주소의 설정 우선 시험 3건이 실행됐다.
+- [x] 패키지의 `PRIVON.exe`에 새 문장(영어·한국어)이 들어 있고 "pasted attachments"가 없다.
+- [ ] 연결 화면이 화면 안에 다 보인다(격리 계정, 설정 폴더는 시험 폴더, **아니요**로 닫는다). `061co1`에서는 확인할 수 없다. **확인하지 않음(`NOT_RUN`): Controller가 2027-01-01 "확인 없이 공개"로 면제.**
+- [x] 릴리스 노트가 첨부 지원 범위, 시험한 Claude Code 버전 네 개, 폭 0 문자 사례를 그대로 적는다.
 
 공개된 [0.5.1](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.5.1-beta)·[0.6.0](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.6.0-beta) 릴리스 노트는 Controller 승인으로 2026-12-31에 본문을 정정 게시했다(태그·자산·해시 불변, 로그인 없는 조회로 확인). 검증 범위를 넘던 주장(첨부, Claude Code 버전, 수명, 복원 시간)과 공개 뒤 발견 사항, 폭 0 문자 사례를 넣었다.
 
@@ -1339,6 +1339,12 @@ CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub diges
 - 병합: Controller 승인으로 PR #50(head `0e47173`) → main `d6fd9cb080d0e6f2ed5e9c793ab7426b165f4bad`(트리 = 승인 head). main의 CI·관리 시험(T1 App 3,084 + 격리 23, Storage 147, Japan 480, U.S. 1,149)·CodeQL 성공.
 - `d6fd9cb`에서 만든 확인용 패키지는 QA 후보와 12파일 중 `PRIVON.exe`만 달랐고, 그 안에서도 PRIVON 어셈블리만 달랐다. 연결 화면의 새 문장(영어·한국어)이 들어 있고 "pasted attachments"는 없었다.
 - 패키지 대상 버전 표기는 `0.6.1-beta`. README 두 언어를 이 버전에 맞췄다. 배포 파일은 이 문서를 병합한 `main` commit에서 다시 만든다. 공개 승인 전이며, 위 `NOT_RUN`·OPEN·HOLD는 그대로다.
+
+### 0.6.1-beta 공개 (2027-01-01)
+- 문서 PR #51 → `8f84e0d94987117df018f72aefaaf081540354f6`(main CI·관리 시험·CodeQL 성공). `d6fd9cb`와는 문서 3개만 다르다.
+- Controller 공개 승인(연결 화면 실화면 확인 면제). [v0.6.1-beta](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.6.1-beta) pre-release, 2027-01-01T09:32:48Z, tag → `8f84e0d`. ZIP 69,975,875 bytes, SHA-256 `8c60ef0a3367510d6a497a3453c6dd7f5cb0c9b6f59c9d1ced2b818c980d4cfe`, ProductVersion `0.6.1-beta+8f84e0d…`, 12개 파일(QA 후보 `061co1`과 `PRIVON.exe`만 다름). 로그인 없는 조회로 자산 digest·본문·태그를 대조했고 ZIP을 다시 내려받지는 않았다.
+- 확장 0.3.3·0.5.1은 게시하지 않았다. 게시 확장 0.3.2와의 웹 복사 한계는 남는다.
+- 공개 ZIP의 실기기 실행과 연결 화면 실화면은 `NOT_RUN`. 위의 미검증 항목과 OPEN/HOLD는 유지한다.
 
 ### 의존성 갱신 제안
 - [#14](https://github.com/kr-dwarf/PRIVON/pull/14) `ProtectedData` 9.0.0→11.0.1: **보류.** 실행 파일에 들어가는 런타임 구성요소 변경이라 T1과 실기기 확인이 필요하다.
