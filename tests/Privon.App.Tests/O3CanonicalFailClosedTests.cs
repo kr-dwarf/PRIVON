@@ -71,10 +71,9 @@ public sealed class O3CanonicalFailClosedTests
         var tracker = new ClipboardProtectionStatusTracker(scanWatchdog: Timeout.InfiniteTimeSpan);
         var gate = new ClipboardOperationGate();
         var processor = Processor(pipeline, settings);
-        var handoff = new FakeClipboardComposerVerificationHandoff();
         var coordinator = new ClipboardPrivacyCoordinator(
-            read, target, processor, write, lifecycle, new ClipboardDecisionSessionPublisher(lifecycle), gate, handoff,
-            new FakeClipboardComposerVerificationInvalidation(), stopTimeoutOverride: null, diagnostics: tracker, retryDelay: new FakeClipboardRetryDelay());
+            read, target, processor, write, lifecycle, new ClipboardDecisionSessionPublisher(lifecycle), gate, 
+            stopTimeoutOverride: null, diagnostics: tracker, retryDelay: new FakeClipboardRetryDelay());
         coordinator.Start();
         try
         {
@@ -90,7 +89,7 @@ public sealed class O3CanonicalFailClosedTests
 
             if (lifecycle.GetActiveScope() is { } scope)
             {
-                var resolver = new ClipboardDecisionActionResolver(gate, lifecycle, target, read, write, processor, handoff, diagnostics: tracker);
+                var resolver = new ClipboardDecisionActionResolver(gate, lifecycle, target, read, write, processor, diagnostics: tracker);
                 foreach (var item in scope.Items)
                     outcome = (await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect)).Outcome;
                 afterProtectAll = tracker.Current;

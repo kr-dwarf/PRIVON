@@ -38,7 +38,7 @@ public sealed class ShippedProtectionWarningTests : IDisposable
         string root = Path.Combine(Path.GetTempPath(), "ShippedProtectionWarning", Guid.NewGuid().ToString("N"));
         _roots.Add(root);
         var composition = new PrivonAppComposition(
-            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor());
+            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor());
         _disposables.Add(composition);
         composition.Start();
         return composition;
@@ -463,8 +463,8 @@ public sealed class ShippedProtectionWarningTests : IDisposable
             Lifecycle = new ClipboardDecisionScopeLifecycle();
             Coordinator = new ClipboardPrivacyCoordinator(
                 Read, Target, new ClipboardPrivacyProcessor(DetectionPipeline.CreateDefault, new FakeTrustExceptionProvider()), Write, Lifecycle,
-                new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(), new FakeClipboardComposerVerificationHandoff(),
-                new FakeClipboardComposerVerificationInvalidation(), diagnostics: Tracker, foregroundTrigger: Foreground);
+                new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(), 
+                diagnostics: Tracker, foregroundTrigger: Foreground);
             // Subscribed after the tray: handlers run in order on the reporting thread, so by the time this one runs the tray has rendered the result and
             // started any balloon timer. The status counter alone is updated before that, and a test waiting on it could fire the timers too early.
             Tracker.Changed += (_, _) => Volatile.Write(ref _shown, Tracker.Current.CompletedAttempts);

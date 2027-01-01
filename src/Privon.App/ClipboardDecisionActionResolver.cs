@@ -106,27 +106,6 @@ namespace Privon.App;
 /// this type performs. A "verified rewrite" here means only "the guarded write's own read-back
 /// verification succeeded" (see <see cref="ClipboardWriteResultClassifier"/>'s own doc).
 ///
-/// COMPOSER_VERIFICATION_HANDOFF (Phase 3C STEP33 audit, implemented Phase 3C STEP34): exactly one
-/// <see cref="IClipboardComposerVerificationHandoff.Publish"/> call, gated on the SAME final
-/// <see cref="IClipboardDecisionScopeLifecycle.IsActive"/> check that already decides
-/// <see cref="ClipboardDecisionActionOutcome.Applied"/> vs. <see cref="ClipboardDecisionActionOutcome.Stale"/>
-/// after <see cref="ClipboardDecisionScope.CommitResolved"/> -- never earlier (before the write,
-/// before the commit) and never on any path that does not reach
-/// <c>Applied(clipboardMutated: true, scopeCommitted: true)</c> (a physically-mutated-but-superseded
-/// attempt -- <c>Stale(clipboardMutated: true)</c> -- never publishes; STALE_OBJECT_MUTATION_POLICY
-/// still applies). Uses this exact attempt's own already-captured <c>target</c>/<c>replacementText</c>
-/// locals (no fresh capture, no recomputation) and <see cref="ClipboardDecisionScope.Generation"/>
-/// (never a fresh <see cref="IClipboardDecisionScopeLifecycle.CurrentGeneration"/> read -- see that
-/// property's own doc for the TOCTOU proof). The returned <c>bool</c> is deliberately discarded --
-/// no retry, no rollback of the already-committed scope/grants -- exactly mirroring
-/// <see cref="ClipboardPrivacyCoordinator"/>'s own identical WRITE_HANDOFF precedent for the same
-/// interface. An unexpected exception from <c>Publish</c> is never locally caught -- it falls
-/// through to this method's own outer <c>catch</c>, reported as
-/// <see cref="ClipboardDecisionActionOutcome.Failed"/> with <c>ClipboardMutated</c> still
-/// <see langword="true"/>, exactly like any other unexpected failure discovered after a confirmed
-/// external write (ERROR_BOUNDARY, above) -- never re-interpreted as success, never rolling back the
-/// scope's already-committed resolution state or minted grants.
-///
 /// DECISION_TERMINAL_STATUS (PRIVON 0.4.0): the coordinator reports a pending decision as DecisionPending and then never hears of it again, so
 /// the opt-in <see cref="ClipboardProtectionStatusTracker"/> would keep describing a decision that is no longer pending. When this attempt
 /// ENDS with a fact the tracker already classifies, it is reported once through the SAME <see cref="IClipboardDiagnosticRecorder"/> event the
@@ -145,14 +124,11 @@ namespace Privon.App;
 /// Enter / Space addressed to the button raised the click (a MANUAL decision: it restores no target, claims none, and is not proof that a person pressed
 /// the key). The attempt then accepts the context if, additionally, (c) the FRESH capture is PRIVON's own process. Nothing else changes: the fresh
 /// capture still happens, a different app in the foreground is still refused, the Windows layer still verifies the foreground mechanically against the
-/// fresh capture before every read and write, and the revision, whole-plan and scope checks are unchanged. The composer verification is handed the
-/// supported target ONLY for the original-target basis; a manual decision hands it none. A Web target is never carved out, and this is not an approval to
+/// fresh capture before every read and write, and the revision, whole-plan and scope checks are unchanged. A Web target is never carved out, and this is not an approval to
 /// send and not a way around any other policy.
 ///
 /// OUT OF SCOPE for this STEP (deliberately not implemented anywhere near this type): Send-intent
-/// interception, grant consumption/removal, the actual composer read-back itself (performed later,
-/// on user trigger, by <see cref="ClipboardComposerVerifier.VerifyAsync"/> -- this type only
-/// publishes the pending identity, never reads the composer), persisted trust/exception Storage
+/// interception, grant consumption/removal, composer read-back (the product does not read a composer), persisted trust/exception Storage
 /// mutation, Level3 acknowledgment/second-confirmation UI, any WPF dialog/tray UI, the Windows
 /// session-lock observer, and response de-alias restoration.
 /// </summary>
@@ -164,7 +140,6 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
     private readonly IClipboardReadTransport _readTransport;
     private readonly IClipboardWriteTransport _writeTransport;
     private readonly ClipboardPrivacyProcessor _processor;
-    private readonly IClipboardComposerVerificationHandoff _verificationHandoff;
     private readonly IWebClipboardAuthorizationSource? _webAuthorizationSource;
     private readonly IClipboardDiagnosticRecorder _diagnostics;
 
@@ -175,7 +150,6 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
         IClipboardReadTransport readTransport,
         IClipboardWriteTransport writeTransport,
         ClipboardPrivacyProcessor processor,
-        IClipboardComposerVerificationHandoff verificationHandoff,
         IWebClipboardAuthorizationSource? webAuthorizationSource = null,
         IClipboardDiagnosticRecorder? diagnostics = null)
     {
@@ -185,14 +159,12 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
         ArgumentNullException.ThrowIfNull(readTransport);
         ArgumentNullException.ThrowIfNull(writeTransport);
         ArgumentNullException.ThrowIfNull(processor);
-        ArgumentNullException.ThrowIfNull(verificationHandoff);
         _operationGate = operationGate;
         _lifecycle = lifecycle;
         _targetCapture = targetCapture;
         _readTransport = readTransport;
         _writeTransport = writeTransport;
         _processor = processor;
-        _verificationHandoff = verificationHandoff;
         // Gate 031F5C -- optional, trailing, PRODUCTION_DEFAULT null: PrivonAppComposition passes
         // nothing, so every Web decision action fails closed to Stale() before Phase E ships a
         // concrete IWebClipboardAuthorizationSource. See ClipboardAuthorizationRouter's own doc.
@@ -233,7 +205,7 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
 
             // I-L. FRESH_TARGET, FRESH_GUARDED_READ, POST_READ_ACTIVE_CHECK, REVISION_REVALIDATION -- shared with ProtectWholeCopyAsync (below).
             if (await ReadTheDecidedCopyAsync(scope, promptContext).ConfigureAwait(false) is not { } copy) return ClipboardDecisionActionResult.Stale();
-            var (target, handoffTarget, authorization, freshness, snapshot, currentStamp) = copy;
+            var (target, authorization, freshness, snapshot, currentStamp) = copy;
 
             // M. SINGLE_EVALUATION_PROOF -- exactly one real current privacy evaluation, reusing
             // the same internal seam ClipboardPrivacyProcessor.Process itself calls.
@@ -345,9 +317,6 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             // retry, no rollback of the already-committed scope/grants.
             if (_lifecycle.IsActive(scope))
             {
-                if (authorization.Kind != ClipboardAuthorizationKind.WebTarget && handoffTarget is { } verifyAgainst)
-                    _ = _verificationHandoff.Publish(verifyAgainst, replacementText, scope.Generation);
-
                 // DECISION_TERMINAL_STATUS -- the rewrite was verified in place and committed. It is a Success only when nothing the user decided on was
                 // kept as the original: a kept item is still in the text, so that rewrite is not a protection of the whole.
                 ReportTerminal(scope, AnyItemKeptAsOriginal(scope)
@@ -432,12 +401,10 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             // verifier is NEVER passed in or reused here -- the router is asked again, fresh.
             var target = _targetCapture.Capture();
             var authorization = await ClipboardAuthorizationRouter.AuthorizeAsync(target, _webAuthorizationSource).ConfigureAwait(false);
-            ForegroundTargetSnapshot? handoffTarget = target;   // the target the composer verification is told about (none for a manual decision)
             if (authorization.Kind == ClipboardAuthorizationKind.Outside)
             {
                 // PROMPT_FOREGROUND_CARVE_OUT: see this type's class doc. Every condition below must hold; any other outside target stays Stale.
                 if (!TryAuthorizeFromOwnPrompt(promptContext, target, out authorization)) return null;
-                handoffTarget = promptContext!.Basis == DecisionPromptAuthorityBasis.PreviousAppWasOriginalTarget ? promptContext.OriginalTarget : null;
             }
 
             IClipboardAuthorizationFreshness? freshness =
@@ -456,11 +423,11 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             var currentStamp = scope.ObserveCurrent(snapshot.Text);
             if (!currentStamp.Matches(scope.InitialStamp)) return null;
 
-            return new DecidedCopy(target, handoffTarget, authorization, freshness, snapshot, currentStamp);
+            return new DecidedCopy(target, authorization, freshness, snapshot, currentStamp);
     }
 
     private readonly record struct DecidedCopy(
-        ForegroundTargetSnapshot Target, ForegroundTargetSnapshot? HandoffTarget, ClipboardAuthorization Authorization, IClipboardAuthorizationFreshness? Freshness,
+        ForegroundTargetSnapshot Target, ClipboardAuthorization Authorization, IClipboardAuthorizationFreshness? Freshness,
         ClipboardTextSnapshot Snapshot, Privon.Core.RevisionStamp Stamp);
 
     /// <summary>
@@ -478,7 +445,7 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
         {
             if (!scope.WholeCopy || scope.Committed || !_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale();
             if (await ReadTheDecidedCopyAsync(scope, promptContext).ConfigureAwait(false) is not { } copy) return ClipboardDecisionActionResult.Stale();
-            var (target, handoffTarget, authorization, freshness, snapshot, _) = copy;
+            var (target, authorization, freshness, snapshot, _) = copy;
 
             if (!snapshot.HasReliableSequence)
             {
@@ -506,8 +473,6 @@ internal sealed class ClipboardDecisionActionResolver : IClipboardDecisionResolv
             scope.CommitWholeCopy();
             if (!_lifecycle.IsActive(scope)) return ClipboardDecisionActionResult.Stale(clipboardMutated: true);
 
-            if (authorization.Kind != ClipboardAuthorizationKind.WebTarget && handoffTarget is { } verifyAgainst)
-                _ = _verificationHandoff.Publish(verifyAgainst, plan.ReplacementText, scope.Generation);
             ReportTerminal(scope, ClipboardDiagnosticTerminalReason.Success);
             return ClipboardDecisionActionResult.Applied(clipboardMutated: true, scopeCommitted: true);
         }

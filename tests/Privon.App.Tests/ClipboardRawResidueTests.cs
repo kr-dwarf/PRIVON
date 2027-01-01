@@ -92,10 +92,9 @@ public sealed class ClipboardRawResidueTests : IDisposable
             Tracker = new ClipboardProtectionStatusTracker(scanWatchdog: Timeout.InfiniteTimeSpan);
             Gated = write ?? new GatedWrite();
             Processor = new ClipboardPrivacyProcessor(source, new FakeTrustExceptionProvider());
-            Handoff = new FakeClipboardComposerVerificationHandoff();
             Coordinator = new ClipboardPrivacyCoordinator(
                 Read, Target, legacyDecisionFlow ? new PreRevisionClipboardProcessor(Processor) : Processor, writeOverride ?? Gated, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(),
-                Handoff, new FakeClipboardComposerVerificationInvalidation(), diagnostics: Tracker, foregroundTrigger: Foreground);
+                diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
         }
 
@@ -103,7 +102,6 @@ public sealed class ClipboardRawResidueTests : IDisposable
         public FakeForegroundTargetCapture Target { get; } = new();
         public FakeClipboardForegroundTrigger Foreground { get; } = new();
         public GatedWrite Gated { get; }
-        public FakeClipboardComposerVerificationHandoff Handoff { get; }
         public ClipboardDecisionScopeLifecycle Lifecycle { get; }
         public ClipboardProtectionStatusTracker Tracker { get; }
         public ClipboardPrivacyProcessor Processor { get; }
@@ -170,7 +168,6 @@ public sealed class ClipboardRawResidueTests : IDisposable
         Assert.True(status.UnresolvedFailure);
         Assert.True(status.UnprotectedTextMayRemain);                       // the raw text is still there, and the status says so
         Assert.False(status.ClaimsProtected);
-        Assert.Equal(0, rig.Handoff.CallCount);                              // a protected text was never promised to the composer check
     }
 
     public static TheoryData<ClipboardWriteOutcome> MutatedButNotVerified => new()
@@ -191,7 +188,6 @@ public sealed class ClipboardRawResidueTests : IDisposable
         Assert.Equal(ProtectionState.Limited, status.State);
         Assert.True(status.UnprotectedTextMayRemain);
         Assert.False(status.ClaimsProtected);
-        Assert.Equal(0, rig.Handoff.CallCount);
     }
 
     [Fact]
@@ -204,7 +200,6 @@ public sealed class ClipboardRawResidueTests : IDisposable
 
         Assert.NotEqual(ProtectionState.Verified, status.State);
         Assert.False(status.ClaimsProtected);
-        Assert.Equal(0, rig.Handoff.CallCount);
     }
 
     [Fact]
@@ -216,7 +211,6 @@ public sealed class ClipboardRawResidueTests : IDisposable
 
         Assert.Equal(ProtectionState.Error, status.State);
         Assert.True(status.UnprotectedTextMayRemain);
-        Assert.Equal(0, rig.Handoff.CallCount);
     }
 
     [Fact]
@@ -228,8 +222,6 @@ public sealed class ClipboardRawResidueTests : IDisposable
 
         Assert.Equal(ProtectionState.Verified, status.State);
         Assert.False(status.UnresolvedFailure);
-        Assert.Equal(1, rig.Handoff.CallCount);
-        Assert.DoesNotContain("010-1234-5678", rig.Handoff.ReceivedExpectedProtectedTexts[0]);     // what is promised is the protected text, not the original
     }
 
     // ===== 2. the rewrite cannot even be built =================================================================================
@@ -262,7 +254,6 @@ public sealed class ClipboardRawResidueTests : IDisposable
         Assert.Equal(ProtectionState.Error, status.State);
         Assert.True(status.UnprotectedTextMayRemain);
         Assert.Equal(0, rig.Gated.CallCount);                                // a failed rewrite never reaches the clipboard
-        Assert.Equal(0, rig.Handoff.CallCount);
     }
 
     // ===== 3. the clipboard changes under us: nothing old is written over new content ==========================================
@@ -456,7 +447,7 @@ public sealed class ClipboardRawResidueTests : IDisposable
         var resolverWrite = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Failure(ClipboardWriteOutcome.ReadBackMismatch, mutated: true) };
         var read = new FakeClipboardReadTransport { NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, UsSsn)) };
         var resolver = new ClipboardDecisionActionResolver(
-            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, read, resolverWrite, rig.Processor, new FakeClipboardComposerVerificationHandoff());
+            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, read, resolverWrite, rig.Processor);
 
         var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
 

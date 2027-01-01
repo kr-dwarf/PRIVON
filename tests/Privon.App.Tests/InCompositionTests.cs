@@ -34,7 +34,7 @@ public sealed class InCompositionTests : IDisposable
         var br = BrGatedOptInOwner.CreateProduction(store, us, jp, uk);
         var india = withIn ? InGatedOptInOwner.CreateProduction(store, us, jp, uk, br) : null;
         var composition = new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: us, jpGatedOwner: jp, ukGatedOwner: uk, brGatedOwner: br, inGatedOwner: india);
         _disposables.Add(composition);
         return composition;
@@ -82,10 +82,10 @@ public sealed class InCompositionTests : IDisposable
         _disposables.Add(us);
 
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: us, jpGatedOwner: jp, ukGatedOwner: uk, inGatedOwner: india));
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, inGatedOwner: india));
     }
 }

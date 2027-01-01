@@ -94,7 +94,8 @@ public sealed class EmailDetector : IDetector
         if (m.Index > 0 && IsLocalPartAdjacent(normalizedText[m.Index - 1])) return false;
 
         int endIndex = m.Index + m.Length;
-        if (endIndex < normalizedText.Length && IsDomainAdjacent(normalizedText[endIndex])) return false;
+        // 0.6.1: a Korean phone number written right after the address is not part of it. Both are read; before, the address was dropped and stayed in clear.
+        if (endIndex < normalizedText.Length && IsDomainAdjacent(normalizedText[endIndex]) && !PhoneDetector.BeginsAt(normalizedText, endIndex)) return false;
 
         return true;
     }

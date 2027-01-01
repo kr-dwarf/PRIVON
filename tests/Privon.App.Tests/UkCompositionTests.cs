@@ -30,7 +30,7 @@ public sealed class UkCompositionTests : IDisposable
         jp = JpGatedOptInOwner.CreateProduction(store, us);
         var uk = withUk ? UkGatedOptInOwner.CreateProduction(store, us, jp) : null;
         var composition = new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: us, jpGatedOwner: jp, ukGatedOwner: uk);
         _disposables.Add(composition);
         return composition;
@@ -75,10 +75,10 @@ public sealed class UkCompositionTests : IDisposable
         _disposables.Add(us);
 
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: us, ukGatedOwner: uk));
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, ukGatedOwner: uk));
     }
 }

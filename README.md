@@ -175,6 +175,24 @@ v0.4.5-beta adds a sixth,
 v0.4.6-beta adds a seventh,
 [Australia](#australia-personal-information-detection-optional-off-by-default).
 
+> **Changes in the 0.6.1 development version (not released).** The published v0.6.0-beta does not have them.
+>
+> - **Korean names and addresses behind a label.** Only what stands after a label such as `이름: …`, `성함: …`, `예약자: …` or `주소: …` is
+>   read. A name behind `:`, `=` or a bracketed label, and an address that names a province, city or district, are protected at once. A weaker
+>   form asks first: a label followed only by a blank, a tab, a table cell or a line break (`성함 …`, `| 이름 | … |`), a sentence such as
+>   `이름은 …입니다`, or an address that gives only a road and number. A label such as `성함` or `예약자` followed by a name and a phone number
+>   is protected at once. **Where the same copy holds something else that is protected at once** (a phone number, an e-mail address), a
+>   weakly labelled name or address is protected with it instead of being asked about, so that nothing waits for the answer.
+> - **What these two do not read.** A name or address with no label, a name inside a longer sentence, and a region with no number. Names are
+>   judged by a closed list of family names and a list of excluded words, so a rare family name or a foreign name is missed and an ordinary
+>   word can be read as a name. In a list after one label, only further full names of three or more characters are read (a new line needs a
+>   list mark). After an address, building, floor, unit, `101-1203` and bracketed parts are read; other text (a gate, a landmark, a note)
+>   stays as it is, so check the result before you send it.
+> - An e-mail address with a phone number written right after it (`a@example.com010-…`) is read as both. Until now the address stayed in clear.
+> - A value holding a soft hyphen (U+00AD) or a word joiner (U+2060) is read.
+> - The Settings window has four tabs (**Protection / Lifetime / Connections / Language & other**); the tray menu starts with **What remains,
+>   and how long…** and folds the country status lines under **Country detection**, marked **(check)** when one of them needs looking at.
+
 > Even for these categories, detection can miss or misjudge values depending on context.
 > PRIVON does not aim for "perfect detection" — please also read
 > [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee)
@@ -238,8 +256,9 @@ live:
 - If PRIVON's encrypted local storage is currently unavailable, Settings honestly shows
   this degraded state rather than silently pretending your changes were saved
 
-Not yet live: outside the optional country packs, Name, Address, and Company have no working
-detector, so they have no Settings control of their own. Settings has
+Not yet live: in v0.6.0-beta, outside the optional country packs, Name, Address, and Company have no working
+detector (the 0.6.1 development version adds only labelled Korean names and addresses, with no switch of their own),
+so they have no Settings control of their own. Settings has
 no Undo/Restore for a change you already made; a reset restores defaults, it does not step
 back through history.
 
@@ -265,7 +284,7 @@ adds commands to the tray menu. The full rules are in [docs/restoration.md](docs
   somewhere cannot be undone. Bringing a supported AI app to the front protects it again; pasting at
   once, before that happens, sends the original.
 - **Protect the copied text** — adds a name or an address you copied (one line) for this session, for
-  values no detector reads, such as Korean names.
+  values no detector reads, such as a name with no label.
 - **Pause protection for 10 minutes** — nothing is checked while paused; the tray says so.
 - Original values are kept in memory only. They are never written to disk, a log or a notification.
 
@@ -280,9 +299,13 @@ v0.5.1-beta adds three ways to use PRIVON besides the clipboard, under
   Highest-sensitivity values and values inside links stay placeholders unless you tick them.
 - **Claude Code connection** (2.1.299 or later) — official hooks meant to block prompts, `@` files and the Read, Grep, Write and Edit
   tools when a value would be exposed. **Not protected:** output of shell commands, MCP and web tools, skills that run commands, and files
-  Claude Code loads by itself. **Tried** only with a test version of the hook (not the shipped `PRIVON.exe`), real Claude Code and a
-  stand-in model on a build server: prompts, `@` files, Read, Grep, writing a placeholder, one shell command and a failing hook. Edit,
-  NotebookEdit, MultiEdit, PowerShell and attachments have not been tried with Claude Code.
+  Claude Code loads by itself. **Attachments:** Claude Code 2.1.295, 2.1.296 and 2.1.299 did not show the hook documents or pictures
+  attached to a message sent by a program, so their values reached the model request while connected. **2.1.358 is the only version seen
+  to show them and have them blocked.** With any other version, and for anything pasted into the interactive screen, attachments are not
+  guaranteed to be checked: do not rely on the connection for them. **Tried** only with a test version of the hook
+  (not the shipped `PRIVON.exe`), real Claude Code and a stand-in model on a build server: prompts, `@` files, Read, Grep, writing a
+  placeholder, Edit, NotebookEdit (up to 2.1.299), one command each in Bash and PowerShell, attachments and a failing hook. MultiEdit
+  has not been tried.
 - **Chrome paste check** (extension option, off by default, **experimental, not available yet**) — meant to allow a paste on a supported
   site only when PRIVON has checked that text. It needs extension 0.5.1, which is **not published**; the store extension does not have it.
   Tried only on a local test page, not on the AI sites themselves; do not rely on it.
@@ -318,8 +341,10 @@ Text copied from web pages and documents often holds no-break spaces. v0.4.8-bet
 written with them in the clear (names, identifiers and account numbers in the country packs, and some shared
 patterns). From v0.4.9-beta they are read like ordinary spaces. v0.4.8-beta and earlier could also miss a value with
 a zero-width character inside it in the U.S., U.K., Brazil, India, Canada and Australia packs; from v0.4.9-beta those
-packs read through it, as the other detectors do. Other invisible characters (a soft hyphen, a word joiner) are not
-removed by any detector.
+packs read through it, as the other detectors do. Up to v0.6.0-beta, other invisible characters (a soft hyphen, a word
+joiner) are not removed by any detector; the 0.6.1 development version (not released) reads through those two as well.
+**One case is still missed, in every version so far:** a zero-width character between a digit and the value right after
+it (`1`, zero-width space, `900101-…`) can make the value be read as part of a longer number and left as it is.
 
 ### U.S. personal information detection (optional, off by default)
 
@@ -644,9 +669,9 @@ PRIVON does not claim or guarantee any of the following:
 - That pasted content in the ChatGPT composer definitely matches the protected clipboard
   text. An internal capability exists to verify that the Windows clipboard write itself
   succeeded and can be read back correctly — but that is a narrower guarantee than
-  confirming what ultimately ends up in the ChatGPT composer after a manual paste. That
-  broader composer-verification capability exists internally but is **not** exposed as a
-  public feature.
+  confirming what ultimately ends up in the ChatGPT composer after a manual paste. PRIVON
+  does not read a composer; an unused internal comparison that earlier versions carried was
+  removed in the 0.6.1 development line.
 - That automatic Level 3 protection always completes. If the automatic write fails, no
   protected text is claimed: the tray status shows "PRIVON — Protection not fully
   confirmed" or "PRIVON — Protection unconfirmed, original may remain", and the original

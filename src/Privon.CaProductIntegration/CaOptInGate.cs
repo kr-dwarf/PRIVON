@@ -1,6 +1,5 @@
 using Privon.BrProductIntegration;
 using Privon.Detection;
-using Privon.Detection.Family;
 using Privon.Detection.Scope;
 using Privon.InProductIntegration;
 using Privon.JpProductIntegration;
@@ -23,6 +22,7 @@ namespace Privon.CaProductIntegration;
 //         serve a Canada pipeline before an intact activation, or touch the Korean / Global / U.S. / Japan / UK / Brazil / India detectors.
 // NAVIGATE: InGatedOptInOwner (the layer this composes on), PrivonLocalStore.LoadCountryActivation / SaveCountryActivation (country id "Canada"),
 //           PrivonApp CountryChoiceService (the only writer, from a Settings user action).
+//           LayeredCountryPipeline (how the gates and choices below are read, and how the pipeline is composed and kept).
 
 public enum CaOptInGate
 {
@@ -67,46 +67,29 @@ public static class CaPackScope
 
 public sealed class CaGatedOptInOwner : IDisposable
 {
-    private readonly record struct Key(
-        bool UsActive, CountrySettingObservation? UsObservation, bool JpActive, CountrySettingObservation? JpObservation,
-        bool UkActive, CountrySettingObservation? UkObservation, bool BrActive, CountrySettingObservation? BrObservation,
-        bool InActive, CountrySettingObservation? InObservation, CountrySettingObservation CaObservation);
-
-    private readonly UsGatedOptInOwner? _us;
-    private readonly JpGatedOptInOwner? _jp;
-    private readonly UkGatedOptInOwner? _uk;
-    private readonly BrGatedOptInOwner? _br;
-    private readonly InGatedOptInOwner? _in;
-    private readonly ICountrySettingSource _usChoice;
-    private readonly ICountrySettingSource _jpChoice;
-    private readonly ICountrySettingSource _ukChoice;
-    private readonly ICountrySettingSource _brChoice;
-    private readonly ICountrySettingSource _inChoice;
-    private readonly ICountrySettingSource _caChoice;
+    private readonly LayeredCountryPipeline _layers;
     private readonly ICaActivationSource _activation;
     private readonly PrivonLocalStore? _store;
-    private readonly object _gate = new();
-    private (Key Key, DetectionPipeline Pipeline)? _cached;
-    private DetectionPipeline? _shipped;
     private int _disposed;
-    private int _buildCount;
 
     private CaGatedOptInOwner(
-        UsGatedOptInOwner? us, JpGatedOptInOwner? jp, UkGatedOptInOwner? uk, BrGatedOptInOwner? br, InGatedOptInOwner? @in, ICountrySettingSource usChoice,
-        ICountrySettingSource jpChoice, ICountrySettingSource ukChoice, ICountrySettingSource brChoice, ICountrySettingSource inChoice, ICountrySettingSource caChoice,
+        UsGatedOptInOwner? us, JpGatedOptInOwner? jp, UkGatedOptInOwner? uk, BrGatedOptInOwner? br, InGatedOptInOwner? @in,
+        ICountrySettingSource usChoice, ICountrySettingSource jpChoice, ICountrySettingSource ukChoice, ICountrySettingSource brChoice, ICountrySettingSource inChoice, ICountrySettingSource caChoice,
         ICaActivationSource activation, PrivonLocalStore? store)
     {
-        _us = us;
-        _jp = jp;
-        _uk = uk;
-        _br = br;
-        _in = @in;
-        _usChoice = usChoice;
-        _jpChoice = jpChoice;
-        _ukChoice = ukChoice;
-        _brChoice = brChoice;
-        _inChoice = inChoice;
-        _caChoice = caChoice;
+        _layers = new LayeredCountryPipeline(
+            us,
+            usChoice,
+            [
+                LowerCountryPack.Japan(jp, jpChoice),
+                UkGatedOptInOwner.AsLowerPack(uk, ukChoice),
+                BrGatedOptInOwner.AsLowerPack(br, brChoice),
+                InGatedOptInOwner.AsLowerPack(@in, inChoice)
+            ],
+            caChoice,
+            CaIntegrationCandidates.CreateDetectors,
+            CaPackScope.Create,
+            "caObservation");
         _activation = activation;
         _store = store;
     }
@@ -132,8 +115,8 @@ public sealed class CaGatedOptInOwner : IDisposable
     }
 
     public static CaGatedOptInOwner Create(
-        UsGatedOptInOwner? us, JpGatedOptInOwner? jp, UkGatedOptInOwner? uk, BrGatedOptInOwner? br, InGatedOptInOwner? @in, ICountrySettingSource usChoice,
-        ICountrySettingSource jpChoice, ICountrySettingSource ukChoice, ICountrySettingSource brChoice, ICountrySettingSource inChoice, ICountrySettingSource caChoice,
+        UsGatedOptInOwner? us, JpGatedOptInOwner? jp, UkGatedOptInOwner? uk, BrGatedOptInOwner? br, InGatedOptInOwner? @in,
+        ICountrySettingSource usChoice, ICountrySettingSource jpChoice, ICountrySettingSource ukChoice, ICountrySettingSource brChoice, ICountrySettingSource inChoice, ICountrySettingSource caChoice,
         ICaActivationSource activation)
     {
         ArgumentNullException.ThrowIfNull(usChoice);
@@ -148,7 +131,7 @@ public sealed class CaGatedOptInOwner : IDisposable
 
     public PrivonLocalStore? Store => _store;
 
-    public int BuildCount => Volatile.Read(ref _buildCount);
+    public int BuildCount => _layers.BuildCount;
 
     public CaOptInGate CurrentGate()
     {
@@ -159,96 +142,15 @@ public sealed class CaGatedOptInOwner : IDisposable
         return CaOptInGateRules.Resolve(state);
     }
 
-    public DetectionPipeline CurrentPipeline()
-    {
-        if (CurrentGate() != CaOptInGate.OptedIn) return WithoutCanada();
+    public DetectionPipeline CurrentPipeline() => CurrentGate() == CaOptInGate.OptedIn ? _layers.Current() : _layers.Below();
 
-        bool usActive = _us is not null && _us.CurrentGate() == UsOptInGate.OptedIn;
-        bool jpActive = _jp is not null && _jp.CurrentGate() == JpOptInGate.OptedIn;
-        bool ukActive = _uk is not null && _uk.CurrentGate() == UkOptInGate.OptedIn;
-        bool brActive = _br is not null && _br.CurrentGate() == BrOptInGate.OptedIn;
-        bool inActive = _in is not null && _in.CurrentGate() == InOptInGate.OptedIn;
-        CountrySettingObservation? usObservation = usActive ? _usChoice.Read() : null;     // a throw is "cannot tell": the scan fails, as in the other hosts
-        CountrySettingObservation? jpObservation = jpActive ? _jpChoice.Read() : null;
-        CountrySettingObservation? ukObservation = ukActive ? _ukChoice.Read() : null;
-        CountrySettingObservation? brObservation = brActive ? _brChoice.Read() : null;
-        CountrySettingObservation? inObservation = inActive ? _inChoice.Read() : null;
-        var caObservation = _caChoice.Read();
-        if (!Enum.IsDefined(caObservation) || !Defined(usObservation) || !Defined(jpObservation) || !Defined(ukObservation) || !Defined(brObservation) || !Defined(inObservation))
-        {
-            throw new ArgumentOutOfRangeException(nameof(caObservation), "The country setting observation is undefined.");
-        }
-
-        var key = new Key(usActive, usObservation, jpActive, jpObservation, ukActive, ukObservation, brActive, brObservation, inActive, inObservation, caObservation);
-        lock (_gate)
-        {
-            if (_cached is { } cached && cached.Key == key) return cached.Pipeline;
-
-            _cached = null;   // the pipeline for any other combination is never served again
-            var pipeline = Build(key);
-            _cached = (key, pipeline);
-            Interlocked.Increment(ref _buildCount);
-            return pipeline;
-        }
-    }
-
-    private static bool Defined(CountrySettingObservation? observation) => observation is not { } value || Enum.IsDefined(value);
-
-    // Exactly what the shipped product serves when Canada is not activated: the pipeline of the layer below, or the shipped default.
-    private DetectionPipeline WithoutCanada()
-    {
-        if (_in is not null) return _in.CurrentPipeline();
-        if (_br is not null) return _br.CurrentPipeline();
-        if (_uk is not null) return _uk.CurrentPipeline();
-        if (_jp is not null) return _jp.CurrentPipeline();
-        if (_us is not null) return _us.CurrentPipeline();
-        lock (_gate) return _shipped ??= DetectionPipeline.CreateDefault();
-    }
-
-    private static DetectionPipeline Build(Key key)
-    {
-        var scopes = new List<CountryPackScope>();
-        var detectors = new List<IDetector>(UsOptInOwner.ShippedDetectors());
-        if (key.JpActive)
-        {
-            detectors.AddRange(JpIntegrationCandidates.CreateDetectors());
-            scopes.Add(JpPackScope.Create(key.JpObservation!.Value));
-        }
-
-        if (key.UkActive)
-        {
-            detectors.AddRange(UkIntegrationCandidates.CreateDetectors());
-            scopes.Add(UkPackScope.Create(key.UkObservation!.Value));
-        }
-
-        if (key.BrActive)
-        {
-            detectors.AddRange(BrIntegrationCandidates.CreateDetectors());
-            scopes.Add(BrPackScope.Create(key.BrObservation!.Value));
-        }
-
-        if (key.InActive)
-        {
-            detectors.AddRange(InIntegrationCandidates.CreateDetectors());
-            scopes.Add(InPackScope.Create(key.InObservation!.Value));
-        }
-
-        detectors.AddRange(CaIntegrationCandidates.CreateDetectors());
-        scopes.Add(CaPackScope.Create(key.CaObservation));
-
-        if (key.UsActive)
-        {
-            // The U.S. pack is active too: the very composer the U.S. owner uses, with the other active packs' detectors and scopes added to it.
-            return UsOptInPipeline.CreateWithRegistry(
-                additionalDetectors: detectors,
-                unitedStatesSetting: key.UsObservation,
-                authority: UsAuthoritySet.Production,
-                additionalScopes: scopes).Pipeline;
-        }
-
-        var registry = DetectorRegistry.Create(detectors);
-        return new DetectionPipeline(registry, new EmptyDetectorFamilyArbiterProvider(), [], scopes);
-    }
+    /// <summary>How the packs above this one compose it.</summary>
+    public static LowerCountryPack AsLowerPack(CaGatedOptInOwner? owner, ICountrySettingSource choice) => new(
+        () => owner is not null && owner.CurrentGate() == CaOptInGate.OptedIn,
+        choice,
+        CaIntegrationCandidates.CreateDetectors,
+        CaPackScope.Create,
+        owner is null ? null : owner.CurrentPipeline);
 
     public void Dispose() => Interlocked.Exchange(ref _disposed, 1);
 }

@@ -102,19 +102,15 @@ public class ClipboardDecisionActionResolverTests
         FakeClipboardWriteTransport WriteTransport, ClipboardOperationGate Gate) CreateResolver(
         ITrustExceptionProvider? trustProvider = null)
     {
-        var (resolver, lifecycle, targetCapture, readTransport, writeTransport, gate, _) =
-            CreateResolverWithVerificationHandoff(trustProvider);
+        var (resolver, lifecycle, targetCapture, readTransport, writeTransport, gate) =
+            CreateResolverOverFakes(trustProvider);
         return (resolver, lifecycle, targetCapture, readTransport, writeTransport, gate);
     }
 
-    // Phase 3C STEP34 -- innermost helper exposing the FakeClipboardComposerVerificationHandoff for
-    // tests that need to observe Publish calls; CreateResolver (above) delegates here and simply
-    // discards the extra element, so every pre-existing call site continues to compile unchanged
-    // (mirrors ClipboardPrivacyCoordinatorTests' own CreateStartedWithVerification precedent).
+    // The innermost helper: constructs the resolver over the fakes.
     private static (ClipboardDecisionActionResolver Resolver, FakeClipboardDecisionScopeLifecycle Lifecycle,
         FakeForegroundTargetCapture TargetCapture, FakeClipboardReadTransport ReadTransport,
-        FakeClipboardWriteTransport WriteTransport, ClipboardOperationGate Gate,
-        FakeClipboardComposerVerificationHandoff VerificationHandoff) CreateResolverWithVerificationHandoff(
+        FakeClipboardWriteTransport WriteTransport, ClipboardOperationGate Gate) CreateResolverOverFakes(
         ITrustExceptionProvider? trustProvider = null)
     {
         var lifecycle = new FakeClipboardDecisionScopeLifecycle();
@@ -122,11 +118,10 @@ public class ClipboardDecisionActionResolverTests
         var readTransport = new FakeClipboardReadTransport();
         var writeTransport = new FakeClipboardWriteTransport();
         var gate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
         var processor = new ClipboardPrivacyProcessor(trustProvider ?? new FakeTrustExceptionProvider());
         var resolver = new ClipboardDecisionActionResolver(
-            gate, lifecycle, targetCapture, readTransport, writeTransport, processor, verificationHandoff);
-        return (resolver, lifecycle, targetCapture, readTransport, writeTransport, gate, verificationHandoff);
+            gate, lifecycle, targetCapture, readTransport, writeTransport, processor);
+        return (resolver, lifecycle, targetCapture, readTransport, writeTransport, gate);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
@@ -865,40 +860,19 @@ public class ClipboardDecisionActionResolverTests
         Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
         Assert.True(result.ClipboardMutated);
         Assert.True(result.ScopeCommitted);
+        Assert.Equal(ChatGpt, Assert.Single(writeTransport.ReceivedExpectedTargets));
     }
 
     // ==================================================================
     // AT. COMPOSER_VERIFICATION_HANDOFF (Phase 3C STEP33 audit, implemented Phase 3C STEP34)
     // ==================================================================
 
-    // ---- 1/2/3/4. verified write + successful commit -> exactly one Publish call, carrying the
-    // EXACT target/replacementText this attempt's own write used and the EXACT scope.Generation the
-    // scope was constructed with (never a fresh generation read) ----
-    [Fact]
-    public async Task VerifiedWriteAndCommit_PublishesOnce_WithExactTargetTextAndGeneration()
-    {
-        var (resolver, _, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
-        var item = MakeLevel1Item();
-        var scope = CreateScope(Level1Text, generation: 77, item);
-        SetSuccessfulRead(readTransport, Level1Text);
-        writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 2);
-
-        var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
-
-        Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
-        Assert.Equal(1, verificationHandoff.CallCount);
-        Assert.Equal(ChatGpt, verificationHandoff.ReceivedExpectedTargets[0]);
-        Assert.Equal(writeTransport.ReceivedReplacementTexts[0], verificationHandoff.ReceivedExpectedProtectedTexts[0]);
-        Assert.Equal(77, verificationHandoff.ReceivedExpectedGenerations[0]);
-    }
-
     // ---- 5. write failure -> no Publish ----
     [Fact]
     public async Task WriteFailure_NoPublish()
     {
-        var (resolver, _, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
+        var (resolver, _, _, readTransport, writeTransport, _) =
+            CreateResolverOverFakes();
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
@@ -907,15 +881,14 @@ public class ClipboardDecisionActionResolverTests
         var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
 
         Assert.Equal(ClipboardDecisionActionOutcome.WriteFailed, result.Outcome);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     // ---- 6. mutated-unverified -> no Publish ----
     [Fact]
     public async Task MutatedUnverified_NoPublish()
     {
-        var (resolver, _, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
+        var (resolver, _, _, readTransport, writeTransport, _) =
+            CreateResolverOverFakes();
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
@@ -924,14 +897,13 @@ public class ClipboardDecisionActionResolverTests
         var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
 
         Assert.Equal(ClipboardDecisionActionOutcome.MutatedUnverified, result.Outcome);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     // ---- 7. AwaitingSecondConfirmation -> no Publish ----
     [Fact]
     public async Task AwaitingSecondConfirmation_NoPublish()
     {
-        var (resolver, _, _, readTransport, _, _, verificationHandoff) = CreateResolverWithVerificationHandoff();
+        var (resolver, _, _, readTransport, _, _) = CreateResolverOverFakes();
         var item = MakeLevel3Item();
         var scope = CreateScope(Level3Text, item);
         SetSuccessfulRead(readTransport, Level3Text);
@@ -939,14 +911,13 @@ public class ClipboardDecisionActionResolverTests
         var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.BypassOnce);
 
         Assert.Equal(ClipboardDecisionActionOutcome.AwaitingSecondConfirmation, result.Outcome);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     // ---- 8. sibling unresolved / Applied(false,false) -> no Publish ----
     [Fact]
     public async Task SiblingUnresolved_AppliedButNotCommitted_NoPublish()
     {
-        var (resolver, _, _, readTransport, _, _, verificationHandoff) = CreateResolverWithVerificationHandoff();
+        var (resolver, _, _, readTransport, _, _) = CreateResolverOverFakes();
         var level1Item = MakeLevel1Item(Level1Text);
         var level3Item = MakeLevel3Item(Level3Text);
         var combinedText = $"{Level1Text} {Level3Text}";
@@ -957,7 +928,6 @@ public class ClipboardDecisionActionResolverTests
 
         Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
         Assert.False(result.ScopeCommitted);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     // ---- 9. all-Bypass / no-Protect Applied(false,true) -> no Publish (nothing was ever written to
@@ -965,8 +935,8 @@ public class ClipboardDecisionActionResolverTests
     [Fact]
     public async Task AllBypass_AppliedAndCommitted_NoWrite_NoPublish()
     {
-        var (resolver, _, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
+        var (resolver, _, _, readTransport, writeTransport, _) =
+            CreateResolverOverFakes();
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
@@ -976,15 +946,14 @@ public class ClipboardDecisionActionResolverTests
         Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
         Assert.True(result.ScopeCommitted);
         Assert.Equal(0, writeTransport.CallCount);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     // ---- 10. AG stale after a successful physical write -> Stale(mutated:true), no Publish ----
     [Fact]
     public async Task AgStaleAfterVerifiedWrite_NoPublish()
     {
-        var (resolver, lifecycle, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
+        var (resolver, lifecycle, _, readTransport, writeTransport, _) =
+            CreateResolverOverFakes();
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
@@ -1005,7 +974,6 @@ public class ClipboardDecisionActionResolverTests
         Assert.Equal(ClipboardDecisionActionOutcome.Stale, result.Outcome);
         Assert.True(result.ClipboardMutated);
         Assert.False(scope.Committed);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     // ---- 11. AH-pre stale (notification lands after ObserveCurrent, before CommitResolved) ->
@@ -1013,8 +981,8 @@ public class ClipboardDecisionActionResolverTests
     [Fact]
     public async Task AhPreStaleBeforeCommit_NoPublish()
     {
-        var (resolver, lifecycle, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
+        var (resolver, lifecycle, _, readTransport, writeTransport, _) =
+            CreateResolverOverFakes();
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
@@ -1033,7 +1001,6 @@ public class ClipboardDecisionActionResolverTests
         Assert.Equal(ClipboardDecisionActionOutcome.Stale, result.Outcome);
         Assert.True(result.ClipboardMutated);
         Assert.False(scope.Committed);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     // ---- 12. AH-post stale AFTER CommitResolved already ran -- the critical linearization race:
@@ -1042,8 +1009,8 @@ public class ClipboardDecisionActionResolverTests
     [Fact]
     public async Task AhPostStaleAfterCommitResolved_ScopeCommittedButNoPublish()
     {
-        var (resolver, lifecycle, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
+        var (resolver, lifecycle, _, readTransport, writeTransport, _) =
+            CreateResolverOverFakes();
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
@@ -1064,61 +1031,16 @@ public class ClipboardDecisionActionResolverTests
         Assert.True(result.ClipboardMutated);
         Assert.False(result.ScopeCommitted); // the REPORTED result, not the scope's own raw state
         Assert.True(scope.Committed); // but CommitResolved DID already run, on the now-detached scope
-        Assert.Equal(0, verificationHandoff.CallCount); // and Publish is gated on the SAME failed check
-    }
-
-    // ---- 13. Publish returning false -> no retry, Applied(true,true) still reported unchanged ----
-    [Fact]
-    public async Task PublishReturnsFalse_NoRetry_AppliedStillReported()
-    {
-        var (resolver, _, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
-        var item = MakeLevel1Item();
-        var scope = CreateScope(Level1Text, item);
-        SetSuccessfulRead(readTransport, Level1Text);
-        writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 2);
-        verificationHandoff.ResultToReturn = false;
-
-        var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
-
-        Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
-        Assert.True(result.ClipboardMutated);
-        Assert.True(result.ScopeCommitted);
-        Assert.Equal(1, verificationHandoff.CallCount); // exactly one attempt, never retried
-    }
-
-    // ---- 14. Publish throwing -> Failed(clipboardMutated:true), never a fabricated Applied, gate
-    // still released (falls through to the resolver's own existing outer catch -- no local swallow) ----
-    [Fact]
-    public async Task PublishThrows_ReturnsFailedWithClipboardMutatedTrue_GateReleased()
-    {
-        var (resolver, _, _, readTransport, writeTransport, gate, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
-        var item = MakeLevel1Item();
-        var scope = CreateScope(Level1Text, item);
-        SetSuccessfulRead(readTransport, Level1Text);
-        writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 2);
-        verificationHandoff.ThrowOnPublish = new InvalidOperationException("synthetic handoff failure");
-
-        var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
-
-        Assert.Equal(ClipboardDecisionActionOutcome.Failed, result.Outcome);
-        Assert.True(result.ClipboardMutated);
-        Assert.False(result.ScopeCommitted);
-
-        // The gate must have been released -- a subsequent acquisition must not hang.
-        await gate.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        gate.Release();
     }
 
     // ---- 15. mixed Protect + Bypass final replacement -- the exact final string (raw Bypass
     // spans still present, Protect spans aliased away) is handed off unchanged, never recomputed,
     // never classified/rejected as PII-bearing ----
     [Fact]
-    public async Task MixedProtectAndBypass_HandsOffExactFinalReplacementTextUnchanged()
+    public async Task MixedProtectAndBypass_WritesTheFinalReplacementText()
     {
-        var (resolver, _, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
+        var (resolver, _, _, readTransport, writeTransport, _) =
+            CreateResolverOverFakes();
         var level1Item = MakeLevel1Item(Level1Text); // will end up Protect
         var level3Item = MakeLevel3Item(Level3Text); // will end up BypassOnce, after two steps
         var combinedText = $"{Level1Text} {Level3Text}";
@@ -1135,11 +1057,9 @@ public class ClipboardDecisionActionResolverTests
         var final = await resolver.ResolveAsync(scope, level3Item, ClipboardDecisionIntent.BypassOnce); // -> final commit + write
 
         Assert.Equal(ClipboardDecisionActionOutcome.Applied, final.Outcome);
-        Assert.Equal(1, verificationHandoff.CallCount);
-        var handedOff = verificationHandoff.ReceivedExpectedProtectedTexts[0];
-        Assert.Equal(writeTransport.ReceivedReplacementTexts[0], handedOff); // identical string, no recomputation
-        Assert.Contains(Level3Text, handedOff); // final Bypass -> left raw, still present
-        Assert.DoesNotContain("126.9780", handedOff); // final Protect -> aliased away
+        var written = writeTransport.ReceivedReplacementTexts[0];
+        Assert.Contains(Level3Text, written); // final Bypass -> left raw, still present
+        Assert.DoesNotContain("126.9780", written); // final Protect -> aliased away
     }
 
     // ==================================================================
@@ -1157,205 +1077,9 @@ public class ClipboardDecisionActionResolverTests
         Assert.DoesNotContain(fields, f => f.FieldType == typeof(IClipboardGenerationSnapshot));
     }
 
-    // ---- two independently-published scopes, at two different generations, each hand off their
-    // OWN immutable Generation -- never shared, never rebound to the other's value, and the first
-    // scope's own Generation is provably untouched after the second attempt completes ----
-    [Fact]
-    public async Task TwoScopesAtDifferentGenerations_EachPublishesItsOwnGeneration()
-    {
-        var (resolver, _, _, readTransport, writeTransport, _, verificationHandoff) =
-            CreateResolverWithVerificationHandoff();
-        writeTransport.NextResult = ClipboardWriteResult.Success(resultSequence: 2);
-
-        var itemA = MakeLevel1Item(Level1Text);
-        var scopeAtFive = CreateScope(Level1Text, generation: 5, itemA);
-        SetSuccessfulRead(readTransport, Level1Text);
-        var resultA = await resolver.ResolveAsync(scopeAtFive, itemA, ClipboardDecisionIntent.Protect);
-        Assert.Equal(ClipboardDecisionActionOutcome.Applied, resultA.Outcome);
-
-        var itemB = MakeLevel1Item(Level1Text);
-        var scopeAtSix = CreateScope(Level1Text, generation: 6, itemB);
-        SetSuccessfulRead(readTransport, Level1Text);
-        var resultB = await resolver.ResolveAsync(scopeAtSix, itemB, ClipboardDecisionIntent.Protect);
-        Assert.Equal(ClipboardDecisionActionOutcome.Applied, resultB.Outcome);
-
-        Assert.Equal(2, verificationHandoff.CallCount);
-        Assert.Equal(5, verificationHandoff.ReceivedExpectedGenerations[0]);
-        Assert.Equal(6, verificationHandoff.ReceivedExpectedGenerations[1]);
-
-        // The first scope's own Generation remains exactly what it was constructed with -- the
-        // second attempt (a completely different scope instance) never touched it.
-        Assert.Equal(5, scopeAtFive.Generation);
-        Assert.Equal(6, scopeAtSix.Generation);
-    }
-
     // ==================================================================
     // AV. RACE_INTEGRATION (Phase 3C STEP33 audit's NOTIFICATION_RACE_ANALYSIS, case E)
     // ==================================================================
-
-    // A pure pass-through decorator that advances a REAL ClipboardDecisionScopeLifecycle's
-    // generation (via its narrow IClipboardNotificationLifecycle view -- exactly what a real
-    // clipboard notification callback would do) immediately BEFORE delegating to the real
-    // ClipboardComposerVerifier's own Publish -- deterministically simulates a clipboard
-    // notification racing in between the resolver's own AH-post IsActive(scope) success check and
-    // the Publish call it gates, without any sleep or real threading.
-    private sealed class GenerationAdvancingHandoffDecorator(
-        IClipboardNotificationLifecycle notificationLifecycle, IClipboardComposerVerificationHandoff inner)
-        : IClipboardComposerVerificationHandoff
-    {
-        public bool Publish(ForegroundTargetSnapshot expectedTarget, string expectedProtectedText, long expectedGeneration)
-        {
-            notificationLifecycle.AdvanceOnClipboardNotification();
-            return inner.Publish(expectedTarget, expectedProtectedText, expectedGeneration);
-        }
-    }
-
-    // ---- a notification races in between the resolver's own successful AH-post linearization
-    // check and its call to Publish: the resolver still reports its already-linearized Applied
-    // semantics (the advance is strictly AFTER that success point), but the REAL
-    // ClipboardComposerVerifier's own independent PRECHECK rejects the now-stale expectedGeneration
-    // -- no pending record is installed, so the old (superseded) expected text is never rebound to
-    // the new generation and no stale pending remains usable ----
-    [Fact]
-    public async Task NotificationRacesBetweenLinearizationAndPublish_VerifierRejectsStaleGeneration()
-    {
-        var sharedGate = new ClipboardOperationGate();
-        var sharedLifecycle = new ClipboardDecisionScopeLifecycle();
-        var composerReadTransport = new FakeComposerReadTransport();
-        var realVerifier = new ClipboardComposerVerifier(sharedLifecycle, composerReadTransport, sharedGate);
-        var decorator = new GenerationAdvancingHandoffDecorator(sharedLifecycle, realVerifier);
-
-        var targetCapture = new FakeForegroundTargetCapture();
-        var readTransport = new FakeClipboardReadTransport();
-        var writeTransport = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
-        var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
-        var resolver = new ClipboardDecisionActionResolver(
-            sharedGate, sharedLifecycle, targetCapture, readTransport, writeTransport, processor, decorator);
-
-        var g1 = sharedLifecycle.AdvanceOnClipboardNotification();
-        var item = MakeLevel1Item();
-        var scope = CreateScope(Level1Text, g1, item);
-        Assert.True(sharedLifecycle.TryPublish(g1, scope));
-        SetSuccessfulRead(readTransport, Level1Text);
-
-        var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
-
-        // The resolver's own linearization already succeeded (IsActive(scope) was true at the
-        // instant it checked, strictly before the decorator's advance) -- its own reported outcome
-        // is unaffected by what happens afterward inside the handoff call.
-        Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
-        Assert.True(result.ClipboardMutated);
-        Assert.True(result.ScopeCommitted);
-        Assert.Equal(g1, scope.Generation); // never rebound
-
-        // But the scope was superseded by the decorator's own advance, and the real verifier's own
-        // Publish correctly rejected the now-stale expectedGeneration -- nothing pending remains.
-        Assert.False(sharedLifecycle.IsActive(scope));
-        var verifyResult = await realVerifier.VerifyAsync();
-        Assert.Equal(VerificationOutcome.NotAttempted, verifyResult.Outcome);
-    }
-
-    // ==================================================================
-    // AW. SAME_VERIFIER_INSTANCE
-    // ==================================================================
-
-    // A pure pass-through spy -- lets the test deterministically wait until a real (possibly
-    // slow-to-observe, background-worker-driven) coordinator attempt has actually completed its own
-    // Publish call, exactly mirroring how ClipboardPrivacyCoordinatorTests polls a Fake's own
-    // CallCount for the identical purpose; CallCount is incremented only AFTER the real inner
-    // Publish call has fully returned.
-    private sealed class PublishCountingHandoffDecorator(IClipboardComposerVerificationHandoff inner)
-        : IClipboardComposerVerificationHandoff
-    {
-        public int CallCount { get; private set; }
-
-        public bool Publish(ForegroundTargetSnapshot expectedTarget, string expectedProtectedText, long expectedGeneration)
-        {
-            var result = inner.Publish(expectedTarget, expectedProtectedText, expectedGeneration);
-            CallCount++;
-            return result;
-        }
-    }
-
-    // ---- the SAME concrete ClipboardComposerVerifier instance backs a real
-    // ClipboardPrivacyCoordinator's write-handoff AND a real ClipboardDecisionActionResolver's
-    // write-handoff -- its single pending slot reflects only the LATEST valid publication (the
-    // resolver's), never a queue/history of both ----
-    [Fact]
-    public async Task SameConcreteVerifier_BacksCoordinatorAndResolverHandoffs_LatestPublicationWins()
-    {
-        var sharedGate = new ClipboardOperationGate();
-        var generationSnapshot = new FakeClipboardGenerationSnapshot { Generation = 1 };
-        var composerReadTransport = new FakeComposerReadTransport();
-        var sharedVerifier = new ClipboardComposerVerifier(generationSnapshot, composerReadTransport, sharedGate);
-        var spy = new PublishCountingHandoffDecorator(sharedVerifier);
-
-        // ---- Coordinator side: a write-eligible clipboard notification whose verified rewrite
-        // publishes through the shared verifier (via the spy). ----
-        var coordinatorReadTransport = new FakeClipboardReadTransport
-        {
-            NextReadResult = ClipboardTextReadResult.Success(Snapshot("coordinator raw text")),
-        };
-        var coordinatorTargetCapture = new FakeForegroundTargetCapture();
-        var coordinatorProcessor = new FakeClipboardPrivacyProcessor
-        {
-            WritePlanToReturn = new ClipboardWritePlan("coordinator-replacement"),
-        };
-        var coordinatorWriteTransport = new FakeClipboardWriteTransport
-        {
-            NextResult = ClipboardWriteResult.Success(resultSequence: 1),
-        };
-        var coordinatorNotificationLifecycle = new FakeClipboardNotificationLifecycle();
-        var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
-
-        var coordinator = new ClipboardPrivacyCoordinator(
-            coordinatorReadTransport, coordinatorTargetCapture, coordinatorProcessor, coordinatorWriteTransport,
-            coordinatorNotificationLifecycle, decisionSessionPublisher, sharedGate, spy, sharedVerifier);
-
-        coordinator.Start();
-        try
-        {
-            coordinatorReadTransport.RaiseChanged(
-                new ClipboardChangeNotification(SequenceNumber: 1, HasReliableSequence: true, HasUnicodeText: true));
-            await WaitUntilAsync(() => spy.CallCount >= 1);
-        }
-        finally
-        {
-            coordinator.Stop();
-        }
-
-        Assert.Equal(1, spy.CallCount);
-
-        // ---- Resolver side: a second, independent verified write publishes through the SAME
-        // shared verifier -- this must become the new, sole pending record, overwriting the
-        // coordinator's own, never queuing alongside it. ----
-        var resolverLifecycle = new FakeClipboardDecisionScopeLifecycle();
-        var resolverTargetCapture = new FakeForegroundTargetCapture();
-        var resolverReadTransport = new FakeClipboardReadTransport();
-        var resolverWriteTransport = new FakeClipboardWriteTransport
-        {
-            NextResult = ClipboardWriteResult.Success(resultSequence: 2),
-        };
-        var resolverProcessor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
-        var resolver = new ClipboardDecisionActionResolver(
-            sharedGate, resolverLifecycle, resolverTargetCapture, resolverReadTransport, resolverWriteTransport,
-            resolverProcessor, spy);
-
-        var item = MakeLevel1Item();
-        var scope = CreateScope(Level1Text, generation: 1, item);
-        SetSuccessfulRead(resolverReadTransport, Level1Text);
-
-        var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
-        Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
-        Assert.Equal(2, spy.CallCount);
-
-        // A single VerifyAsync call now matches ONLY the resolver's (latest) replacement text --
-        // proving the coordinator's earlier pending record was overwritten, not queued behind it.
-        composerReadTransport.NextReadResult =
-            ComposerTextReadResult.Success(resolverWriteTransport.ReceivedReplacementTexts[0]);
-        var verifyResult = await sharedVerifier.VerifyAsync();
-        Assert.Equal(VerificationOutcome.Verified, verifyResult.Outcome);
-    }
 
     // ==================================================================
     // AR. RESULT / ERROR
@@ -1415,9 +1139,8 @@ public class ClipboardDecisionActionResolverTests
         var gate = new ClipboardOperationGate();
         var throwingPipeline = new DetectionPipeline([new ThrowingDetector()]);
         var processor = new ClipboardPrivacyProcessor(throwingPipeline, new FakeTrustExceptionProvider());
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
         var resolver = new ClipboardDecisionActionResolver(
-            gate, lifecycle, targetCapture, readTransport, writeTransport, processor, verificationHandoff);
+            gate, lifecycle, targetCapture, readTransport, writeTransport, processor);
 
         var item = MakeLevel1Item(); // the item's own identity is irrelevant -- Detect() always throws
         var scope = CreateScope(Level1Text, item);
@@ -1438,7 +1161,7 @@ public class ClipboardDecisionActionResolverTests
     [Fact]
     public async Task UnexpectedFailureAfterConfirmedWrite_ReturnsFailed_WithClipboardMutatedTrue()
     {
-        var (resolver, lifecycle, _, readTransport, writeTransport, _) = CreateResolver();
+        var (resolver, lifecycle, _, readTransport, writeTransport, gate) = CreateResolver();
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);
@@ -1458,6 +1181,10 @@ public class ClipboardDecisionActionResolverTests
         Assert.Equal(ClipboardDecisionActionOutcome.Failed, result.Outcome);
         Assert.True(result.ClipboardMutated);
         Assert.False(result.ScopeCommitted);
+
+        // The gate must have been released -- a subsequent acquisition must not hang.
+        await gate.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        gate.Release();
     }
 
     // ---- 8. a later resolve attempt can still acquire the gate after a prior failed attempt ----
@@ -1497,11 +1224,11 @@ public class ClipboardDecisionActionResolverTests
         var fields = typeof(ClipboardDecisionActionResolver).GetFields(BindingFlags.NonPublic | BindingFlags.Instance);
 
         // Gate 031F5C -- one field added: the optional-trailing IWebClipboardAuthorizationSource?
-        // dependency (see the Phase 3C STEP34 precedent asserted below for the same discipline).
+        // dependency. 0.6.1 removed one: the composer-verification handoff.
         // PRIVON 0.4.0 DECISION_TERMINAL_STATUS -- one field added: the optional-trailing
         // IClipboardDiagnosticRecorder (the coordinator's own existing event seam), so a decision's terminal
         // fact can reach the opt-in protection-status tracker.
-        Assert.Equal(9, fields.Length);
+        Assert.Equal(8, fields.Length);
 
         var forbiddenTypeNames = new HashSet<string>
         {
@@ -1518,23 +1245,13 @@ public class ClipboardDecisionActionResolverTests
             "ClipboardTextSnapshot",
             "ForegroundTargetSnapshot",
             "ClipboardBypassGrant",
-            // Phase 3C STEP34 -- the resolver must source its composer-verification handoff
-            // generation from ClipboardDecisionScope.Generation, never a fresh snapshot read (see
-            // ClipboardDecisionScope's own GENERATION doc and the Phase 3C STEP33 audit's
-            // GENERATION_REBIND_POLICY).
             nameof(IClipboardGenerationSnapshot),
-            nameof(IClipboardComposerVerificationInvalidation),
-            nameof(ClipboardComposerVerifier),
-            nameof(IComposerReadTransport),
         };
 
         foreach (var field in fields)
         {
             Assert.DoesNotContain(field.FieldType.Name, forbiddenTypeNames);
         }
-
-        // Phase 3C STEP34 -- the one new dependency this STEP is allowed to add.
-        Assert.Contains(fields, f => f.FieldType == typeof(IClipboardComposerVerificationHandoff));
 
         // Gate 031F5C -- the one new dependency THIS gate is allowed to add: the optional Web
         // authorization source, matching the coordinator's own identical widening.
@@ -1575,21 +1292,17 @@ public class ClipboardDecisionActionResolverTests
         var coordinatorProcessor = new FakeClipboardPrivacyProcessor();
         var coordinatorWriteTransport = new FakeClipboardWriteTransport();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
-        var coordinatorVerificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var coordinatorVerificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
 
         var coordinator = new ClipboardPrivacyCoordinator(
             coordinatorReadTransport, coordinatorTargetCapture, coordinatorProcessor, coordinatorWriteTransport,
-            sharedLifecycle, decisionSessionPublisher, sharedGate, coordinatorVerificationHandoff, coordinatorVerificationInvalidation);
+            sharedLifecycle, decisionSessionPublisher, sharedGate);
 
         var resolverTargetCapture = new FakeForegroundTargetCapture();
         var resolverReadTransport = new FakeClipboardReadTransport();
         var resolverWriteTransport = new FakeClipboardWriteTransport();
         var resolverProcessor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
-        var resolverVerificationHandoff = new FakeClipboardComposerVerificationHandoff();
         var resolver = new ClipboardDecisionActionResolver(
-            sharedGate, sharedLifecycle, resolverTargetCapture, resolverReadTransport, resolverWriteTransport, resolverProcessor,
-            resolverVerificationHandoff);
+            sharedGate, sharedLifecycle, resolverTargetCapture, resolverReadTransport, resolverWriteTransport, resolverProcessor);
 
         coordinator.Start();
         try
@@ -1656,7 +1369,7 @@ public class ClipboardDecisionActionResolverTests
             () => new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero), () => "KRTWMB");
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), lifecycle, new FakeForegroundTargetCapture(), readTransport, writeTransport,
-            new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: vault), new FakeClipboardComposerVerificationHandoff());
+            new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(), vault: vault));
         var item = MakeLevel1Item();
         var scope = CreateScope(Level1Text, item);
         SetSuccessfulRead(readTransport, Level1Text);

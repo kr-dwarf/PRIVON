@@ -23,7 +23,7 @@ public class PrivonAppCompositionTests
         Path.Combine(Path.GetTempPath(), "PrivonAppCompositionTests", Guid.NewGuid().ToString("N"));
 
     private static PrivonAppComposition CreateWithRealGraph(string? storageRoot = null) =>
-        new(storageRoot ?? CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor());
+        new(storageRoot ?? CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor());
 
     private static object? GetField(object obj, string name)
     {
@@ -44,7 +44,7 @@ public class PrivonAppCompositionTests
     // ==================================================================
 
     [Fact]
-    public void SharedOperationGate_IsSameInstanceAcrossCoordinatorResolverVerifier()
+    public void SharedOperationGate_IsSameInstanceAcrossCoordinatorAndResolver()
     {
         using var composition = CreateWithRealGraph();
         composition.Start();
@@ -52,11 +52,9 @@ public class PrivonAppCompositionTests
         var gate = GetField(composition, "_operationGate");
         var coordinator = GetField(composition, "_coordinator")!;
         var resolver = composition.Resolver!;
-        var verifier = composition.Verifier!;
 
         Assert.Same(gate, GetField(coordinator, "_operationGate"));
         Assert.Same(gate, GetField(resolver, "_operationGate"));
-        Assert.Same(gate, GetField(verifier, "_operationGate"));
     }
 
     [Fact]
@@ -68,30 +66,13 @@ public class PrivonAppCompositionTests
         var lifecycle = GetField(composition, "_lifecycle")!;
         var coordinator = GetField(composition, "_coordinator")!;
         var resolver = composition.Resolver!;
-        var verifier = composition.Verifier!;
 
         Assert.Same(lifecycle, GetField(coordinator, "_notificationLifecycle"));
         Assert.Same(lifecycle, GetField(resolver, "_lifecycle"));
-        Assert.Same(lifecycle, GetField(verifier, "_generationSnapshot"));
 
         // The session publisher the coordinator holds must also share this exact lifecycle instance.
         var publisher = GetField(coordinator, "_decisionSessionPublisher")!;
         Assert.Same(lifecycle, GetField(publisher, "_lifecycle"));
-    }
-
-    [Fact]
-    public void SharedVerifier_BacksCoordinatorHandoffAndInvalidation_AndResolverHandoff()
-    {
-        using var composition = CreateWithRealGraph();
-        composition.Start();
-
-        var verifier = composition.Verifier!;
-        var coordinator = GetField(composition, "_coordinator")!;
-        var resolver = composition.Resolver!;
-
-        Assert.Same(verifier, GetField(coordinator, "_verificationHandoff"));
-        Assert.Same(verifier, GetField(coordinator, "_verificationInvalidation"));
-        Assert.Same(verifier, GetField(resolver, "_verificationHandoff"));
     }
 
     [Fact]
@@ -116,19 +97,6 @@ public class PrivonAppCompositionTests
 
         // Also exactly the same instance this composition root will directly Dispose() later.
         Assert.Same(monitor, GetField(composition, "_monitor"));
-    }
-
-    [Fact]
-    public void SharedComposerReader_BacksVerifierComposerTransport()
-    {
-        using var composition = CreateWithRealGraph();
-        composition.Start();
-
-        var reader = GetField(composition, "_composerReader")!;
-        var verifier = composition.Verifier!;
-        var composerReadTransport = GetField(verifier, "_composerReadTransport")!;
-
-        Assert.Same(reader, GetField(composerReadTransport, "_reader"));
     }
 
     [Fact]
@@ -170,7 +138,7 @@ public class PrivonAppCompositionTests
 
     // ---- Phase 3C STEP38 (item 30): exactly one production session-lock notification instance
     // exists per composition, held directly (never rebuilt/duplicated). The REAL Locked-callback
-    // EFFECT (that it targets the same lifecycle/verifier instances everything else shares) is
+    // EFFECT (that it targets the same lifecycle instances everything else shares) is
     // proven in SessionLockInvalidationTests.cs -- this composition-identity test only proves no
     // duplicate ISessionLockNotification is ever constructed for a single graph. ----
     [Fact]
@@ -178,7 +146,7 @@ public class PrivonAppCompositionTests
     {
         var sessionLockNotification = new SessionLockNotificationAdapter();
         using var composition = new PrivonAppComposition(
-            CreateTempStorageRoot(), sessionLockNotification, new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor());
+            CreateTempStorageRoot(), sessionLockNotification, new ClipboardChangeMonitor(), new ForegroundChangeMonitor());
         composition.Start();
 
         Assert.Same(sessionLockNotification, GetField(composition, "_sessionLockNotification"));
@@ -189,41 +157,14 @@ public class PrivonAppCompositionTests
     // ==================================================================
 
     [Fact]
-    public void Start_Succeeds_ResolverAndVerifierBecomeReachable()
+    public void Start_Succeeds_ResolverBecomesReachable()
     {
         using var composition = CreateWithRealGraph();
         Assert.Null(composition.Resolver);
-        Assert.Null(composition.Verifier);
 
         composition.Start();
 
         Assert.NotNull(composition.Resolver);
-        Assert.NotNull(composition.Verifier);
-    }
-
-    [Fact]
-    public void Start_ComposerReaderAlreadyStarted_ThrowsBeforeCoordinatorEverStarts()
-    {
-        var preStartedReader = new ComposerTextReader();
-        preStartedReader.Start();
-        try
-        {
-            var monitor = new ClipboardChangeMonitor();
-            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), monitor, preStartedReader, new ForegroundChangeMonitor());
-
-            Assert.Throws<InvalidOperationException>(composition.Start);
-
-            // The coordinator's own Start() -- which is what would have started `monitor` -- must
-            // never have been reached: `monitor` (a direct-ownership root, constructed but never
-            // started) was disposed by rollback instead, so a subsequent Start() attempt on it fails
-            // with ObjectDisposedException, never with the "already started" InvalidOperationException
-            // that WOULD occur if the coordinator had actually gotten far enough to start it itself.
-            Assert.Throws<ObjectDisposedException>(monitor.Start);
-        }
-        finally
-        {
-            preStartedReader.Dispose();
-        }
     }
 
     [Fact]
@@ -241,22 +182,11 @@ public class PrivonAppCompositionTests
         Assert.Throws<InvalidOperationException>(monitor.Start);
     }
 
-    [Fact]
-    public void Start_ComposerReaderStartedBeforeCoordinator_ProvenBySecondStartThrowingAlreadyStarted()
-    {
-        using var composition = CreateWithRealGraph();
-        composition.Start();
-
-        var reader = (ComposerTextReader)GetField(composition, "_composerReader")!;
-
-        Assert.Throws<InvalidOperationException>(reader.Start);
-    }
-
     // ---- Phase 3C STEP38 (item 31): the session-lock observer really was started by
     // composition.Start() (never disposed by a normal, successful shutdown-free lifecycle -- unlike
-    // ClipboardChangeMonitor/ComposerTextReader, PrivonAppComposition only ever calls Stop() on it,
+    // ClipboardChangeMonitor, PrivonAppComposition only ever calls Stop() on it,
     // never Dispose() -- see this type's own SHUTDOWN_ORDER doc) -- proven the same way as the
-    // monitor/reader above: a second Start() now throws the single-use "already been called"
+    // monitor above: a second Start() now throws the single-use "already been called"
     // InvalidOperationException, not ObjectDisposedException. ----
     [Fact]
     public void Start_SessionObserverStarted_ProvenBySecondStartThrowingAlreadyStarted()
@@ -271,7 +201,7 @@ public class PrivonAppCompositionTests
 
     // ---- Phase 0.2E: the foreground monitor really was started by composition.Start() -- via the
     // coordinator's own internal Start() (never by this type directly, see START_ORDER doc) -- proven
-    // the same way as the clipboard monitor/composer reader/session observer above: a second Start()
+    // the same way as the clipboard monitor/session observer above: a second Start()
     // now throws the single-use "already been called" InvalidOperationException, not
     // ObjectDisposedException. ----
     [Fact]
@@ -286,15 +216,9 @@ public class PrivonAppCompositionTests
     }
 
     // ---- Phase 3C STEP38 (items 31/33): if the session observer itself fails to start, that
-    // failure is reached and reported BEFORE the composer reader or coordinator are ever touched --
-    // the composer reader's own manual Start() after rollback still succeeds (proving it was never
-    // started by composition.Start() at all, since ComposerTextReader IS unconditionally Disposed by
-    // rollback whenever it exists, exactly like ClipboardChangeMonitor -- a fresh, never-disposed
-    // instance is what's injected here, and the observer failure is what stops rollback from ever
-    // reaching it in the first place, so this instance is the SAME untouched one, never given to
-    // rollback to dispose since it lives entirely outside this composition). ----
+    // failure is reached and reported BEFORE the coordinator is ever touched. ----
     [Fact]
-    public void Start_SessionObserverAlreadyStarted_ThrowsBeforeComposerReaderOrCoordinatorEverStart()
+    public void Start_SessionObserverAlreadyStarted_ThrowsBeforeTheCoordinatorEverStarts()
     {
         var preStartedSessionMonitor = new SessionLockMonitor();
         preStartedSessionMonitor.Start();
@@ -302,41 +226,17 @@ public class PrivonAppCompositionTests
         {
             var sessionLockNotification = new SessionLockNotificationAdapter(preStartedSessionMonitor);
             using var composition = new PrivonAppComposition(
-                CreateTempStorageRoot(), sessionLockNotification, new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor());
+                CreateTempStorageRoot(), sessionLockNotification, new ClipboardChangeMonitor(), new ForegroundChangeMonitor());
 
             var thrown = Assert.Throws<InvalidOperationException>(composition.Start);
             Assert.Contains("SessionLockMonitor", thrown.Message);
 
             Assert.Null(composition.Resolver);
-            Assert.Null(composition.Verifier);
             Assert.Null(GetField(composition, "_coordinator"));
         }
         finally
         {
             preStartedSessionMonitor.Dispose();
-        }
-    }
-
-    [Fact]
-    public void Start_MonitorAlreadyStarted_CoordinatorStartFails_ButComposerReaderWasAlreadyStarted()
-    {
-        var preStartedMonitor = new ClipboardChangeMonitor();
-        preStartedMonitor.Start();
-        try
-        {
-            var composerReader = new ComposerTextReader();
-            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), preStartedMonitor, composerReader, new ForegroundChangeMonitor());
-
-            Assert.Throws<InvalidOperationException>(composition.Start);
-
-            // The composer reader WAS started (it is Start()-ed strictly before the coordinator, per
-            // the frozen order) and was then rolled back (Disposed) -- a second manual Start() on it
-            // now throws ObjectDisposedException, not "already started."
-            Assert.Throws<ObjectDisposedException>(composerReader.Start);
-        }
-        finally
-        {
-            preStartedMonitor.Dispose();
         }
     }
 
@@ -352,23 +252,20 @@ public class PrivonAppCompositionTests
     [Fact]
     public void Start_CalledTwice_AfterFailedFirstCall_SecondCallStillThrowsSingleUse()
     {
-        var preStartedReader = new ComposerTextReader();
-        preStartedReader.Start();
+        var preStartedMonitor = new ClipboardChangeMonitor();
+        preStartedMonitor.Start();
         try
         {
-            var monitor = new ClipboardChangeMonitor();
-            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), monitor, preStartedReader, new ForegroundChangeMonitor());
+            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), preStartedMonitor, new ForegroundChangeMonitor());
 
             Assert.Throws<InvalidOperationException>(composition.Start);
             // Second Start() after a failed first Start() is still rejected as single-use -- never a
             // silent retry.
             Assert.Throws<InvalidOperationException>(composition.Start);
-
-            monitor.Dispose();
         }
         finally
         {
-            preStartedReader.Dispose();
+            preStartedMonitor.Dispose();
         }
     }
 
@@ -391,7 +288,6 @@ public class PrivonAppCompositionTests
             Assert.ThrowsAny<Exception>(composition.Start);
 
             Assert.Null(composition.Resolver);
-            Assert.Null(composition.Verifier);
             Assert.Null(GetField(composition, "_coordinator"));
             Assert.Null(GetField(composition, "_operationGate"));
             Assert.Null(GetField(composition, "_lifecycle"));
@@ -403,50 +299,44 @@ public class PrivonAppCompositionTests
     }
 
     [Fact]
-    public void Start_ComposerReaderStartFailure_RollsBackToNoActivePipeline()
-    {
-        var preStartedReader = new ComposerTextReader();
-        preStartedReader.Start();
-        try
-        {
-            var monitor = new ClipboardChangeMonitor();
-            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), monitor, preStartedReader, new ForegroundChangeMonitor());
-
-            var thrown = Assert.Throws<InvalidOperationException>(composition.Start);
-            Assert.NotNull(thrown);
-
-            Assert.Null(composition.Resolver);
-            Assert.Null(composition.Verifier);
-            Assert.Null(GetField(composition, "_coordinator"));
-            Assert.Null(GetField(composition, "_operationGate"));
-            Assert.Null(GetField(composition, "_lifecycle"));
-
-            monitor.Dispose();
-        }
-        finally
-        {
-            preStartedReader.Dispose();
-        }
-    }
-
-    [Fact]
-    public void Start_CoordinatorStartFailure_AfterReaderStarted_RollsBackReaderAndOriginalExceptionPropagates()
+    public void Start_CoordinatorStartFailure_RollsBackToNoActivePipeline()
     {
         var preStartedMonitor = new ClipboardChangeMonitor();
         preStartedMonitor.Start();
         try
         {
-            var composerReader = new ComposerTextReader();
-            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), preStartedMonitor, composerReader, new ForegroundChangeMonitor());
+            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), preStartedMonitor, new ForegroundChangeMonitor());
+
+            var thrown = Assert.Throws<InvalidOperationException>(composition.Start);
+            Assert.NotNull(thrown);
+
+            Assert.Null(composition.Resolver);
+            Assert.Null(GetField(composition, "_coordinator"));
+            Assert.Null(GetField(composition, "_operationGate"));
+            Assert.Null(GetField(composition, "_lifecycle"));
+        }
+        finally
+        {
+            preStartedMonitor.Dispose();
+        }
+    }
+
+    // The session observer is started before the coordinator, so a coordinator start failure must stop it again.
+    [Fact]
+    public void Start_CoordinatorStartFailure_StopsTheSessionObserverAlreadyStarted()
+    {
+        var preStartedMonitor = new ClipboardChangeMonitor();
+        preStartedMonitor.Start();
+        try
+        {
+            var sessionLock = new FakeSessionLockNotification();
+            using var composition = new PrivonAppComposition(CreateTempStorageRoot(), sessionLock, preStartedMonitor, new ForegroundChangeMonitor());
 
             Assert.Throws<InvalidOperationException>(composition.Start);
 
+            Assert.Equal(1, sessionLock.StartCallCount);
+            Assert.Equal(1, sessionLock.StopCallCount);
             Assert.Null(composition.Resolver);
-            Assert.Null(composition.Verifier);
-
-            // The composer reader was started and must have been rolled back (Disposed) -- its
-            // worker thread is no longer alive, so Stop() on it now is a safe, already-stopped no-op.
-            composerReader.Stop();
         }
         finally
         {
@@ -469,13 +359,12 @@ public class PrivonAppCompositionTests
         try
         {
             using var composition = new PrivonAppComposition(
-                CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), preStartedForegroundMonitor);
+                CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), preStartedForegroundMonitor);
 
             var thrown = Assert.Throws<InvalidOperationException>(composition.Start);
             Assert.Contains("ForegroundChangeMonitor", thrown.Message);
 
             Assert.Null(composition.Resolver);
-            Assert.Null(composition.Verifier);
             Assert.Null(GetField(composition, "_coordinator"));
 
             // Rollback reached and disposed this instance directly -- a manual Start() now throws
@@ -492,24 +381,21 @@ public class PrivonAppCompositionTests
     [Fact]
     public void Dispose_SafeAfterFailedStart()
     {
-        var preStartedReader = new ComposerTextReader();
-        preStartedReader.Start();
+        var preStartedMonitor = new ClipboardChangeMonitor();
+        preStartedMonitor.Start();
         try
         {
-            var monitor = new ClipboardChangeMonitor();
-            var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), monitor, preStartedReader, new ForegroundChangeMonitor());
+            var composition = new PrivonAppComposition(CreateTempStorageRoot(), new SessionLockNotificationAdapter(), preStartedMonitor, new ForegroundChangeMonitor());
 
             Assert.Throws<InvalidOperationException>(composition.Start);
 
             // Dispose() after a failed Start() must not throw -- everything was already rolled back.
             composition.Dispose();
             composition.Dispose();
-
-            monitor.Dispose();
         }
         finally
         {
-            preStartedReader.Dispose();
+            preStartedMonitor.Dispose();
         }
     }
 
@@ -552,34 +438,6 @@ public class PrivonAppCompositionTests
     }
 
     [Fact]
-    public void Dispose_InvalidatesPendingComposerVerification()
-    {
-        var composition = CreateWithRealGraph();
-        composition.Start();
-
-        var verifier = composition.Verifier!;
-
-        // Reflect a synthetic pending record directly into the verifier's own private slot -- avoids
-        // needing a real successful guarded write just to prove the shutdown path clears it.
-        var pendingType = typeof(PrivonAppComposition).Assembly.GetType("Privon.App.PendingComposerVerification")!;
-        var pendingCtor = pendingType.GetConstructor(
-            BindingFlags.Instance | BindingFlags.Public,
-            [typeof(ForegroundTargetSnapshot), typeof(string), typeof(long)])!;
-        var syntheticPending = pendingCtor.Invoke([
-            new ForegroundTargetSnapshot(IsResolved: true, ProcessId: 1234, ProcessName: "ChatGPT"),
-            "SYNTHETIC-PENDING-TEXT",
-            1L,
-        ]);
-        SetField(verifier, "_pending", syntheticPending);
-
-        Assert.NotNull(GetField(verifier, "_pending"));
-
-        composition.Dispose();
-
-        Assert.Null(GetField(verifier, "_pending"));
-    }
-
-    [Fact]
     public async Task Dispose_DisposesOperationGate()
     {
         var composition = CreateWithRealGraph();
@@ -594,27 +452,25 @@ public class PrivonAppCompositionTests
     }
 
     [Fact]
-    public void Dispose_StopsMonitorAndComposerReader()
+    public void Dispose_StopsTheMonitor()
     {
         var composition = CreateWithRealGraph();
         composition.Start();
 
         var monitor = (ClipboardChangeMonitor)GetField(composition, "_monitor")!;
-        var reader = (ComposerTextReader)GetField(composition, "_composerReader")!;
 
         composition.Dispose();
 
         // Both are now fully Disposed -- a fresh Start() call throws ObjectDisposedException (never
         // succeeds, never silently no-ops), proving Dispose() actually reached and stopped each one.
         Assert.Throws<ObjectDisposedException>(monitor.Start);
-        Assert.Throws<ObjectDisposedException>(reader.Start);
     }
 
     // ---- Phase 0.2E: the foreground monitor is stopped/disposed by composition.Dispose() too --
     // reached both indirectly (the coordinator's own Dispose() stops whichever source(s) it owns,
     // including the foreground trigger) AND directly (this type's own SHUTDOWN_ORDER always disposes
     // the raw ForegroundChangeMonitor field afterward, which is always safe since Stop is
-    // idempotent-on-already-stopped) -- proven the same way as the clipboard monitor/composer reader
+    // idempotent-on-already-stopped) -- proven the same way as the clipboard monitor
     // above: a fresh Start() call now throws ObjectDisposedException. ----
     [Fact]
     public void Dispose_StopsForegroundChangeMonitor()
@@ -914,7 +770,7 @@ public class PrivonAppCompositionTests
         string[] createdFiles;
 
         using (var composition = new PrivonAppComposition(
-            CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(), enableDiagnostics: true))
+            CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(), enableDiagnostics: true))
         {
             composition.Start();
 
@@ -942,16 +798,14 @@ public class PrivonAppCompositionTests
         disabled.Start();
 
         using var enabled = new PrivonAppComposition(
-            CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(), enableDiagnostics: true);
+            CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(), enableDiagnostics: true);
         enabled.Start();
 
         Assert.NotNull(disabled.Resolver);
-        Assert.NotNull(disabled.Verifier);
         Assert.NotNull(disabled.Lifecycle);
         Assert.NotNull(disabled.SessionPublisher);
 
         Assert.NotNull(enabled.Resolver);
-        Assert.NotNull(enabled.Verifier);
         Assert.NotNull(enabled.Lifecycle);
         Assert.NotNull(enabled.SessionPublisher);
 
@@ -978,7 +832,7 @@ public class PrivonAppCompositionTests
     public void ExplicitDiagnosticsEnabled_StartThenDispose_SucceedsWithoutThrowing()
     {
         using var composition = new PrivonAppComposition(
-            CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(), enableDiagnostics: true);
+            CreateTempStorageRoot(), new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(), enableDiagnostics: true);
 
         composition.Start();
         composition.Dispose();

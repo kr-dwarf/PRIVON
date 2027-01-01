@@ -297,15 +297,16 @@ public class UsOptInOwnerTests
 
     // ===== the rest of the product is unchanged ================================================================================
 
-    // one sample per shipped detector, so that losing ANY of the nine from the owner's list changes the result
+    // one sample per shipped detector, so that losing ANY of the eleven from the owner's list changes the result
     private static readonly string[] ShippedSamples =
     [
         "연락처 010-1234-5678", "이메일 user@example.test", "901231-1234567", "카드 4111 1111 1111 1111", "계좌 123-456-789012",
         "api_key=SyntheticSecretValue123", "서버 192.168.10.20", "MAC 02:00:00:00:00:01", "37.5665,126.9780",
+        "이름: 홍길동", "주소: 서울특별시 강남구 테헤란로 123",
     ];
 
     [Fact]
-    public void EachOfTheNineShippedDetectors_BehavesIdenticallyThroughTheOwner()
+    public void EachOfTheShippedDetectors_BehavesIdenticallyThroughTheOwner()
     {
         using var owner = UsOptInOwner.CreateWithProductionAuthority(new Source(CountrySettingObservation.AuthenticatedOff));
         string Key(DetectionCandidate c) => $"{c.PiiType}|{c.Span}|{c.Canonical?.Value}|{c.RiskLevel}|{c.DetectorId.Value}";
@@ -317,7 +318,7 @@ public class UsOptInOwnerTests
             Assert.Equal(expected, owner.CurrentPipeline().Detect(text).Candidates.Select(Key).Order(StringComparer.Ordinal).ToList());
         }
 
-        Assert.Equal(9, UsOptInOwner.ShippedDetectors().Count);
+        Assert.Equal(11, UsOptInOwner.ShippedDetectors().Count);
     }
 
     [Fact]

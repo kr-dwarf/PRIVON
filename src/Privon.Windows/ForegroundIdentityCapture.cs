@@ -4,8 +4,7 @@ namespace Privon.Windows;
 /// BUG-004 Gate 2H.3 (E+) -- the ONE coherent foreground-identity capture in this assembly. Every
 /// consumer that needs "what is the current foreground process, mechanically" goes through here:
 /// <see cref="ForegroundTargetInspector.Capture"/> (authorization-time capture),
-/// <c>ClipboardChangeMonitor.CheckForegroundTarget</c> (guarded clipboard read/write CHECK1+CHECK2),
-/// and <c>ComposerTextReader.CheckForegroundTarget</c> (guarded composer read CHECK1+CHECK2).
+/// <c>ClipboardChangeMonitor.CheckForegroundTarget</c> (guarded clipboard read/write CHECK1+CHECK2).
 ///
 /// SINGLE_SEQUENCE_OWNER (frozen): before this type existed, the E-sequence was composed
 /// independently in three places, and the two guards' copies had silently drifted to a weaker

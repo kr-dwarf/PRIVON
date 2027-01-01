@@ -7,7 +7,7 @@ namespace Privon.Windows;
 /// failure logic can be exercised deterministically without a real Windows message-only window or
 /// a real session lock/unlock). The only production implementation is
 /// <see cref="Win32SessionLockNative"/>; this interface itself carries no policy -- it knows
-/// nothing about <c>ClipboardDecisionScopeLifecycle</c>/<c>ClipboardComposerVerifier</c>/App policy,
+/// nothing about <c>ClipboardDecisionScopeLifecycle</c>/App policy,
 /// only the discrete OS operations <see cref="SessionLockMonitor"/> needs to sequence.
 ///
 /// Every method that can fail returns a bool and reports the Win32 error code via an out

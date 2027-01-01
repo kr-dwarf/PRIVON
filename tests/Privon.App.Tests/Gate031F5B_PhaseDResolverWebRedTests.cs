@@ -80,7 +80,6 @@ public class Gate031F5B_PhaseDResolverWebRedTests
         };
         var writeTransport = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
         var gate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
         var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
         var webSource = new FakeWebClipboardAuthorizationSource
         {
@@ -88,7 +87,7 @@ public class Gate031F5B_PhaseDResolverWebRedTests
         };
 
         var resolver = new ClipboardDecisionActionResolver(
-            gate, lifecycle, targetCapture, readTransport, writeTransport, processor, verificationHandoff,
+            gate, lifecycle, targetCapture, readTransport, writeTransport, processor, 
             webAuthorizationSource: webSource);
 
         var item = MakeLevel3Item();
@@ -102,42 +101,6 @@ public class Gate031F5B_PhaseDResolverWebRedTests
         Assert.True(scope.Committed);
         Assert.Equal(1, webSource.CallCount);
         Assert.Equal(BrowserForeground, Assert.Single(webSource.ReceivedSnapshots));
-        Assert.Equal(0, verificationHandoff.CallCount);
-    }
-
-    [Fact]
-    public async Task D_R12_WebLevel3Success_RealComposerVerifier_ReturnsNotAttempted()
-    {
-        var webTarget = RequireWebPrecondition();
-        var lifecycle = new FakeClipboardDecisionScopeLifecycle();
-        var targetCapture = new FakeForegroundTargetCapture { SnapshotToReturn = BrowserForeground };
-        var readTransport = new FakeClipboardReadTransport
-        {
-            NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, Level3Text)),
-        };
-        var writeTransport = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
-        var gate = new ClipboardOperationGate();
-        var composerReadTransport = new FakeComposerReadTransport();
-        var realVerifier = new ClipboardComposerVerifier(new FakeClipboardGenerationSnapshot(), composerReadTransport, gate);
-        var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
-        var webSource = new FakeWebClipboardAuthorizationSource
-        {
-            NextResult = new WebClipboardAuthorization(webTarget, new ScriptedFreshness(true)),
-        };
-
-        var resolver = new ClipboardDecisionActionResolver(
-            gate, lifecycle, targetCapture, readTransport, writeTransport, processor, realVerifier,
-            webAuthorizationSource: webSource);
-
-        var item = MakeLevel3Item();
-        var scope = CreateScope(Level3Text, generation: 1, item);
-
-        var result = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
-        Assert.Equal(ClipboardDecisionActionOutcome.Applied, result.Outcome);
-
-        var verifyResult = await realVerifier.VerifyAsync();
-        Assert.Equal(VerificationOutcome.NotAttempted, verifyResult.Outcome);
-        Assert.Empty(composerReadTransport.CallLog);
     }
 
     // ==================================================================
@@ -170,7 +133,7 @@ public class Gate031F5B_PhaseDResolverWebRedTests
         var coordinator = new ClipboardPrivacyCoordinator(
             coordReadTransport, coordTargetCapture, realProcessor, new FakeClipboardWriteTransport(),
             coordLifecycle, decisionSessionPublisher, new ClipboardOperationGate(),
-            new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
+            
             webAuthorizationSource: sharedWebSource);
 
         coordinator.Start();
@@ -203,7 +166,7 @@ public class Gate031F5B_PhaseDResolverWebRedTests
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), resolverLifecycle, resolverTargetCapture, resolverReadTransport,
             resolverWriteTransport, new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider()),
-            new FakeClipboardComposerVerificationHandoff(), webAuthorizationSource: sharedWebSource);
+            webAuthorizationSource: sharedWebSource);
 
         var item = MakeLevel3Item();
         var scope = CreateScope(Level3Text, generation: 1, item);
@@ -226,13 +189,12 @@ public class Gate031F5B_PhaseDResolverWebRedTests
         var targetCapture = new FakeForegroundTargetCapture { SnapshotToReturn = BrowserForeground };
         var readTransport = new FakeClipboardReadTransport();
         var writeTransport = new FakeClipboardWriteTransport();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
         var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
 
         // NO webAuthorizationSource argument at all -- the production default.
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), lifecycle, targetCapture, readTransport, writeTransport,
-            processor, verificationHandoff);
+            processor);
 
         var item = MakeLevel3Item();
         var scope = CreateScope(Level3Text, generation: 1, item);
@@ -244,7 +206,6 @@ public class Gate031F5B_PhaseDResolverWebRedTests
         Assert.False(result.ScopeCommitted);
         Assert.DoesNotContain(nameof(FakeClipboardReadTransport.ReadTextSnapshotAsync), readTransport.CallLog);
         Assert.Equal(0, writeTransport.CallCount);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     [Fact]
@@ -254,13 +215,12 @@ public class Gate031F5B_PhaseDResolverWebRedTests
         var targetCapture = new FakeForegroundTargetCapture { SnapshotToReturn = BrowserForeground };
         var readTransport = new FakeClipboardReadTransport();
         var writeTransport = new FakeClipboardWriteTransport();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
         var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
         var webSource = new FakeWebClipboardAuthorizationSource { NextResult = null };
 
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), lifecycle, targetCapture, readTransport, writeTransport,
-            processor, verificationHandoff, webAuthorizationSource: webSource);
+            processor, webAuthorizationSource: webSource);
 
         var item = MakeLevel3Item();
         var scope = CreateScope(Level3Text, generation: 1, item);

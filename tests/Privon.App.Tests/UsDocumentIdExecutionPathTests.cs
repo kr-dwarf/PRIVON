@@ -101,7 +101,7 @@ public sealed class UsDocumentIdExecutionPathTests : IDisposable
         var write = new FakeClipboardWriteTransport();
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), new FakeClipboardDecisionScopeLifecycle(), new FakeForegroundTargetCapture(),
-            read, write, processor, new FakeClipboardComposerVerificationHandoff());
+            read, write, processor);
         return (resolver, read, write);
     }
 
@@ -425,7 +425,7 @@ public sealed class UsDocumentIdExecutionPathTests : IDisposable
         string root = Path.Combine(Path.GetTempPath(), "UsDocumentIdComposition", Guid.NewGuid().ToString("N"));
         _roots.Add(root);
         var composition = new PrivonAppComposition(
-            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(),
+            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), 
             new ForegroundChangeMonitor(), enableDiagnostics: false, detectionPipelineSource: source);
         _compositions.Add(composition);
         composition.Start();

@@ -58,8 +58,7 @@ public sealed class OneRevisionPassTests
         return new Rig
         {
             Resolver = new ClipboardDecisionActionResolver(
-                new ClipboardOperationGate(), lifecycle ?? fake, new FakeForegroundTargetCapture(), read, write, processor,
-                new FakeClipboardComposerVerificationHandoff()),
+                new ClipboardOperationGate(), lifecycle ?? fake, new FakeForegroundTargetCapture(), read, write, processor),
             Read = read, Write = write, Lifecycle = fake, Processor = processor,
         };
     }
@@ -577,7 +576,7 @@ public sealed class OneRevisionPassTests
                 PackageIdentity: PackageIdentityResolution.Resolved, PackageFamilyName: "NotAnAiApp_123"),
         };
         var resolver = new ClipboardDecisionActionResolver(
-            new ClipboardOperationGate(), rig.Lifecycle, capture, rig.Read, rig.Write, processor, new FakeClipboardComposerVerificationHandoff());
+            new ClipboardOperationGate(), rig.Lifecycle, capture, rig.Read, rig.Write, processor);
 
         var result = await resolver.EvaluateOneRevisionPassAsync(scope);
 

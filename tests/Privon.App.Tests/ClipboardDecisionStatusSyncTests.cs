@@ -85,20 +85,26 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
         }
     }
 
-    // A handoff that can run code at the exact moment the resolver publishes the verified text (after the write, before it reports).
-    private sealed class HookedHandoff : IClipboardComposerVerificationHandoff
+    // Runs code between the commit and the report: the resolver asks IsActive once right after it commits and once more before it reports.
+    private sealed class HookedLifecycle(IClipboardDecisionScopeLifecycle inner) : IClipboardDecisionScopeLifecycle
     {
-        public int CallCount;
-        public List<string> Texts { get; } = [];
-        public Action? OnPublish { get; set; }
+        private int _asksAfterCommit;
 
-        public bool Publish(ForegroundTargetSnapshot expectedTarget, string expectedProtectedText, long expectedGeneration)
+        public Action? OnReportCheck { get; set; }
+
+        public long CurrentGeneration => inner.CurrentGeneration;
+        public bool HasActiveScope => inner.HasActiveScope;
+
+        public bool IsActive(ClipboardDecisionScope scope)
         {
-            Interlocked.Increment(ref CallCount);
-            Texts.Add(expectedProtectedText);
-            OnPublish?.Invoke();
-            return true;
+            if (scope.Committed && Interlocked.Increment(ref _asksAfterCommit) == 2) OnReportCheck?.Invoke();
+            return inner.IsActive(scope);
         }
+
+        public ClipboardDecisionScope? GetActiveScope() => inner.GetActiveScope();
+        public bool TryPublish(long expectedGeneration, ClipboardDecisionScope proposedScope) => inner.TryPublish(expectedGeneration, proposedScope);
+        public void Reset() => inner.Reset();
+        public void ResetIfCurrent(long generation) => inner.ResetIfCurrent(generation);
     }
 
     private sealed class ThrowingRecorder : IClipboardDiagnosticRecorder
@@ -120,11 +126,11 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
             Tracker = new ClipboardProtectionStatusTracker(scanWatchdog: Timeout.InfiniteTimeSpan);
             Write = write ?? new ScriptedWrite();
             Processor = new ClipboardPrivacyProcessor(source, new FakeTrustExceptionProvider());
-            Handoff = new HookedHandoff();
             Coordinator = new ClipboardPrivacyCoordinator(
                 Read, Target, new PreRevisionClipboardProcessor(Processor), Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), Gate,
-                Handoff, new FakeClipboardComposerVerificationInvalidation(), diagnostics: Tracker, foregroundTrigger: Foreground);
+                diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
+            Hook = new HookedLifecycle(Lifecycle);
             Resolver = NewResolver(resolverRecorder, wireResolverToTracker);
         }
 
@@ -133,7 +139,7 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
         public FakeForegroundTargetCapture Target { get; } = new();
         public FakeClipboardForegroundTrigger Foreground { get; } = new();
         public ScriptedWrite Write { get; }
-        public HookedHandoff Handoff { get; }
+        public HookedLifecycle Hook { get; }
         public ClipboardDecisionScopeLifecycle Lifecycle { get; }
         public ClipboardProtectionStatusTracker Tracker { get; }
         public ClipboardPrivacyProcessor Processor { get; }
@@ -141,7 +147,7 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
         public ClipboardDecisionActionResolver Resolver { get; }
 
         private ClipboardDecisionActionResolver NewResolver(IClipboardDiagnosticRecorder? recorder, bool wireToTracker) =>
-            new(Gate, Lifecycle, Target, Read, Write, Processor, Handoff, diagnostics: recorder ?? (wireToTracker ? Tracker : null));
+            new(Gate, Hook, Target, Read, Write, Processor, diagnostics: recorder ?? (wireToTracker ? Tracker : null));
 
         public uint Copy(string text)
         {
@@ -250,18 +256,6 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
         Assert.False(ClipboardProtectionStatusTracker.TransmitBlockingAvailable);
     }
 
-    [Fact]
-    public async Task TheHandoffToTheComposerCheck_CarriesTheRewrittenText_NeverTheOriginal()
-    {
-        var (rig, scope, item) = await PendingLevel3(this);
-
-        await rig.Resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
-
-        Assert.Equal(1, rig.Handoff.CallCount);
-        Assert.DoesNotContain("321-54-9876", rig.Handoff.Texts[0]);
-        Assert.Equal(rig.Write.Texts[0], rig.Handoff.Texts[0]);
-    }
-
     // ===== 2. a decision that does not end in a verified rewrite is never Verified ================================================
 
     [Fact]
@@ -281,7 +275,6 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
         Assert.False(rig.Tracker.Current.ClaimsProtected);
         Assert.DoesNotContain(seen, s => s.State == ProtectionState.Verified);
         Assert.True(ProtectionStatusPresenter.Present(rig.Tracker.Current).IsWarning);
-        Assert.Equal(0, rig.Handoff.CallCount);                              // an unverified text is never offered to the composer check
     }
 
     public static TheoryData<ClipboardWriteOutcome> RejectedBeforeAnyChange => new()
@@ -304,7 +297,6 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
         Assert.Equal(ProtectionState.Limited, rig.Tracker.Current.State);
         Assert.True(rig.Tracker.Current.UnprotectedTextMayRemain);
         Assert.DoesNotContain(seen, s => s.State == ProtectionState.Verified);
-        Assert.Equal(0, rig.Handoff.CallCount);
     }
 
     [Fact]
@@ -503,7 +495,6 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
         Assert.DoesNotContain(seen, s => s.State == ProtectionState.Verified);
         Assert.DoesNotContain(seen, s => s.State is ProtectionState.Limited or ProtectionState.Error);
         Assert.False(rig.Tracker.Current.UnresolvedFailure);
-        Assert.Equal(0, rig.Handoff.CallCount);                              // and no composer check is published for superseded content
     }
 
     [Fact]
@@ -529,7 +520,7 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
     {
         var (rig, scope, item) = await PendingLevel3(this);
         var seen = Watch(rig.Tracker);
-        rig.Handoff.OnPublish = () => rig.Copy(Clean);                       // the new copy arrives at the last moment, after the write and the commit
+        rig.Hook.OnReportCheck = () => rig.Copy(Clean);                       // the new copy arrives at the last moment, after the write and the commit
 
         var result = await rig.Resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
         await WaitAsync(() => rig.Tracker.Current.State == ProtectionState.Ready && rig.Tracker.Current.AttemptId >= 2);
@@ -642,7 +633,7 @@ public sealed class ClipboardDecisionStatusSyncTests : IDisposable
     {
         var root = Path.Combine(Path.GetTempPath(), "DecisionStatusSync", Guid.NewGuid().ToString("N"));
         var composition = new PrivonAppComposition(
-            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(),
+            root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), 
             new ForegroundChangeMonitor(), enableDiagnostics: false, detectionPipelineSource: source);
         _disposables.Add(composition);
         _disposables.Add(new TempDirectory(root));

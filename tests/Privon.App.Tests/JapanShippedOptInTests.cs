@@ -376,7 +376,7 @@ public sealed class JapanShippedOptInTests : IDisposable
         var us = UsGatedOptInOwner.CreateProduction(store);
         var jp = JpGatedOptInOwner.CreateProduction(store, us);
         var composition = new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, usGatedOwner: us, jpGatedOwner: jp);
         _disposables.Add(composition);
 
@@ -398,7 +398,7 @@ public sealed class JapanShippedOptInTests : IDisposable
         _disposables.Add(jp);
 
         Assert.Throws<ArgumentException>(() => new PrivonAppComposition(
-            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor(),
+            _root, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(), new ForegroundChangeMonitor(),
             enableDiagnostics: false, jpGatedOwner: jp));
     }
 }

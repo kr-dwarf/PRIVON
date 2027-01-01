@@ -72,10 +72,6 @@ internal enum ClipboardDiagnosticStage
     /// actually attempted the guarded clipboard write.</summary>
     GuardedWriteCompleted,
 
-    /// <summary>Fired once per attempt whose guarded write was classified as a verified rewrite,
-    /// immediately after the composer-verification handoff publish attempt.</summary>
-    ComposerVerificationHandoffPublished,
-
     /// <summary>Fired once per attempt that produced a <see cref="ClipboardDecisionPlan"/>,
     /// immediately after the decision-session publish attempt.</summary>
     DecisionSessionPublishAttempted,

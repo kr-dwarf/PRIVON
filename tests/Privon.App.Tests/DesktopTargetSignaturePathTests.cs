@@ -82,7 +82,6 @@ public sealed class DesktopTargetSignaturePathTests
 
     [Theory]
     [InlineData("Privon.Windows", "ClipboardChangeMonitor.cs")]
-    [InlineData("Privon.Windows", "ComposerTextReader.cs")]
     public void BothGuardedPaths_RecaptureThroughThatContract(string project, string file)
     {
         string source = SourceText(project, file);

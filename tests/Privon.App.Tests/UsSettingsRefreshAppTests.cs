@@ -161,7 +161,7 @@ public sealed class UsSettingsRefreshAppTests : IDisposable
         var write = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), new FakeClipboardDecisionScopeLifecycle(), new FakeForegroundTargetCapture(),
-            read, write, processor, new FakeClipboardComposerVerificationHandoff());
+            read, write, processor);
         var tracker = new RevisionTracker();
         var scope = new ClipboardDecisionScope(tracker, tracker.Observe(UsSsn), [item], generation: 0);
 

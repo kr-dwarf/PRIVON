@@ -923,8 +923,8 @@ public class Gate031F4_2_C2FreshnessRedTests
             new FakeClipboardNotificationLifecycle(),
             new FakeClipboardDecisionSessionPublisher(),
             new ClipboardOperationGate(),
-            new FakeClipboardComposerVerificationHandoff(),
-            new FakeClipboardComposerVerificationInvalidation(),
+            
+            
             foregroundTrigger: trigger);
         coordinator.Start();
 

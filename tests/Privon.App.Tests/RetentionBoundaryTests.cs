@@ -96,8 +96,7 @@ public sealed class RetentionBoundaryTests
         {
             var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider(),
                 categories ?? new FakeProtectionCategorySettingsProvider(), vault: Vault);
-            Resolver = new ClipboardDecisionActionResolver(new ClipboardOperationGate(), Lifecycle, new FakeForegroundTargetCapture(), Read, Write, processor,
-                new FakeClipboardComposerVerificationHandoff());
+            Resolver = new ClipboardDecisionActionResolver(new ClipboardOperationGate(), Lifecycle, new FakeForegroundTargetCapture(), Read, Write, processor);
             Assert.True(new ClipboardDecisionSessionPublisher(Lifecycle).TryPublish(Lifecycle.CurrentGeneration, text, Plan(SessionVault.MaxStoredValues + 1, 8)));
             Scope = Lifecycle.GetActiveScope()!;
             OnClipboard(text);
@@ -174,7 +173,7 @@ public sealed class RetentionBoundaryTests
         var read = new FakeClipboardReadTransport { NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(7, true, text)) };
         var write = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(8) };
         IClipboardDecisionResolver resolver = new ClipboardDecisionActionResolver(new ClipboardOperationGate(), lifecycle, new FakeForegroundTargetCapture(), read,
-            write, processor, new FakeClipboardComposerVerificationHandoff());
+            write, processor);
 
         var result = await resolver.ProtectWholeCopyAsync(lifecycle.GetActiveScope()!, null);
 
@@ -219,8 +218,8 @@ public sealed class RetentionBoundaryTests
         var recorder = new FakeClipboardDiagnosticRecorder();
         var status = new ClipboardProtectionStatusTracker(recorder);
         using var coordinator = new ClipboardPrivacyCoordinator(read, new FakeForegroundTargetCapture(), processor, new FakeClipboardWriteTransport(), lifecycle,
-            new ClipboardDecisionSessionPublisher(lifecycle), new ClipboardOperationGate(), new FakeClipboardComposerVerificationHandoff(),
-            new FakeClipboardComposerVerificationInvalidation(), diagnostics: status);
+            new ClipboardDecisionSessionPublisher(lifecycle), new ClipboardOperationGate(), 
+            diagnostics: status);
         coordinator.Start();
 
         read.RaiseChanged(new ClipboardChangeNotification(7, true, true, false));

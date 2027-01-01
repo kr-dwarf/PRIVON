@@ -25,7 +25,7 @@ public class SessionLockInvalidationTests
     {
         var sessionLock = new FakeSessionLockNotification();
         var composition = new PrivonAppComposition(
-            CreateTempStorageRoot(), sessionLock, new ClipboardChangeMonitor(), new ComposerTextReader(), new ForegroundChangeMonitor());
+            CreateTempStorageRoot(), sessionLock, new ClipboardChangeMonitor(), new ForegroundChangeMonitor());
         composition.Start();
         return (composition, sessionLock);
     }
@@ -138,32 +138,5 @@ public class SessionLockInvalidationTests
         // The grant object itself still technically exists on the now-detached `scope` local
         // (STALE_OBJECT_MUTATION_POLICY, Phase 3B STEP24.1) -- what matters, and is what this proves,
         // is that it is no longer reachable through the authoritative active lifecycle at all.
-    }
-
-    // ==================================================================
-    // PENDING COMPOSER VERIFICATION INVALIDATION (item 25)
-    // ==================================================================
-
-    [Fact]
-    public async Task Lock_ClearsPendingComposerVerification_NextVerifyReturnsNoPendingOutcome()
-    {
-        var (composition, sessionLock) = CreateStarted();
-        using var _ = composition;
-
-        var lifecycle = (ClipboardDecisionScopeLifecycle)GetField(composition, "_lifecycle");
-        var verifier = composition.Verifier!;
-        var handoff = (IClipboardComposerVerificationHandoff)verifier;
-
-        var target = new ForegroundTargetSnapshot(IsResolved: true, ProcessId: 4242, ProcessName: "ChatGPT");
-        var currentGeneration = lifecycle.CurrentGeneration;
-        var published = handoff.Publish(target, "SYNTHETIC-EXPECTED-PROTECTED-TEXT", currentGeneration);
-        Assert.True(published);
-
-        sessionLock.RaiseLocked();
-
-        // No pending remains -- VerifyAsync's own first check (pinned is null) short-circuits before
-        // any composer read is even attempted.
-        var result = await verifier.VerifyAsync();
-        Assert.Equal(VerificationOutcome.NotAttempted, result.Outcome);
     }
 }

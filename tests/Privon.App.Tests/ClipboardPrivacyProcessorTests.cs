@@ -109,6 +109,36 @@ public class ClipboardPrivacyProcessorTests
         Assert.NotNull(outcome.WritePlan);
     }
 
+    // ---- 0.6.1 (B4 re-review): a weakly labelled name or address never holds back what is rewritten without it ----
+    [Theory]
+    [InlineData("성함 김하나\n연락처 010-1234-5678\n이메일 kim@example.com")]
+    [InlineData("| 이름 | 김하나 |\n| 전화 | 010-1234-5678 |")]
+    [InlineData("이름은 김하나입니다. 전화는 010-1234-5678입니다.")]
+    [InlineData("이름\n김하나\n전화번호\n010-1234-5678")]
+    [InlineData("주소: 테헤란로 152\n전화: 010-1234-5678")]
+    public void Process_WeakKoreanLabelBesideAPhone_WritesAtOnce_AndAsksNothing(string text)
+    {
+        var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
+
+        var outcome = processor.Process(ChatGpt, Snapshot(text));
+
+        Assert.Null(outcome.DecisionPlan);
+        var written = outcome.WritePlan!.ReplacementText;
+        foreach (var raw in new[] { "010-1234-5678", "kim@example.com", "김하나", "테헤란로 152" })
+            Assert.DoesNotContain(raw, written);
+    }
+
+    [Fact]
+    public void Process_WeakKoreanLabelAlone_IsStillAsked_AndNothingIsWritten()
+    {
+        var processor = new ClipboardPrivacyProcessor(new FakeTrustExceptionProvider());
+
+        var outcome = processor.Process(ChatGpt, Snapshot("성함 김하나"));
+
+        Assert.Null(outcome.WritePlan);
+        Assert.NotNull(outcome.DecisionPlan);
+    }
+
     // ---- 3. synthetic email -> CandidateCount > 0 ----
     [Fact]
     public void Process_Email_CandidateCountPositive()

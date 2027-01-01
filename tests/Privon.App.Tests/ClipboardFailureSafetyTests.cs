@@ -85,7 +85,7 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
             Processor = new ClipboardPrivacyProcessor(source, new FakeTrustExceptionProvider());
             Coordinator = new ClipboardPrivacyCoordinator(
                 Read, Target, legacyDecisionFlow ? new PreRevisionClipboardProcessor(Processor) : Processor, Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), new ClipboardOperationGate(),
-                new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
+                
                 diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
         }
@@ -213,7 +213,7 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
 
         var scope = rig.Lifecycle.GetActiveScope()!;
         var resolver = new ClipboardDecisionActionResolver(
-            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, rig.Read, rig.Write, rig.Processor, new FakeClipboardComposerVerificationHandoff(), diagnostics: rig.Tracker);
+            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, rig.Read, rig.Write, rig.Processor, diagnostics: rig.Tracker);
         ClipboardDecisionActionResult last = default;
         foreach (var item in scope.Items)
             last = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.Protect);
@@ -380,8 +380,7 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
         Assert.False(rig.Lifecycle.HasActiveScope); // the new clipboard content invalidated the old session
         rig.Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(9, true, UsSsn));
         var resolver = new ClipboardDecisionActionResolver(
-            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, rig.Read, rig.Write, rig.Processor,
-            new FakeClipboardComposerVerificationHandoff());
+            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, rig.Read, rig.Write, rig.Processor);
         var result = await resolver.ResolveAsync(oldScope, oldItem, ClipboardDecisionIntent.Protect);
 
         Assert.NotEqual(ClipboardDecisionActionOutcome.Applied, result.Outcome);
@@ -488,8 +487,7 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
         var scope = rig.Lifecycle.GetActiveScope()!;
         var item = Assert.Single(scope.Items);
         var resolver = new ClipboardDecisionActionResolver(
-            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, rig.Read, rig.Write, rig.Processor,
-            new FakeClipboardComposerVerificationHandoff());
+            new ClipboardOperationGate(), rig.Lifecycle, rig.Target, rig.Read, rig.Write, rig.Processor);
 
         rig.Read.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, UsSsn));
         var first = await resolver.ResolveAsync(scope, item, ClipboardDecisionIntent.BypassOnce);
@@ -548,9 +546,9 @@ public sealed class ClipboardFailureSafetyTests : IDisposable
     {
         string root = Path.Combine(Path.GetTempPath(), "ClipboardFailureSafety", Guid.NewGuid().ToString("N"));
         using var shipped = new PrivonAppComposition(root + "-a", new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(),
-            new ComposerTextReader(), new ForegroundChangeMonitor());
+            new ForegroundChangeMonitor());
         using var optIn = new PrivonAppComposition(root + "-b", new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(),
-            new ComposerTextReader(), new ForegroundChangeMonitor(), enableDiagnostics: false,
+            new ForegroundChangeMonitor(), enableDiagnostics: false,
             detectionPipelineSource: () => Build(CountrySettingObservation.AuthenticatedOn));
         shipped.Start();
         optIn.Start();

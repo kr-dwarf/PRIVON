@@ -139,3 +139,19 @@ internal interface ISettingsSurface
     /// merges with or partially updates whatever was displayed before.</summary>
     void RenderState(SettingsViewState state);
 }
+
+/// <summary>0.6.1: a settings surface that offers the lifetime window from its own "Lifetime" group.</summary>
+internal interface ILifetimeSettingsSurface
+{
+    /// <summary>Raised when the user asks for the window that shows what remains and how long.</summary>
+    event EventHandler? LifetimeSettingsRequested;
+}
+
+/// <summary>0.6.1: a settings surface that can redraw only the connection status, so reading it again does not clear anything the user is typing.</summary>
+internal interface IConnectionStatusSurface
+{
+    /// <summary>Raised when the user comes back to the window.</summary>
+    event EventHandler? ConnectionStatusRefreshRequested;
+
+    void RenderConnectionStatus(NativeMessagingRegistrationReadiness chrome, NativeMessagingRegistrationReadiness edge);
+}

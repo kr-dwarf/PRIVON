@@ -26,7 +26,6 @@ public class ClipboardDiagnosticTests
         FakeForegroundTargetCapture TargetCapture,
         FakeClipboardPrivacyProcessor Processor,
         FakeClipboardWriteTransport WriteTransport,
-        FakeClipboardComposerVerificationHandoff VerificationHandoff,
         FakeClipboardDecisionSessionPublisher DecisionPublisher,
         FakeClipboardDiagnosticRecorder Diagnostics) CreateStartedWithDiagnostics()
     {
@@ -37,8 +36,6 @@ public class ClipboardDiagnosticTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var diagnostics = new FakeClipboardDiagnosticRecorder();
 
         var coordinator = new ClipboardPrivacyCoordinator(
@@ -49,13 +46,13 @@ public class ClipboardDiagnosticTests
             notificationLifecycle,
             decisionSessionPublisher,
             operationGate,
-            verificationHandoff,
-            verificationInvalidation,
+            
+            
             stopTimeoutOverride: null,
             diagnostics: diagnostics);
         coordinator.Start();
 
-        return (coordinator, transport, targetCapture, processor, writeTransport, verificationHandoff, decisionSessionPublisher, diagnostics);
+        return (coordinator, transport, targetCapture, processor, writeTransport, decisionSessionPublisher, diagnostics);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
@@ -80,7 +77,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task NonTextNotification_RecordsReceivedThenNonTextTerminal_SameAttemptId_NoFurtherStages()
     {
-        var (coordinator, transport, _, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
 
         transport.RaiseChanged(NonTextNotification);
         await WaitUntilAsync(() => HasTerminal(diagnostics));
@@ -99,7 +96,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task TextNotification_UnauthorizedTarget_NoReadAttempted_TerminalUnauthorized()
     {
-        var (coordinator, transport, targetCapture, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, targetCapture, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
         targetCapture.SnapshotToReturn = new ForegroundTargetSnapshot(IsResolved: true, ProcessId: 999, ProcessName: "powershell");
 
         transport.RaiseChanged(TextNotification);
@@ -123,7 +120,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task TextNotification_AuthorizedTarget_RecordsChatGptProcessName()
     {
-        var (coordinator, transport, targetCapture, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, targetCapture, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
         // BUG-004 Gate 2G: migrated to carry the approved current-product package identity -- this
         // fixture's whole purpose is "the officially supported target," asserted below via
         // TargetAuthorized.
@@ -143,7 +140,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task UnresolvedTarget_RecordsUnresolved_NeverAuthorized()
     {
-        var (coordinator, transport, targetCapture, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, targetCapture, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
         targetCapture.SnapshotToReturn = default; // IsResolved: false
 
         transport.RaiseChanged(TextNotification);
@@ -160,7 +157,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task ReadRejected_RecordsReadOutcome_TerminalReadRejected()
     {
-        var (coordinator, transport, _, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
         transport.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.Busy);
 
         transport.RaiseChanged(TextNotification);
@@ -177,7 +174,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task NoActionRequired_AllBypassOrNoPii_RecordsPolicyCountsAndTerminal()
     {
-        var (coordinator, transport, _, processor, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, processor, _, _, diagnostics) = CreateStartedWithDiagnostics();
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(5, true, "no pii here"));
         processor.ResultToReturn = new ClipboardPrivacyProcessingResult(
             CandidateCount: 1, TrustedCount: 0, ProtectCount: 0, NeedsDecisionCount: 0, BypassCount: 1);
@@ -206,7 +203,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task WriteSkippedUnreliableSequence_NoWriteAttempted()
     {
-        var (coordinator, transport, _, processor, writeTransport, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, processor, writeTransport, _, diagnostics) = CreateStartedWithDiagnostics();
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(0, false, "010-1234-5678"));
         processor.ResultToReturn = new ClipboardPrivacyProcessingResult(1, 0, 1, 0, 0);
         processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]");
@@ -221,14 +218,13 @@ public class ClipboardDiagnosticTests
     }
 
     [Fact]
-    public async Task VerifiedWrite_RecordsWriteCompletedHandoffAndSuccessTerminal()
+    public async Task VerifiedWrite_RecordsWriteCompletedAndSuccessTerminal()
     {
-        var (coordinator, transport, _, processor, writeTransport, verificationHandoff, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, processor, writeTransport, _, diagnostics) = CreateStartedWithDiagnostics();
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(5, true, "010-1234-5678"));
         processor.ResultToReturn = new ClipboardPrivacyProcessingResult(1, 0, 1, 0, 0);
         processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]");
         writeTransport.NextResult = ClipboardWriteResult.Success(7);
-        verificationHandoff.ResultToReturn = true;
 
         transport.RaiseChanged(TextNotification);
         await WaitUntilAsync(() => HasTerminal(diagnostics));
@@ -239,17 +235,14 @@ public class ClipboardDiagnosticTests
         Assert.True(writeEvent.ClipboardMutated);
         Assert.True(writeEvent.RewriteVerified);
 
-        var handoffEvent = Assert.Single(diagnostics.Events, e => e.Stage == ClipboardDiagnosticStage.ComposerVerificationHandoffPublished);
-        Assert.True(handoffEvent.PublishAccepted);
-
         var terminal = Assert.Single(diagnostics.Events, e => e.Stage == ClipboardDiagnosticStage.AttemptTerminal);
         Assert.Equal(ClipboardDiagnosticTerminalReason.Success, terminal.Terminal);
     }
 
     [Fact]
-    public async Task MutatedUnverifiedWrite_TerminalWriteRejected_NoHandoffPublish()
+    public async Task MutatedUnverifiedWrite_TerminalWriteRejected()
     {
-        var (coordinator, transport, _, processor, writeTransport, verificationHandoff, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, processor, writeTransport, _, diagnostics) = CreateStartedWithDiagnostics();
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(5, true, "010-1234-5678"));
         processor.ResultToReturn = new ClipboardPrivacyProcessingResult(1, 0, 1, 0, 0);
         processor.WritePlanToReturn = new ClipboardWritePlan("[전화번호1]");
@@ -264,8 +257,6 @@ public class ClipboardDiagnosticTests
         Assert.True(writeEvent.ClipboardMutated);
         Assert.False(writeEvent.RewriteVerified);
 
-        Assert.DoesNotContain(diagnostics.Events, e => e.Stage == ClipboardDiagnosticStage.ComposerVerificationHandoffPublished);
-        Assert.Equal(0, verificationHandoff.CallCount);
 
         var terminal = Assert.Single(diagnostics.Events, e => e.Stage == ClipboardDiagnosticStage.AttemptTerminal);
         Assert.Equal(ClipboardDiagnosticTerminalReason.WriteRejected, terminal.Terminal);
@@ -274,7 +265,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task DecisionPlan_RecordsPublishAttemptAndDecisionPendingTerminal_NoWrite()
     {
-        var (coordinator, transport, _, processor, writeTransport, _, decisionPublisher, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, processor, writeTransport, decisionPublisher, diagnostics) = CreateStartedWithDiagnostics();
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(5, true, "740101-1234567"));
         processor.ResultToReturn = new ClipboardPrivacyProcessingResult(1, 0, 0, 1, 0);
         processor.DecisionPlanToReturn = new ClipboardDecisionPlan(
@@ -298,7 +289,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task ProcessingException_RecordsTerminalWithExceptionTypeNameOnly()
     {
-        var (coordinator, transport, _, processor, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, processor, _, _, diagnostics) = CreateStartedWithDiagnostics();
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(5, true, "010-1234-5678"));
         const string sensitiveMessage = "RAW-DIAGNOSTIC-EXCEPTION-SENTINEL-284611 010-1234-5678";
         processor.ThrowOnProcess = new InvalidOperationException(sensitiveMessage);
@@ -317,7 +308,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task MailboxWriteAttempted_RecordsAcceptedTrue_ForAnOrdinaryTextNotification()
     {
-        var (coordinator, transport, _, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
         transport.NextReadResult = ClipboardTextReadResult.Failure(ClipboardReadOutcome.Busy);
 
         transport.RaiseChanged(TextNotification);
@@ -342,7 +333,7 @@ public class ClipboardDiagnosticTests
     [Fact]
     public async Task Superseded_MailboxWriteAttemptedForAllThree_WorkerDequeuedSkipsTheDroppedOne()
     {
-        var (coordinator, transport, _, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, _, _, _, diagnostics) = CreateStartedWithDiagnostics();
         transport.HoldReadsUntilReleased = true;
 
         // A: dequeued immediately. Waiting for WorkerDequeued alone is NOT a sufficient barrier
@@ -401,13 +392,11 @@ public class ClipboardDiagnosticTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var diagnostics = new FakeClipboardDiagnosticRecorder { ThrowOnRecord = true };
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle,
-            decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation,
+            decisionSessionPublisher, operationGate, 
             stopTimeoutOverride: null, diagnostics: diagnostics);
         coordinator.Start();
 
@@ -423,16 +412,15 @@ public class ClipboardDiagnosticTests
         // alter (SINK_FAILURE_ISOLATION).
         //
         // POLL_ON_LAST_PIPELINE_STEP (Stabilization Gate, post-Phase-0.2E): waits on
-        // verificationHandoff.CallCount -- the LAST fake call this attempt makes (write ->
-        // classify verified -> composer-verification handoff publish) -- never writeTransport's
+        // CompleteEvaluation -- the LAST fake call this attempt makes (write ->
+        // classify verified -> complete the evaluation) -- never writeTransport's
         // own (earlier) CallCount. Polling an earlier step and then immediately asserting a LATER
         // step's result is exactly the ordering hazard ClipboardTestDoubleOrderingHazardTests
         // proves deterministically: the coordinator's worker thread can be preempted between
-        // WriteTextIfSequenceMatchesAsync returning and the subsequent verificationHandoff.Publish
+        // WriteTextIfSequenceMatchesAsync returning and the subsequent CompleteEvaluation
         // call actually running.
-        await WaitUntilAsync(() => verificationHandoff.CallCount >= 1);
+        await WaitUntilAsync(() => notificationLifecycle.CompleteEvaluationCallCount >= 1);
         Assert.Equal(1, writeTransport.CallCount);
-        Assert.Equal(1, verificationHandoff.CallCount);
         Assert.Empty(diagnostics.Events); // every Record() call threw before appending anything
 
         coordinator.Stop();
@@ -448,14 +436,12 @@ public class ClipboardDiagnosticTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
 
         // Exactly the pre-STEP41 9-argument public constructor call -- proves every existing
         // caller/test keeps compiling and resolves to a pure no-op recorder.
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle,
-            decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation);
+            decisionSessionPublisher, operationGate);
 
         var field = typeof(ClipboardPrivacyCoordinator)
             .GetField("_diagnostics", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -477,12 +463,10 @@ public class ClipboardDiagnosticTests
         var notificationLifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, targetCapture, processor, writeTransport, notificationLifecycle,
-            decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation);
+            decisionSessionPublisher, operationGate);
         coordinator.Start();
 
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(5, true, "010-1234-5678"));
@@ -494,10 +478,9 @@ public class ClipboardDiagnosticTests
         // POLL_ON_LAST_PIPELINE_STEP (Stabilization Gate, post-Phase-0.2E): see
         // ThrowingDiagnosticRecorder_NeverAffectsCoordinatorFunctionalOutcome's identical comment --
         // waits on the LAST fake call this attempt makes, never an earlier step's CallCount.
-        await WaitUntilAsync(() => verificationHandoff.CallCount >= 1);
 
+        await WaitUntilAsync(() => notificationLifecycle.CompleteEvaluationCallCount >= 1);
         Assert.Equal(1, writeTransport.CallCount);
-        Assert.Equal(1, verificationHandoff.CallCount);
         Assert.Equal("[전화번호1]", writeTransport.ReceivedReplacementTexts[0]);
 
         coordinator.Stop();
@@ -547,7 +530,7 @@ public class ClipboardDiagnosticTests
     public async Task RealSentinelText_NeverAppearsInAnyDiagnosticEventAcrossFullAttemptChain()
     {
         const string sentinel = "RAW-DIAGNOSTIC-SENTINEL-739284";
-        var (coordinator, transport, _, processor, writeTransport, verificationHandoff, decisionPublisher, diagnostics) =
+        var (coordinator, transport, _, processor, writeTransport, decisionPublisher, diagnostics) =
             CreateStartedWithDiagnostics();
 
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(5, true, $"{sentinel} 010-1234-5678"));
@@ -574,7 +557,7 @@ public class ClipboardDiagnosticTests
     public async Task DecisionPlanSentinelCanonicalValue_NeverAppearsInAnyDiagnosticEvent()
     {
         const string sentinel = "RAW-DIAGNOSTIC-CANONICAL-SENTINEL-518203";
-        var (coordinator, transport, _, processor, _, _, decisionPublisher, diagnostics) = CreateStartedWithDiagnostics();
+        var (coordinator, transport, _, processor, _, decisionPublisher, diagnostics) = CreateStartedWithDiagnostics();
 
         transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(5, true, "740101-1234567"));
         processor.ResultToReturn = new ClipboardPrivacyProcessingResult(1, 0, 0, 1, 0);

@@ -188,7 +188,7 @@ public class ForegroundSettleRedTests
 
         var coordinator = new ClipboardPrivacyCoordinator(
             transport, capture, processor, writes, notification, publisher, gate,
-            new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
+            
             stopTimeoutOverride: stopTimeout, diagnostics: (IClipboardDiagnosticRecorder?)tracker ?? diagnostics, foregroundTrigger: trigger, retryDelay: retry, webAuthorizationSource: web,
             intakeDiagnostics: intakeDiagnostics, isPaused: isPaused);
         coordinator.Start();

@@ -30,7 +30,7 @@ public class Gate031E5F_ProductionCompositionRedTests
 
     private static PrivonAppComposition CreateRealComposition(string storageRoot) =>
         new(storageRoot, new SessionLockNotificationAdapter(), new ClipboardChangeMonitor(),
-            new ComposerTextReader(), new ForegroundChangeMonitor());
+            new ForegroundChangeMonitor());
 
     // ==================================================================
     // 2/3 -- GREEN TARGET: composition constructs exactly one production WebClipboardAuthorizationSource

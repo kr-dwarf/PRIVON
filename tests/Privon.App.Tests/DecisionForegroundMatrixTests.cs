@@ -46,13 +46,11 @@ public sealed class DecisionForegroundMatrixTests : IDisposable
             Write = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 2) };
             var gate = new ClipboardOperationGate();
             var processor = new ClipboardPrivacyProcessor(DetectionPipeline.CreateDefault, new FakeTrustExceptionProvider());
-            var handoff = new FakeClipboardComposerVerificationHandoff();
-            Handoff = handoff;
             Coordinator = new ClipboardPrivacyCoordinator(
-                Read, Target, processor, Write, Lifecycle, Publisher, gate, handoff, new FakeClipboardComposerVerificationInvalidation(),
+                Read, Target, processor, Write, Lifecycle, Publisher, gate, 
                 diagnostics: Tracker, foregroundTrigger: Foreground);
             Coordinator.Start();
-            Resolver = new ClipboardDecisionActionResolver(gate, Lifecycle, Target, Read, Write, processor, handoff, diagnostics: Tracker);
+            Resolver = new ClipboardDecisionActionResolver(gate, Lifecycle, Target, Read, Write, processor, diagnostics: Tracker);
             // the prompt coordinator records the foreground as the decision is shown; a test can make that foreground something else
             var capture = new SwitchableCapture(Target, () => _shownFor);
             Prompts = new DecisionPromptCoordinator(Publisher, Lifecycle, Resolver, new FakeDispatcherScheduler { RunSynchronously = true }, () => Surface = new FakeDecisionPromptSurface(), withCapture ? capture : null);
@@ -70,7 +68,6 @@ public sealed class DecisionForegroundMatrixTests : IDisposable
         public ClipboardDecisionActionResolver Resolver { get; }
         public DecisionPromptCoordinator Prompts { get; }
         public FakeDecisionPromptSurface? Surface { get; private set; }
-    public FakeClipboardComposerVerificationHandoff Handoff { get; private set; } = null!;
 
         public async Task CopyAsync(string text)
         {
@@ -262,8 +259,6 @@ public sealed class DecisionForegroundMatrixTests : IDisposable
         Assert.Equal(1, rig.Write.CallCount);
         Assert.DoesNotContain(Gps, rig.Write.ReceivedReplacementTexts[0]);
         Assert.Equal(ProtectionState.Verified, rig.Tracker.Current.State);    // a real, read-back-verified rewrite: the normal Verified
-        Assert.Equal(1, rig.Handoff.CallCount);                               // and the composer check is told about the supported app, never PRIVON's window
-        Assert.Equal(Supported, rig.Handoff.ReceivedExpectedTargets[0]);
     }
 
     // --- 3. the defect: another app was in the foreground and a UIA Invoke activated the prompt -------------------------------------
@@ -307,7 +302,6 @@ public sealed class DecisionForegroundMatrixTests : IDisposable
         Assert.Equal(1, rig.Write.CallCount);
         Assert.DoesNotContain(Gps, rig.Write.ReceivedReplacementTexts[0]);
         Assert.Equal(ProtectionState.Verified, rig.Tracker.Current.State);    // the write was read back and verified, so the ordinary Verified applies
-        Assert.Equal(0, rig.Handoff.CallCount);                               // a manual decision restores no target, so the composer check is told about none
     }
 
     // --- 5. the same keystrokes from an external app: the identical manual decision, with no external target claimed -----------------
@@ -320,19 +314,16 @@ public sealed class DecisionForegroundMatrixTests : IDisposable
         await PressAsync(rig, byKeyboard: true, previous: OtherApp.ProcessId);
 
         Assert.Equal(1, rig.Write.CallCount);                                 // the manual policy applies ...
-        Assert.Equal(0, rig.Handoff.CallCount);                               // ... and neither the external app nor the original app is vouched for
     }
 
     [Fact]
-    public async Task AKeyboardPress_WhoseSupportedPredecessorIsKnown_UsesTheStrongerBasis_AndHandsTheComposerCheckTheSupportedApp()
+    public async Task AKeyboardPress_WhoseSupportedPredecessorIsKnown_WritesOnce()
     {
         var rig = await PendingAsync();
 
         await PressAsync(rig, byKeyboard: true, previous: Supported.ProcessId);
 
         Assert.Equal(1, rig.Write.CallCount);
-        Assert.Equal(1, rig.Handoff.CallCount);
-        Assert.Equal(Supported, rig.Handoff.ReceivedExpectedTargets[0]);
     }
 
     // --- 8/9/11/12. the manual decision does not relax anything else -----------------------------------------------------------------

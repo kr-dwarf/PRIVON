@@ -243,273 +243,125 @@ internal sealed class CountryChoiceService
         return new JapanReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
     }
 
-    // ------------------------------------------------------------------------------------------------------------------ United Kingdom (0.4.2)
-    // The UK control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("UnitedKingdom"): turning it ON records the country choice On and
-    // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
-    // A UK request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
-    // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
+    // ------------------------------------------------------------------------------------------------------------------ United Kingdom, Brazil, India, Canada, Australia
+    // These five controls (0.4.2 - 0.4.6) follow EXACTLY the Japan / shipped U.S. opt-in rules, each with its own country id: turning one ON records the country
+    // choice On and then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same
+    // two store files. A request for one does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole,
+    // which discards any other country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
 
     public bool UkOffered => _offerUk && _activation is not null;
 
-    public CountryChoiceRead SetUk(bool enabled)
-    {
-        if (!UkOffered)
-        {
-            throw new InvalidOperationException("United Kingdom detection is not offered by this composition.");
-        }
+    public CountryChoiceRead SetUk(bool enabled) => SetPack(UkOffered, UnitedKingdomId, "United Kingdom", enabled);
 
-        var read = SetChoice(UnitedKingdomId, enabled);
-        if (enabled && _activation!.Load(UnitedKingdomId).State != CountryChoiceState.On)
-        {
-            _activation.Save(UnitedKingdomId, CountryChoiceOrigin.SettingsUserAction);
-            if (_activation.Load(UnitedKingdomId).State != CountryChoiceState.On)
-            {
-                throw new InvalidOperationException("The United Kingdom activation was not read back as the user's activation.");
-            }
-        }
+    public UkChoiceView? ViewUk(bool masterKeyUnavailable) => ViewPack(
+        UkOffered, UnitedKingdomId, masterKeyUnavailable, UkOptInGateRules.Resolve, UkOptInGate.OptedIn, UkOptInGate.Unverifiable,
+        static (enabled, basis, editable, gate) => new UkChoiceView(enabled, basis, editable, gate));
 
-        return read;
-    }
-
-    public UkChoiceView? ViewUk(bool masterKeyUnavailable)
-    {
-        if (!UkOffered) return null;
-
-        var read = _store.Load(UnitedKingdomId);
-        bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
-        var activation = _activation!.Load(UnitedKingdomId);
-        var gate = UkOptInGateRules.Resolve(activation.State);
-        return gate switch
-        {
-            UkOptInGate.OptedIn => new UkChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
-            UkOptInGate.Unverifiable => new UkChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
-            _ => new UkChoiceView(false, read.State, choiceEditable, gate),
-        };
-    }
-
-    public UkReadinessSnapshot? ReadUkReadiness(bool masterKeyUnavailable)
-    {
-        if (!UkOffered) return null;
-
-        var activation = _activation!.Load(UnitedKingdomId).State;
-        var gate = UkOptInGateRules.Resolve(activation);
-        CountryChoiceState? choice = gate == UkOptInGate.OptedIn ? _store.Load(UnitedKingdomId).State : null;
-        return new UkReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
-    }
-
-    // ------------------------------------------------------------------------------------------------------------------ Brazil (0.4.3)
-    // The Brazil control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("Brazil"): turning it ON records the country choice On and
-    // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
-    // A Brazil request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
-    // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
+    public UkReadinessSnapshot? ReadUkReadiness(bool masterKeyUnavailable) =>
+        ReadPack(UkOffered, UnitedKingdomId, UkOptInGateRules.Resolve, UkOptInGate.OptedIn) is { } read
+            ? new UkReadinessSnapshot(read.Gate, read.Activation, read.Choice, masterKeyUnavailable)
+            : null;
 
     public bool BrOffered => _offerBr && _activation is not null;
 
-    public CountryChoiceRead SetBr(bool enabled)
-    {
-        if (!BrOffered)
-        {
-            throw new InvalidOperationException("Brazil detection is not offered by this composition.");
-        }
+    public CountryChoiceRead SetBr(bool enabled) => SetPack(BrOffered, BrazilId, "Brazil", enabled);
 
-        var read = SetChoice(BrazilId, enabled);
-        if (enabled && _activation!.Load(BrazilId).State != CountryChoiceState.On)
-        {
-            _activation.Save(BrazilId, CountryChoiceOrigin.SettingsUserAction);
-            if (_activation.Load(BrazilId).State != CountryChoiceState.On)
-            {
-                throw new InvalidOperationException("The Brazil activation was not read back as the user's activation.");
-            }
-        }
+    public BrChoiceView? ViewBr(bool masterKeyUnavailable) => ViewPack(
+        BrOffered, BrazilId, masterKeyUnavailable, BrOptInGateRules.Resolve, BrOptInGate.OptedIn, BrOptInGate.Unverifiable,
+        static (enabled, basis, editable, gate) => new BrChoiceView(enabled, basis, editable, gate));
 
-        return read;
-    }
-
-    public BrChoiceView? ViewBr(bool masterKeyUnavailable)
-    {
-        if (!BrOffered) return null;
-
-        var read = _store.Load(BrazilId);
-        bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
-        var activation = _activation!.Load(BrazilId);
-        var gate = BrOptInGateRules.Resolve(activation.State);
-        return gate switch
-        {
-            BrOptInGate.OptedIn => new BrChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
-            BrOptInGate.Unverifiable => new BrChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
-            _ => new BrChoiceView(false, read.State, choiceEditable, gate),
-        };
-    }
-
-    public BrReadinessSnapshot? ReadBrReadiness(bool masterKeyUnavailable)
-    {
-        if (!BrOffered) return null;
-
-        var activation = _activation!.Load(BrazilId).State;
-        var gate = BrOptInGateRules.Resolve(activation);
-        CountryChoiceState? choice = gate == BrOptInGate.OptedIn ? _store.Load(BrazilId).State : null;
-        return new BrReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
-    }
-
-    // ------------------------------------------------------------------------------------------------------------------ India (0.4.4)
-    // The India control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("India"): turning it ON records the country choice On and
-    // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
-    // An India request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
-    // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
+    public BrReadinessSnapshot? ReadBrReadiness(bool masterKeyUnavailable) =>
+        ReadPack(BrOffered, BrazilId, BrOptInGateRules.Resolve, BrOptInGate.OptedIn) is { } read
+            ? new BrReadinessSnapshot(read.Gate, read.Activation, read.Choice, masterKeyUnavailable)
+            : null;
 
     public bool InOffered => _offerIn && _activation is not null;
 
-    public CountryChoiceRead SetIn(bool enabled)
-    {
-        if (!InOffered)
-        {
-            throw new InvalidOperationException("India detection is not offered by this composition.");
-        }
+    public CountryChoiceRead SetIn(bool enabled) => SetPack(InOffered, IndiaId, "India", enabled);
 
-        var read = SetChoice(IndiaId, enabled);
-        if (enabled && _activation!.Load(IndiaId).State != CountryChoiceState.On)
-        {
-            _activation.Save(IndiaId, CountryChoiceOrigin.SettingsUserAction);
-            if (_activation.Load(IndiaId).State != CountryChoiceState.On)
-            {
-                throw new InvalidOperationException("The India activation was not read back as the user's activation.");
-            }
-        }
+    public InChoiceView? ViewIn(bool masterKeyUnavailable) => ViewPack(
+        InOffered, IndiaId, masterKeyUnavailable, InOptInGateRules.Resolve, InOptInGate.OptedIn, InOptInGate.Unverifiable,
+        static (enabled, basis, editable, gate) => new InChoiceView(enabled, basis, editable, gate));
 
-        return read;
-    }
-
-    public InChoiceView? ViewIn(bool masterKeyUnavailable)
-    {
-        if (!InOffered) return null;
-
-        var read = _store.Load(IndiaId);
-        bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
-        var activation = _activation!.Load(IndiaId);
-        var gate = InOptInGateRules.Resolve(activation.State);
-        return gate switch
-        {
-            InOptInGate.OptedIn => new InChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
-            InOptInGate.Unverifiable => new InChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
-            _ => new InChoiceView(false, read.State, choiceEditable, gate),
-        };
-    }
-
-    public InReadinessSnapshot? ReadInReadiness(bool masterKeyUnavailable)
-    {
-        if (!InOffered) return null;
-
-        var activation = _activation!.Load(IndiaId).State;
-        var gate = InOptInGateRules.Resolve(activation);
-        CountryChoiceState? choice = gate == InOptInGate.OptedIn ? _store.Load(IndiaId).State : null;
-        return new InReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
-    }
-
-    // ------------------------------------------------------------------------------------------------------------------ Canada (0.4.5)
-    // The Canada control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("Canada"): turning it ON records the country choice On and
-    // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
-    // A Canada request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
-    // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
+    public InReadinessSnapshot? ReadInReadiness(bool masterKeyUnavailable) =>
+        ReadPack(InOffered, IndiaId, InOptInGateRules.Resolve, InOptInGate.OptedIn) is { } read
+            ? new InReadinessSnapshot(read.Gate, read.Activation, read.Choice, masterKeyUnavailable)
+            : null;
 
     public bool CaOffered => _offerCa && _activation is not null;
 
-    public CountryChoiceRead SetCa(bool enabled)
-    {
-        if (!CaOffered)
-        {
-            throw new InvalidOperationException("Canada detection is not offered by this composition.");
-        }
+    public CountryChoiceRead SetCa(bool enabled) => SetPack(CaOffered, CanadaId, "Canada", enabled);
 
-        var read = SetChoice(CanadaId, enabled);
-        if (enabled && _activation!.Load(CanadaId).State != CountryChoiceState.On)
-        {
-            _activation.Save(CanadaId, CountryChoiceOrigin.SettingsUserAction);
-            if (_activation.Load(CanadaId).State != CountryChoiceState.On)
-            {
-                throw new InvalidOperationException("The Canada activation was not read back as the user's activation.");
-            }
-        }
+    public CaChoiceView? ViewCa(bool masterKeyUnavailable) => ViewPack(
+        CaOffered, CanadaId, masterKeyUnavailable, CaOptInGateRules.Resolve, CaOptInGate.OptedIn, CaOptInGate.Unverifiable,
+        static (enabled, basis, editable, gate) => new CaChoiceView(enabled, basis, editable, gate));
 
-        return read;
-    }
-
-    public CaChoiceView? ViewCa(bool masterKeyUnavailable)
-    {
-        if (!CaOffered) return null;
-
-        var read = _store.Load(CanadaId);
-        bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
-        var activation = _activation!.Load(CanadaId);
-        var gate = CaOptInGateRules.Resolve(activation.State);
-        return gate switch
-        {
-            CaOptInGate.OptedIn => new CaChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
-            CaOptInGate.Unverifiable => new CaChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
-            _ => new CaChoiceView(false, read.State, choiceEditable, gate),
-        };
-    }
-
-    public CaReadinessSnapshot? ReadCaReadiness(bool masterKeyUnavailable)
-    {
-        if (!CaOffered) return null;
-
-        var activation = _activation!.Load(CanadaId).State;
-        var gate = CaOptInGateRules.Resolve(activation);
-        CountryChoiceState? choice = gate == CaOptInGate.OptedIn ? _store.Load(CanadaId).State : null;
-        return new CaReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
-    }
-
-    // ------------------------------------------------------------------------------------------------------------------ Australia (0.4.6)
-    // The Australia control follows EXACTLY the Japan / shipped U.S. opt-in rules, with its own country id ("Australia"): turning it ON records the country choice On and
-    // then the activation (each read back); turning it OFF records only the choice Off. The packs keep a separate entry per country inside the same two store files.
-    // An Australia request does not write another country's entry, but a save over a missing, damaged or stale file replaces that file as a whole, which discards any other
-    // country's entry that was in it (the store keeps every other country's entry only while the existing file is intact).
+    public CaReadinessSnapshot? ReadCaReadiness(bool masterKeyUnavailable) =>
+        ReadPack(CaOffered, CanadaId, CaOptInGateRules.Resolve, CaOptInGate.OptedIn) is { } read
+            ? new CaReadinessSnapshot(read.Gate, read.Activation, read.Choice, masterKeyUnavailable)
+            : null;
 
     public bool AuOffered => _offerAu && _activation is not null;
 
-    public CountryChoiceRead SetAu(bool enabled)
+    public CountryChoiceRead SetAu(bool enabled) => SetPack(AuOffered, AustraliaId, "Australia", enabled);
+
+    public AuChoiceView? ViewAu(bool masterKeyUnavailable) => ViewPack(
+        AuOffered, AustraliaId, masterKeyUnavailable, AuOptInGateRules.Resolve, AuOptInGate.OptedIn, AuOptInGate.Unverifiable,
+        static (enabled, basis, editable, gate) => new AuChoiceView(enabled, basis, editable, gate));
+
+    public AuReadinessSnapshot? ReadAuReadiness(bool masterKeyUnavailable) =>
+        ReadPack(AuOffered, AustraliaId, AuOptInGateRules.Resolve, AuOptInGate.OptedIn) is { } read
+            ? new AuReadinessSnapshot(read.Gate, read.Activation, read.Choice, masterKeyUnavailable)
+            : null;
+
+    private CountryChoiceRead SetPack(bool offered, string country, string name, bool enabled)
     {
-        if (!AuOffered)
+        if (!offered)
         {
-            throw new InvalidOperationException("Australia detection is not offered by this composition.");
+            throw new InvalidOperationException($"{name} detection is not offered by this composition.");
         }
 
-        var read = SetChoice(AustraliaId, enabled);
-        if (enabled && _activation!.Load(AustraliaId).State != CountryChoiceState.On)
+        var read = SetChoice(country, enabled);
+        if (enabled && _activation!.Load(country).State != CountryChoiceState.On)
         {
-            _activation.Save(AustraliaId, CountryChoiceOrigin.SettingsUserAction);
-            if (_activation.Load(AustraliaId).State != CountryChoiceState.On)
+            _activation.Save(country, CountryChoiceOrigin.SettingsUserAction);
+            if (_activation.Load(country).State != CountryChoiceState.On)
             {
-                throw new InvalidOperationException("The Australia activation was not read back as the user's activation.");
+                throw new InvalidOperationException($"The {name} activation was not read back as the user's activation.");
             }
         }
 
         return read;
     }
 
-    public AuChoiceView? ViewAu(bool masterKeyUnavailable)
+    private TView? ViewPack<TGate, TView>(
+        bool offered, string country, bool masterKeyUnavailable, Func<CountryChoiceState, TGate> resolve, TGate optedIn, TGate unverifiable,
+        Func<bool, CountryChoiceState, bool, TGate, TView> view)
+        where TGate : struct, Enum
+        where TView : class
     {
-        if (!AuOffered) return null;
+        if (!offered) return null;
 
-        var read = _store.Load(AustraliaId);
+        var read = _store.Load(country);
         bool choiceEditable = !masterKeyUnavailable && read.State != CountryChoiceState.UnknownVersion;
-        var activation = _activation!.Load(AustraliaId);
-        var gate = AuOptInGateRules.Resolve(activation.State);
-        return gate switch
-        {
-            AuOptInGate.OptedIn => new AuChoiceView(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate),
-            AuOptInGate.Unverifiable => new AuChoiceView(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate),
-            _ => new AuChoiceView(false, read.State, choiceEditable, gate),
-        };
+        var activation = _activation!.Load(country);
+        var gate = resolve(activation.State);
+        var comparer = EqualityComparer<TGate>.Default;
+        if (comparer.Equals(gate, optedIn)) return view(read.State != CountryChoiceState.Off, read.State, choiceEditable, gate);
+        if (comparer.Equals(gate, unverifiable)) return view(false, read.State, choiceEditable && activation.State != CountryChoiceState.UnknownVersion, gate);
+        return view(false, read.State, choiceEditable, gate);
     }
 
-    public AuReadinessSnapshot? ReadAuReadiness(bool masterKeyUnavailable)
+    // The two records the tray line of one of these packs is drawn from: the activation and, only when it opens the gate, the choice.
+    private (TGate Gate, CountryChoiceState Activation, CountryChoiceState? Choice)? ReadPack<TGate>(
+        bool offered, string country, Func<CountryChoiceState, TGate> resolve, TGate optedIn)
+        where TGate : struct, Enum
     {
-        if (!AuOffered) return null;
+        if (!offered) return null;
 
-        var activation = _activation!.Load(AustraliaId).State;
-        var gate = AuOptInGateRules.Resolve(activation);
-        CountryChoiceState? choice = gate == AuOptInGate.OptedIn ? _store.Load(AustraliaId).State : null;
-        return new AuReadinessSnapshot(gate, activation, choice, masterKeyUnavailable);
+        var activation = _activation!.Load(country).State;
+        var gate = resolve(activation);
+        CountryChoiceState? choice = EqualityComparer<TGate>.Default.Equals(gate, optedIn) ? _store.Load(country).State : null;
+        return (gate, activation, choice);
     }
 }

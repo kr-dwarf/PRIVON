@@ -173,7 +173,7 @@ public sealed class UsPhoneAddressNameExecutionPathTests
         var write = new FakeClipboardWriteTransport();
         var resolver = new ClipboardDecisionActionResolver(
             new ClipboardOperationGate(), new FakeClipboardDecisionScopeLifecycle(), new FakeForegroundTargetCapture(),
-            read, write, processor, new FakeClipboardComposerVerificationHandoff());
+            read, write, processor);
         return (resolver, read, write);
     }
 

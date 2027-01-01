@@ -52,6 +52,8 @@ jobs:
           if ('${{ matrix.version }}' -ne 'latest' -and $installed -ne '${{ matrix.version }}') { throw "Another version would be tested: $installed" }
       - name: Run the scenarios
         shell: pwsh
+        env:
+          CONFORMANCE_MAY_SKIP: ${{ matrix.version == 'latest' && '1' || '' }}
         run: node tools/ClaudeHookConformance/run.mjs claude "${{ runner.temp }}/hook/PRIVON.exe" "${{ runner.temp }}/report-${{ matrix.version }}.json"
       - name: Keep the report
         if: always()

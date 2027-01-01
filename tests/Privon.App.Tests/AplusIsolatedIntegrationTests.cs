@@ -72,7 +72,6 @@ public sealed class AplusIsolatedIntegrationTests
         public ClipboardDecisionScopeLifecycle Lifecycle { get; } = new();
         public ClipboardProtectionStatusTracker Tracker { get; } = new(scanWatchdog: Timeout.InfiniteTimeSpan);
         public ClipboardOperationGate Gate { get; } = new();
-        public FakeClipboardComposerVerificationHandoff Handoff { get; } = new();
         public ClipboardPrivacyProcessor Processor { get; }
         public ClipboardPrivacyCoordinator Coordinator { get; }
         public List<ClipboardWriteDiagnosticEvent> WriteEvents { get; } = [];
@@ -103,12 +102,12 @@ public sealed class AplusIsolatedIntegrationTests
                 new FakeTrustExceptionProvider(), new FakeProtectionCategorySettingsProvider(settings ?? ProtectionCategorySettings.AllOn));
 
             Coordinator = new ClipboardPrivacyCoordinator(
-                Read, Target, Processor, Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), Gate, Handoff,
-                new FakeClipboardComposerVerificationInvalidation(), stopTimeoutOverride: null, diagnostics: Tracker, retryDelay: new FakeClipboardRetryDelay());
+                Read, Target, Processor, Write, Lifecycle, new ClipboardDecisionSessionPublisher(Lifecycle), Gate, 
+                stopTimeoutOverride: null, diagnostics: Tracker, retryDelay: new FakeClipboardRetryDelay());
             Coordinator.Start();
         }
 
-        public ClipboardDecisionActionResolver NewResolver() => new(Gate, Lifecycle, Target, Read, Write, Processor, Handoff, diagnostics: Tracker);
+        public ClipboardDecisionActionResolver NewResolver() => new(Gate, Lifecycle, Target, Read, Write, Processor, diagnostics: Tracker);
 
         /// <summary>A copy by "another application": the new text, a new clipboard sequence number, the update notification the monitor's owner thread turns into Changed.</summary>
         public void Copy(string text)

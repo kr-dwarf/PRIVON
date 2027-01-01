@@ -73,6 +73,29 @@ public sealed class JapanSettingsNoteTests
         Assert.EndsWith(SettingsWindow.JapanNotRetroactiveNote, text);
     }
 
+    // 0.6.1: one sentence of the "could not be verified" note had no translation and stayed English on the Korean screen.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void EveryShownJapanSentenceHasKorean(int index)
+    {
+        using var host = new DispatcherAffineTestHost();
+        var text = host.Dispatcher.Invoke(() =>
+        {
+            var window = new SettingsWindow();
+            window.RenderState(State(AllViews[index]));
+            var result = Note(window).Text;
+            window.Close();
+            return result;
+        });
+
+        Assert.DoesNotMatch("[A-Za-z]{2,} [A-Za-z]{2,}", KoreanText.ToKorean(text));
+    }
+
     [Fact]
     public void WithoutAJapanOfferNeitherTheControlNorTheSentenceIsShown()
     {

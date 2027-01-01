@@ -1,0 +1,72 @@
+# The package exactly as a release builds it (tools/publish-release.ps1), made on a disposable runner (0.6.1 B1 and B6):
+#  - the Claude Code hook is answered by the packaged PRIVON.exe itself (tools/ShippedExeConformance), and
+#  - the size and SHA-256 of every file in the package are kept, to compare with a package built on the maintainer's machine.
+# Nothing is published and no binary is uploaded: only the two small reports. Not a required check.
+name: Shipped executable
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tools/publish-release.ps1'
+      - 'tools/ShippedExeConformance/**'
+      - '.github/workflows/shipped-exe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shipped-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shipped:
+    name: Packaged PRIVON.exe
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # the branch's own commit, not the merge commit, so the same commit can be packaged on the maintainer's machine and compared (B6)
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # The release build ships the native runtime files of one exact SDK, and publish-release.ps1 refuses any other (third-party/dotnet). So this job
+      # installs that SDK alone, in its own directory, instead of the runner's newest one. Raise it together with third-party/dotnet/native-dlls.sha256.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet-release
+        with:
+          dotnet-version: 10.0.400
+      - name: Package as a release does
+        shell: pwsh
+        run: ./tools/publish-release.ps1 -Version 0.0.0-ci
+      - name: Record every file of the package
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'package'
+          Expand-Archive -LiteralPath release/PRIVON-0.0.0-ci-win-x64.zip -DestinationPath $out
+          $files = Get-ChildItem -LiteralPath $out -Recurse -File | Sort-Object FullName
+          $lines = @('path' + "`t" + 'size' + "`t" + 'sha256') + @($files | ForEach-Object {
+            '{0}{1}{2}{1}{3}' -f $_.FullName.Substring($out.Length + 1), "`t", $_.Length, (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() })
+          $lines | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'package-files.tsv') -Encoding utf8
+          $lines | ForEach-Object { Write-Host $_ }
+          $inside = ./tools/ShippedExeConformance/bundle-manifest.ps1 -Exe (Join-Path $out 'PRIVON.exe')
+          $inside | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'bundle-files.tsv') -Encoding utf8
+          Write-Host ('commit ' + (git rev-parse HEAD) + '; files inside PRIVON.exe: ' + ($inside.Count - 1))
+          $inside | ForEach-Object { Write-Host $_ }
+      - name: Claude Code hook answered by the packaged executable
+        shell: pwsh
+        run: ./tools/ShippedExeConformance/run.ps1 -Exe (Join-Path $env:RUNNER_TEMP 'package/PRIVON.exe') -Report (Join-Path $env:RUNNER_TEMP 'hook-report.json')
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shipped-exe
+          path: |
+            ${{ runner.temp }}/package-files.tsv
+            ${{ runner.temp }}/bundle-files.tsv
+            ${{ runner.temp }}/hook-report.json
+          retention-days: 30
+          if-no-files-found: warn

@@ -39,7 +39,7 @@ Enter 단독 전송 차단은 기술적으로 PASS했지만, 마우스로 Send �
 - 일본 pack: `Privon.JpProductIntegration` 어셈블리가 미국 owner 위에 얹히는 구조이다. detector 레지스트리와 `PiiType`은 append-only로 확장되었다고 [japan-pack.md](japan-pack.md)가 기록한다. 일본 pack은 명시적 opt-in(기본 OFF)이며 자세한 범위는 같은 문서에 있다.
 - 전경 전환(ALIGN): 전경 알림은 힌트이며 인증은 항상 새 캡처와 기존 대상 게이트로 한다. 작업은 generation과 clipboard sequence에 묶여 오래된 결과는 거부된다.
 - O-3: 처리기(`ProcessWithAutoProtect`)가 Level 3가 포함된 복사의 모든 보호 대상을 한 번의 쓰기 계획으로 만들고, 코디네이터가 guarded write와 read-back으로 적용한다. 결정 흐름은 Level 1만 있는 경우와 쓰기 실패 대체 경로로 남아 있다.
-- composer 검증: `ClipboardComposerVerifier`가 보호된 텍스트를 보류하고 composer 텍스트와 비교할 수 있으나, 검토한 범위에서 그 결과는 보호 상태 표시에 연결되어 있지 않다. 출고 상태의 `Verified`는 clipboard 수준이다.
+- composer 검증: 없다. 0.6.0까지 있던 `ClipboardComposerVerifier`(비교 대상 등록만 하고 `VerifyAsync`를 부르는 곳이 없었다)와 입력창 읽기(`ComposerTextReader`)는 0.6.1에서 제거했다. `Verified`는 clipboard 수준이다.
 - 출고 산출물: 수동 배포 ZIP과 SHA-256이며 자동 updater, 코드서명, manifest는 포함되지 않는다.
 
 ## 정정 및 보충 (0.5.0) — 위 결정은 변경하지 않는다

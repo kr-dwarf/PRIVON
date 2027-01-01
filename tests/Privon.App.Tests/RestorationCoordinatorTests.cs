@@ -23,7 +23,7 @@ public sealed class RestorationCoordinatorTests
         {
             Coordinator = new ClipboardPrivacyCoordinator(
                 Transport, Capture, Processor, Write, Lifecycle, new FakeClipboardDecisionSessionPublisher(), new ClipboardOperationGate(),
-                new FakeClipboardComposerVerificationHandoff(), new FakeClipboardComposerVerificationInvalidation(),
+                
                 foregroundTrigger: Foreground, retryDelay: Delay, isPaused: () => Paused);
             Transport.NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, "synthetic"));
             Coordinator.Start();

@@ -577,6 +577,9 @@ internal sealed class ClipboardPrivacyProcessor : IClipboardPrivacyProcessor
         int detectedCount = decisions.Count;
         if (_vault is not null) decisions = _vault.AddUserValueDecisions(text, decisions);
 
+        // 0.6.1: last, a weakly labelled Korean name or address is rewritten together with whatever is rewritten at once, instead of holding it back.
+        decisions = LabelledValuePolicy.Apply(decisions);
+
         // Counted from the FINAL (post-category, post-user-exception) decisions, not
         // baseDecisions/categoryDecisions -- these counts drive NEEDSDECISION_BLOCKS_REPLACEMENT/
         // ALL_BYPASS branching in Process() below, so they must reflect what AliasAssigner/

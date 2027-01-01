@@ -56,9 +56,11 @@ internal sealed class LifetimeWindow : Window, ILifetimeWindow
         };
 
         var panel = new StackPanel { Margin = new Thickness(16) };
+        // 0.6.1 -- the two commands stay at the very top: the decision prompt is topmost in the middle of the screen, where this window also opens, and it used
+        // to cover "Forget session values now" while a decision was waiting.
+        panel.Children.Add(Row(replace, forget));
         panel.Children.Add(Header(Ui.T("What remains now", "지금 남아 있는 것")));
         panel.Children.Add(_remaining);
-        panel.Children.Add(Row(replace, forget));
         panel.Children.Add(Row(settings));
 
         panel.Children.Add(Header(Ui.T("How long", "수명")));

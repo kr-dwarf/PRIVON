@@ -15,9 +15,9 @@ namespace Privon.Windows;
 /// TRIGGERS (0.6.0, replacing the 0.1 scope of the lock alone): lock, console disconnect (also a user
 /// switch), remote disconnect, logoff and the computer going to sleep or hibernating. Unlock, logon and
 /// connect raise nothing. This type knows nothing about
-/// <c>ClipboardDecisionScopeLifecycle</c>/<c>ClipboardComposerVerifier</c>/"Reset"/"InvalidatePending"/
+/// <c>ClipboardDecisionScopeLifecycle</c>/"Reset"/
 /// any App policy of any kind -- exactly the same Windows/App boundary already established for
-/// <c>ClipboardChangeMonitor</c>/<c>ComposerTextReader</c> (OS event detection here, policy action
+/// <c>ClipboardChangeMonitor</c> (OS event detection here, policy action
 /// entirely in <c>Privon.App</c>).
 ///
 /// EVENT_MODEL: <see cref="Locked"/> is a plain, metadata-free <see cref="EventHandler"/> -- no

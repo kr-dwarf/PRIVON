@@ -29,20 +29,77 @@ internal sealed record UnitedStatesChoiceView(
 internal sealed record JapanChoiceView(
     bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.JpProductIntegration.JpOptInGate Gate);
 
+/// <summary>What the United Kingdom, Brazil, India, Canada and Australia controls show, each with the meaning of <see cref="JapanChoiceView"/>.</summary>
+internal interface IOptInPackView
+{
+    bool Enabled { get; }
+
+    Privon.Storage.CountryChoiceState Basis { get; }
+
+    bool Editable { get; }
+
+    CountryGate PackGate { get; }
+}
+
 internal sealed record UkChoiceView(
-    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.UkProductIntegration.UkOptInGate Gate);
+    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.UkProductIntegration.UkOptInGate Gate) : IOptInPackView
+{
+    public CountryGate PackGate => Gate switch
+    {
+        Privon.UkProductIntegration.UkOptInGate.NotSelected => CountryGate.NotSelected,
+        Privon.UkProductIntegration.UkOptInGate.Unverifiable => CountryGate.Unverifiable,
+        Privon.UkProductIntegration.UkOptInGate.OptedIn => CountryGate.OptedIn,
+        _ => CountryGate.Other,
+    };
+}
 
 internal sealed record BrChoiceView(
-    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.BrProductIntegration.BrOptInGate Gate);
+    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.BrProductIntegration.BrOptInGate Gate) : IOptInPackView
+{
+    public CountryGate PackGate => Gate switch
+    {
+        Privon.BrProductIntegration.BrOptInGate.NotSelected => CountryGate.NotSelected,
+        Privon.BrProductIntegration.BrOptInGate.Unverifiable => CountryGate.Unverifiable,
+        Privon.BrProductIntegration.BrOptInGate.OptedIn => CountryGate.OptedIn,
+        _ => CountryGate.Other,
+    };
+}
 
 internal sealed record InChoiceView(
-    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.InProductIntegration.InOptInGate Gate);
+    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.InProductIntegration.InOptInGate Gate) : IOptInPackView
+{
+    public CountryGate PackGate => Gate switch
+    {
+        Privon.InProductIntegration.InOptInGate.NotSelected => CountryGate.NotSelected,
+        Privon.InProductIntegration.InOptInGate.Unverifiable => CountryGate.Unverifiable,
+        Privon.InProductIntegration.InOptInGate.OptedIn => CountryGate.OptedIn,
+        _ => CountryGate.Other,
+    };
+}
 
 internal sealed record CaChoiceView(
-    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.CaProductIntegration.CaOptInGate Gate);
+    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.CaProductIntegration.CaOptInGate Gate) : IOptInPackView
+{
+    public CountryGate PackGate => Gate switch
+    {
+        Privon.CaProductIntegration.CaOptInGate.NotSelected => CountryGate.NotSelected,
+        Privon.CaProductIntegration.CaOptInGate.Unverifiable => CountryGate.Unverifiable,
+        Privon.CaProductIntegration.CaOptInGate.OptedIn => CountryGate.OptedIn,
+        _ => CountryGate.Other,
+    };
+}
 
 internal sealed record AuChoiceView(
-    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.AuProductIntegration.AuOptInGate Gate);
+    bool Enabled, Privon.Storage.CountryChoiceState Basis, bool Editable, Privon.AuProductIntegration.AuOptInGate Gate) : IOptInPackView
+{
+    public CountryGate PackGate => Gate switch
+    {
+        Privon.AuProductIntegration.AuOptInGate.NotSelected => CountryGate.NotSelected,
+        Privon.AuProductIntegration.AuOptInGate.Unverifiable => CountryGate.Unverifiable,
+        Privon.AuProductIntegration.AuOptInGate.OptedIn => CountryGate.OptedIn,
+        _ => CountryGate.Other,
+    };
+}
 
 internal sealed record SettingsViewState(
     bool PhoneEnabled,

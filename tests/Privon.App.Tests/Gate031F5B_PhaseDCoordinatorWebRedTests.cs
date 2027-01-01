@@ -64,8 +64,7 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
 
     private static (ClipboardPrivacyCoordinator Coordinator, FakeClipboardReadTransport ReadTransport,
         FakeClipboardWriteTransport WriteTransport, FakeForegroundTargetCapture TargetCapture,
-        FakeClipboardPrivacyProcessor Processor, FakeClipboardNotificationLifecycle Lifecycle,
-        FakeClipboardComposerVerificationHandoff VerificationHandoff, FakeClipboardDiagnosticRecorder Diagnostics,
+        FakeClipboardPrivacyProcessor Processor, FakeClipboardNotificationLifecycle Lifecycle, FakeClipboardDiagnosticRecorder Diagnostics,
         FakeWebClipboardAuthorizationSource WebSource) CreateCoordinator(ForegroundTargetSnapshot foreground)
     {
         var readTransport = new FakeClipboardReadTransport
@@ -78,18 +77,16 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
         var lifecycle = new FakeClipboardNotificationLifecycle();
         var decisionSessionPublisher = new FakeClipboardDecisionSessionPublisher();
         var operationGate = new ClipboardOperationGate();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
-        var verificationInvalidation = new FakeClipboardComposerVerificationInvalidation();
         var diagnostics = new FakeClipboardDiagnosticRecorder();
         var webSource = new FakeWebClipboardAuthorizationSource();
 
         var coordinator = new ClipboardPrivacyCoordinator(
             readTransport, targetCapture, processor, writeTransport, lifecycle,
-            decisionSessionPublisher, operationGate, verificationHandoff, verificationInvalidation,
+            decisionSessionPublisher, operationGate, 
             diagnostics: diagnostics, webAuthorizationSource: webSource);
 
         return (coordinator, readTransport, writeTransport, targetCapture, processor, lifecycle,
-            verificationHandoff, diagnostics, webSource);
+            diagnostics, webSource);
     }
 
     // ==================================================================
@@ -100,7 +97,7 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
     public async Task D_R1_D_R2_WebAuthorizedAttempt_ReachesVerifiedSuccess_WithZeroComposerPublish()
     {
         var webTarget = RequireWebPrecondition();
-        var (coordinator, readTransport, _, targetCapture, _, lifecycle, verificationHandoff, diagnostics, webSource) =
+        var (coordinator, readTransport, _, targetCapture, _, lifecycle, diagnostics, webSource) =
             CreateCoordinator(BrowserForeground);
         webSource.NextResult = new WebClipboardAuthorization(webTarget, new ScriptedFreshness(true));
 
@@ -119,49 +116,7 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
         Assert.Contains(ClipboardDiagnosticTerminalReason.Success, terminals);
         Assert.Equal(1, lifecycle.CompleteEvaluationCallCount);
         Assert.Equal(0, lifecycle.AbandonEvaluationCallCount);
-        Assert.Equal(0, verificationHandoff.CallCount);
         Assert.Equal(1, targetCapture.CaptureCallCount);
-    }
-
-    [Fact]
-    public async Task D_R10_WebSuccess_RealComposerVerifier_ReturnsNotAttempted_ZeroComposerReads()
-    {
-        var webTarget = RequireWebPrecondition();
-        var readTransport = new FakeClipboardReadTransport
-        {
-            NextReadResult = ClipboardTextReadResult.Success(new ClipboardTextSnapshot(1, true, "raw text")),
-        };
-        var writeTransport = new FakeClipboardWriteTransport { NextResult = ClipboardWriteResult.Success(resultSequence: 1) };
-        var targetCapture = new FakeForegroundTargetCapture { SnapshotToReturn = BrowserForeground };
-        var processor = new FakeClipboardPrivacyProcessor { WritePlanToReturn = new ClipboardWritePlan("[protected]") };
-        var lifecycle = new FakeClipboardNotificationLifecycle();
-        var operationGate = new ClipboardOperationGate();
-        var composerReadTransport = new FakeComposerReadTransport();
-        var realVerifier = new ClipboardComposerVerifier(lifecycle, composerReadTransport, operationGate);
-        var webSource = new FakeWebClipboardAuthorizationSource
-        {
-            NextResult = new WebClipboardAuthorization(webTarget, new ScriptedFreshness(true)),
-        };
-
-        var coordinator = new ClipboardPrivacyCoordinator(
-            readTransport, targetCapture, processor, writeTransport, lifecycle,
-            new FakeClipboardDecisionSessionPublisher(), operationGate, realVerifier, realVerifier,
-            webAuthorizationSource: webSource);
-
-        coordinator.Start();
-        try
-        {
-            readTransport.RaiseChanged(new ClipboardChangeNotification(SequenceNumber: 1, HasReliableSequence: true, HasUnicodeText: true));
-            await WaitUntilAsync(() => lifecycle.CompleteEvaluationCallCount >= 1);
-        }
-        finally
-        {
-            coordinator.Stop();
-        }
-
-        var verifyResult = await realVerifier.VerifyAsync();
-        Assert.Equal(VerificationOutcome.NotAttempted, verifyResult.Outcome);
-        Assert.Empty(composerReadTransport.CallLog);
     }
 
     // ==================================================================
@@ -172,7 +127,7 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
     public async Task D_R4_SameWebFreshnessInstance_ReachesBothGuardedReadAndWrite()
     {
         var webTarget = RequireWebPrecondition();
-        var (coordinator, readTransport, writeTransport, _, _, lifecycle, _, _, webSource) = CreateCoordinator(BrowserForeground);
+        var (coordinator, readTransport, writeTransport, _, _, lifecycle, _, webSource) = CreateCoordinator(BrowserForeground);
         var v1 = new ScriptedFreshness(true);
         webSource.NextResult = new WebClipboardAuthorization(webTarget, v1);
 
@@ -203,7 +158,7 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
     public async Task D_R5_StaleWebFreshnessAtGuardedOperation_ProducesTargetChanged_NeverSuccess()
     {
         var webTarget = RequireWebPrecondition();
-        var (coordinator, readTransport, writeTransport, _, _, lifecycle, verificationHandoff, diagnostics, webSource) =
+        var (coordinator, readTransport, writeTransport, _, _, lifecycle, diagnostics, webSource) =
             CreateCoordinator(BrowserForeground);
         webSource.NextResult = new WebClipboardAuthorization(webTarget, new ScriptedFreshness(true));
         // The Windows-layer freshness check would map to TargetChanged for the guarded operation --
@@ -224,7 +179,6 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
 
         var terminals = diagnostics.Events.Where(e => e.Stage == ClipboardDiagnosticStage.AttemptTerminal).Select(e => e.Terminal).ToList();
         Assert.DoesNotContain(ClipboardDiagnosticTerminalReason.Success, terminals);
-        Assert.Equal(0, verificationHandoff.CallCount);
         // TargetChanged classifies Retryable (Abandon) but is not autonomous-retry-eligible for a
         // write outcome, so exactly one Abandon and zero Complete -- the existing, unmodified
         // classifier/retry behavior, with no new Web-specific terminal reason introduced.
@@ -240,7 +194,7 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
     public async Task D_R6_AutonomousRetry_ObtainsFreshWebAuthorization_DistinctVerifierInstance()
     {
         var webTarget = RequireWebPrecondition();
-        var (coordinator, readTransport, writeTransport, _, _, lifecycle, _, _, webSource) = CreateCoordinator(BrowserForeground);
+        var (coordinator, readTransport, writeTransport, _, _, lifecycle, _, webSource) = CreateCoordinator(BrowserForeground);
         var v1 = new ScriptedFreshness(true);
         var v2 = new ScriptedFreshness(true);
         webSource.ScriptResults(
@@ -284,14 +238,13 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
         var targetCapture = new FakeForegroundTargetCapture { SnapshotToReturn = BrowserForeground };
         var processor = new FakeClipboardPrivacyProcessor();
         var lifecycle = new FakeClipboardNotificationLifecycle();
-        var verificationHandoff = new FakeClipboardComposerVerificationHandoff();
         var diagnostics = new FakeClipboardDiagnosticRecorder();
 
         // NO webAuthorizationSource argument at all -- the production default.
         var coordinator = new ClipboardPrivacyCoordinator(
             readTransport, targetCapture, processor, writeTransport, lifecycle,
             new FakeClipboardDecisionSessionPublisher(), new ClipboardOperationGate(),
-            verificationHandoff, new FakeClipboardComposerVerificationInvalidation(),
+            
             diagnostics: diagnostics);
 
         coordinator.Start();
@@ -309,7 +262,6 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
         Assert.Contains(ClipboardDiagnosticTerminalReason.UnauthorizedTarget, terminals);
         Assert.DoesNotContain(nameof(FakeClipboardReadTransport.ReadTextSnapshotAsync), readTransport.CallLog);
         Assert.Equal(0, writeTransport.CallCount);
-        Assert.Equal(0, verificationHandoff.CallCount);
     }
 
     // ==================================================================
@@ -320,7 +272,7 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
     public async Task D_R16_PendingAsyncAuthorization_BlocksGuardedIOUntilCompleted_NoSleepNoPolling()
     {
         var webTarget = RequireWebPrecondition();
-        var (coordinator, readTransport, writeTransport, _, _, lifecycle, verificationHandoff, _, webSource) =
+        var (coordinator, readTransport, writeTransport, _, _, lifecycle, _, webSource) =
             CreateCoordinator(BrowserForeground);
         var tcs = new TaskCompletionSource<WebClipboardAuthorization?>();
         webSource.PendingResult = tcs;
@@ -334,7 +286,6 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
             // While pending: no guarded I/O, no Success, no Publish.
             Assert.Equal(0, readTransport.ReadCallCount);
             Assert.Equal(0, writeTransport.CallCount);
-            Assert.Equal(0, verificationHandoff.CallCount);
             Assert.Equal(0, lifecycle.CompleteEvaluationCallCount);
 
             tcs.SetResult(new WebClipboardAuthorization(webTarget, new ScriptedFreshness(true)));
@@ -356,7 +307,7 @@ public class Gate031F5B_PhaseDCoordinatorWebRedTests
     [Fact]
     public async Task D_R17_ValidWindowsTarget_NeverConsultsInjectedWebSource()
     {
-        var (coordinator, readTransport, _, _, _, lifecycle, _, _, webSource) = CreateCoordinator(ChatGpt);
+        var (coordinator, readTransport, _, _, _, lifecycle, _, webSource) = CreateCoordinator(ChatGpt);
 
         coordinator.Start();
         try
