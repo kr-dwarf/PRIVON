@@ -1216,7 +1216,7 @@ CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub diges
 
 0.6.1의 착수 기준선과 범위는 [`plans/privon-0.6.1-wp-b.md`](plans/privon-0.6.1-wp-b.md)에 둔다.
 
-## 0.6.1 개발 기록 (WP B — 격리 QA 061co1 검증 범위 한정 PASS, 병합·공개 전)
+## 0.6.1 개발 기록 (WP B — 격리 QA 061co1 검증 범위 한정 PASS, 병합됨·공개 전)
 
 ### B1 — CI와 간헐 실패
 - `SingleInstanceGuardTests.TryAcquire_AfterAbandonment…`: **시험 경합.** `Thread.Join`은 OS 스레드가 끝나기 전에 돌아올 수 있고, 그동안 0초 대기는 잠금이 아직 잡혀 있다고 본다. 합성 재현에서 2,589회 중 4회. 시험이 상한을 두고 다시 시도하게 했다. 제품 불변.
@@ -1334,6 +1334,11 @@ CI 결과 `trx-*` 139개(80.3MB)를 로컬 evidence에 보존하고(GitHub diges
 - [ ] 릴리스 노트가 첨부 지원 범위, 시험한 Claude Code 버전 네 개, 폭 0 문자 사례를 그대로 적는다.
 
 공개된 [0.5.1](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.5.1-beta)·[0.6.0](https://github.com/kr-dwarf/PRIVON/releases/tag/v0.6.0-beta) 릴리스 노트는 Controller 승인으로 2026-12-31에 본문을 정정 게시했다(태그·자산·해시 불변, 로그인 없는 조회로 확인). 검증 범위를 넘던 주장(첨부, Claude Code 버전, 수명, 복원 시간)과 공개 뒤 발견 사항, 폭 0 문자 사례를 넣었다.
+
+### 0.6.1-beta 공개 준비 (2027-01-01)
+- 병합: Controller 승인으로 PR #50(head `0e47173`) → main `d6fd9cb080d0e6f2ed5e9c793ab7426b165f4bad`(트리 = 승인 head). main의 CI·관리 시험(T1 App 3,084 + 격리 23, Storage 147, Japan 480, U.S. 1,149)·CodeQL 성공.
+- `d6fd9cb`에서 만든 확인용 패키지는 QA 후보와 12파일 중 `PRIVON.exe`만 달랐고, 그 안에서도 PRIVON 어셈블리만 달랐다. 연결 화면의 새 문장(영어·한국어)이 들어 있고 "pasted attachments"는 없었다.
+- 패키지 대상 버전 표기는 `0.6.1-beta`. README 두 언어를 이 버전에 맞췄다. 배포 파일은 이 문서를 병합한 `main` commit에서 다시 만든다. 공개 승인 전이며, 위 `NOT_RUN`·OPEN·HOLD는 그대로다.
 
 ### 의존성 갱신 제안
 - [#14](https://github.com/kr-dwarf/PRIVON/pull/14) `ProtectedData` 9.0.0→11.0.1: **보류.** 실행 파일에 들어가는 런타임 구성요소 변경이라 T1과 실기기 확인이 필요하다.

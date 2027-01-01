@@ -16,14 +16,14 @@
 - **Runs on:** Windows 11 x64. Portable ZIP: no installer, no automatic updater, no account. Everything is processed on your PC.
 - **Scope:** clipboard-first. You paste and send yourself; PRIVON does not block sending and does not guarantee what ends up in an AI app's input box.
 - **Not supported / known limits:** see [What PRIVON Does Not Guarantee](#what-privon-does-not-guarantee) and [Verification Status](#verification-status). Examples: secret/token detection needs a recognized key name; Claude Desktop must be the Anthropic-signed desktop application (in v0.4.7-beta and earlier only the non-packaged build, so an MSIX installation is not protected there); an original may remain on the clipboard if the protecting write fails.
-- **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule. v0.4.9-beta adds no pack; values written with [no-break spaces or zero-width characters](#no-break-spaces-and-zero-width-characters-v049-beta) are no longer left unread. v0.5.0-beta adds [restore and undo](#restore-undo-and-pause-v050-beta). v0.6.0-beta adds no pack and changes no detection rule; it adds control over [how long original values stay](#how-long-original-values-stay-v060-beta).
-- **Status:** beta. This document describes the v0.6.0-beta line, published as a **pre-release** on December 30, 2026 (KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
+- **Country packs:** U.S., Japan, United Kingdom, Brazil, India, Canada and Australia detection are optional and off until you turn them on. The Brazil pack is new in v0.4.3-beta; v0.4.2-beta and earlier have none. The India pack is new in v0.4.4-beta; v0.4.3-beta and earlier have none. The Canada pack is new in v0.4.5-beta; v0.4.4-beta and earlier have none. The Australia pack is new in v0.4.6-beta; v0.4.5-beta and earlier have none. v0.4.7-beta adds no pack; it changes [rules the packs share](#changes-shared-by-the-country-packs-v047-beta). v0.4.8-beta adds no pack and changes no detection rule. v0.4.9-beta adds no pack; values written with [no-break spaces or zero-width characters](#no-break-spaces-and-zero-width-characters-v049-beta) are no longer left unread. v0.5.0-beta adds [restore and undo](#restore-undo-and-pause-v050-beta). v0.6.0-beta adds no pack and changes no detection rule; it adds control over [how long original values stay](#how-long-original-values-stay-v060-beta). v0.6.1-beta adds no pack; it adds Korean names and addresses that stand behind a label to the [default categories](#supported-personal-information-categories).
+- **Status:** beta. This document describes the v0.6.1-beta line, a **pre-release**. Until v0.6.1-beta appears on the [Releases page](https://github.com/kr-dwarf/PRIVON/releases), the latest published version is v0.6.0-beta (December 30, 2026 KST). See [Release provenance](#release-provenance) and [Verification Status](#verification-status) for what is and is not verified; the badges above show the live state of CI and of the latest published release.
 
 > PRIVON is a public beta, distributed for real-world validation. It does not claim
-> 1.0-level stability. This document describes the v0.6.0-beta release line, published as a
+> 1.0-level stability. This document describes the v0.6.1-beta release line, a
 > pre-release whose release verification is incomplete (see
 > [Verification Status](#verification-status)). The earlier
-> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta and v0.5.1-beta have already been published on GitHub (see
+> v0.3.2-beta, v0.4.0-beta, v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta, v0.5.1-beta and v0.6.0-beta have already been published on GitHub (see
 > [Release provenance](#release-provenance)). The
 > [GitHub Releases](https://github.com/kr-dwarf/PRIVON/releases) page lists the releases that are
 > actually published, and [Release provenance](#release-provenance) records the verified
@@ -99,9 +99,9 @@ not the original phone number.
 
 ## Supported Scope
 
-- Windows 11 (64-bit, win-x64) — the QA target for v0.6.0-beta (its release verification
+- Windows 11 (64-bit, win-x64) — the QA target for v0.6.1-beta (its release verification
   is incomplete; see Verification Status). Earlier beta releases documented Windows 10 / 11; no new
-  Windows 10 verification is claimed for v0.6.0-beta.
+  Windows 10 verification is claimed for v0.6.1-beta.
 - Desktop targets: the currently authorized **ChatGPT Windows Desktop Microsoft Store
   package identity** and the **Claude Desktop** application in either official installation
   form, non-packaged (non-MSIX / non-Store) or MSIX package. In both, the running executable must
@@ -119,6 +119,7 @@ not the original phone number.
   in both forms with phone-number and e-mail values, and in the MSIX form with one U.S. Social Security number
   with the U.S. pack on. The v0.5.0-beta candidate was observed in the MSIX form of Claude Desktop only (synthetic
   values, including restore and undo); the ChatGPT desktop app and non-packaged Claude Desktop were not observed for it.
+  The v0.6.1-beta candidate was observed with the ChatGPT desktop app only (synthetic values); Claude Desktop was not tried with it.
   With a newly started PRIVON the first protection in front of the MSIX app took about 1 s in QA
   (once 2.2 s, and once more than 3 s on the first copy after a start); text pasted before it finishes is the original.
 - Chrome Web targets: only `https://chatgpt.com`, `https://claude.ai`,
@@ -127,7 +128,9 @@ not the original phone number.
   malformed, or other origins are not supported. **Verification state:** the extension and its
   authorization logic are covered by automated tests; the path has **not been verified on a real
   browser for v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta, v0.5.1-beta or v0.6.0-beta**, with UK, Brazil, India, Canada or Australia values or any other — treat it as implemented,
-  not verified.
+  not verified. For v0.6.1-beta, isolated QA tried one synthetic Korean phone number on each of the five addresses in real Chrome, signed
+  out (claude.ai and chat.deepseek.com at their sign-in pages), with an unpublished QA copy of extension 0.5.1. No published extension was
+  tried, so with the store extension the path is not verified.
 - **How to read the verification states above:** they say what has been verified and what this project claims. They are
   not an on/off switch. The product does not disable the Chrome web path, or Claude Desktop with values that were not observed: when the
   foreground identity or the authenticated Chrome tab meets the conditions listed here, PRIVON processes the copy even
@@ -161,6 +164,8 @@ PRIVON currently attempts to detect and protect the following categories:
 - IP addresses
 - MAC addresses
 - GPS/location coordinates
+- Korean names and addresses that stand behind a label such as `이름:` or `주소:` (from v0.6.1-beta; what is and is not read is
+  described below)
 
 The U.S., Japan and United Kingdom categories are separate and optional; see
 [U.S.](#us-personal-information-detection-optional-off-by-default),
@@ -175,7 +180,7 @@ v0.4.5-beta adds a sixth,
 v0.4.6-beta adds a seventh,
 [Australia](#australia-personal-information-detection-optional-off-by-default).
 
-> **Changes in the 0.6.1 development version (not released).** The published v0.6.0-beta does not have them.
+> **Changes in v0.6.1-beta.** v0.6.0-beta and earlier do not have them.
 >
 > - **Korean names and addresses behind a label.** Only what stands after a label such as `이름: …`, `성함: …`, `예약자: …` or `주소: …` is
 >   read. A name behind `:`, `=` or a bracketed label, and an address that names a province, city or district, are protected at once. A weaker
@@ -188,7 +193,7 @@ v0.4.6-beta adds a seventh,
 >   word can be read as a name. In a list after one label, only further full names of three or more characters are read (a new line needs a
 >   list mark). After an address, building, floor, unit, `101-1203` and bracketed parts are read; other text (a gate, a landmark, a note)
 >   stays as it is, so check the result before you send it.
-> - An e-mail address with a phone number written right after it (`a@example.com010-…`) is read as both. Until now the address stayed in clear.
+> - An e-mail address with a phone number written right after it (`a@example.com010-…`) is read as both. Up to v0.6.0-beta the address stayed in clear.
 > - A value holding a soft hyphen (U+00AD) or a word joiner (U+2060) is read.
 > - The Settings window has four tabs (**Protection / Lifetime / Connections / Language & other**); the tray menu starts with **What remains,
 >   and how long…** and folds the country status lines under **Country detection**, marked **(check)** when one of them needs looking at.
@@ -256,9 +261,8 @@ live:
 - If PRIVON's encrypted local storage is currently unavailable, Settings honestly shows
   this degraded state rather than silently pretending your changes were saved
 
-Not yet live: in v0.6.0-beta, outside the optional country packs, Name, Address, and Company have no working
-detector (the 0.6.1 development version adds only labelled Korean names and addresses, with no switch of their own),
-so they have no Settings control of their own. Settings has
+Not yet live: outside the optional country packs, Company has no working detector, and Name and Address are read
+only as Korean values behind a label (from v0.6.1-beta), so none of the three has a Settings control of its own. Settings has
 no Undo/Restore for a change you already made; a reset restores defaults, it does not step
 back through history.
 
@@ -316,7 +320,7 @@ not refused); do not let another program write into that folder while PRIVON is 
 open for lack of rights is not blocked.
 
 **Web copies in the published releases: protection can fail** (v0.5.1-beta and v0.6.0-beta with the store extension 0.3.2; found in isolated QA with
-real Chrome after the release). Right after Chrome or PRIVON starts, a value copied elsewhere and brought to a supported site can be
+real Chrome after the release; v0.6.1-beta was not retried with it, so expect the same). Right after Chrome or PRIVON starts, a value copied elsewhere and brought to a supported site can be
 left as it is: the original stays on the clipboard, and PRIVON does not show it as protected. With 0.3.2 this can affect several copies
 in a row, and switching tabs does not always help. After PRIVON is restarted, 0.3.2 does not retry by itself: it can
 stay disconnected for minutes, until Chrome restarts the extension's worker; restarting Chrome, or turning the extension off and on in
@@ -342,7 +346,7 @@ written with them in the clear (names, identifiers and account numbers in the co
 patterns). From v0.4.9-beta they are read like ordinary spaces. v0.4.8-beta and earlier could also miss a value with
 a zero-width character inside it in the U.S., U.K., Brazil, India, Canada and Australia packs; from v0.4.9-beta those
 packs read through it, as the other detectors do. Up to v0.6.0-beta, other invisible characters (a soft hyphen, a word
-joiner) are not removed by any detector; the 0.6.1 development version (not released) reads through those two as well.
+joiner) are not removed by any detector; from v0.6.1-beta those two are read through as well.
 **One case is still missed, in every version so far:** a zero-width character between a digit and the value right after
 it (`1`, zero-width space, `900101-…`) can make the value be read as part of a longer number and left as it is.
 
@@ -671,7 +675,7 @@ PRIVON does not claim or guarantee any of the following:
   succeeded and can be read back correctly — but that is a narrower guarantee than
   confirming what ultimately ends up in the ChatGPT composer after a manual paste. PRIVON
   does not read a composer; an unused internal comparison that earlier versions carried was
-  removed in the 0.6.1 development line.
+  removed in v0.6.1-beta.
 - That automatic Level 3 protection always completes. If the automatic write fails, no
   protected text is claimed: the tray status shows "PRIVON — Protection not fully
   confirmed" or "PRIVON — Protection unconfirmed, original may remain", and the original
@@ -683,7 +687,7 @@ PRIVON does not claim or guarantee any of the following:
   cloud or sync features, phone-link or remote-clipboard tools, and third-party clipboard
   managers); PRIVON does not remove it from those places. This residual exposure (known
   internally as O-3) remains open.
-- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta, v0.5.1-beta and v0.6.0-beta the status named
+- A "verified" state that includes the composer. In v0.4.1-beta, v0.4.2-beta, v0.4.3-beta, v0.4.4-beta, v0.4.5-beta, v0.4.6-beta, v0.4.7-beta, v0.4.8-beta, v0.4.9-beta, v0.5.0-beta, v0.5.1-beta, v0.6.0-beta and v0.6.1-beta the status named
   "verified" covers the clipboard rewrite and its read-back only. PRIVON does not report
   that the text in a composer was read back or matched, and a composer-level check is not
   part of the released status.
@@ -805,7 +809,7 @@ problem, please let us know via a GitHub Issue or the Discussions tab.
 
 ### Requirements
 
-- Windows 11 x64 (the intended QA target for v0.6.0-beta; earlier releases documented
+- Windows 11 x64 (the intended QA target for v0.6.1-beta; earlier releases documented
   Windows 10/11)
 - .NET 10 SDK
 
@@ -845,7 +849,7 @@ local user data files), and only then produces a ZIP + SHA-256 checksum. `-Versi
 required — there is no default:
 
 ```powershell
-.\tools\publish-release.ps1 -Version "0.6.0-beta"
+.\tools\publish-release.ps1 -Version "0.6.1-beta"
 ```
 
 (The command above shows the invocation shape; published packages are made this
@@ -885,6 +889,10 @@ signing, and this release line has no automatic updater.)
 
 This verification reflects results within the tested scope and conditions — it does not
 mean "works perfectly in every environment."
+
+> **v0.6.1-beta verification status: partial — a pre-release, the release gate is not complete.** The product source differs from the QA candidate `061co1` (`69225c9`) only in the Claude Code connect screen's sentence about attachments; tests and documents also changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions, and the tests that use the real clipboard also ran on disposable runners.
+> Isolated QA of the candidate on one computer, with synthetic values and the ChatGPT desktop app as the target: labelled Korean names and addresses, an e-mail address with a phone number after it, the Brazil, India and Canada packs on and off, an upgrade from v0.6.0-beta with the United Kingdom and Australia packs on, the Settings and tray screens, restoring one answer, and the five web addresses with an unpublished copy of the extension.
+> **Not verified:** the published ZIP itself on a real device, the new connect screen on a device, Claude Desktop, a Claude Code session with a real account, the published extension and signed-in sites, the paste check on the AI sites, how long values stay on a device with this code, protection speed compared with v0.6.0-beta, exit during processing and Windows 10. On the QA computer the working set was about 150 MB (v0.6.0-beta about 146 MB); the cause is not established (see [release-gate.md](docs/release-gate.md)).
 
 > **v0.6.0-beta verification status: partial — published as a pre-release, the release gate is not complete.** The released commit is `3b663c31c770c3237ee91afdb5f51973a7e521a7` (pull request #47); its `src`, `extension` and `third-party` trees and `LICENSE` are identical to the QA candidate `060co4` (`181b99d`); only documents changed after it. The build, the safe tests, CodeQL and the managed suites passed in GitHub Actions, and the tests that use the real clipboard also ran on disposable runners.
 > Isolated QA on one computer, with synthetic values and Claude Desktop (MSIX) as the target app: the direct clean-up and its question, the reminder, undo, taking a restored copy back, dropping the session at lock, user switch and sleep, "Forget session values now", the clean-up of old copy records and diagnostic logs, and protecting a whole copy with more than 5,000 values. After sleep the take-back was not immediate (still there at the moment of waking, gone at the check 8 seconds later).
