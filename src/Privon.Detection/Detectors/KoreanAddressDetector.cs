@@ -74,6 +74,7 @@ public sealed class KoreanAddressDetector : IDetector
         @"|(?:[ \t]{0,2}\r?\n[ \t]{0,6}|\.[ ]{0,2})" + DongHo +                          // the building on the next line
         @"|" + Gap + @"\((?=[^()\r\n]{0,30}[가-힣])[가-힣A-Za-z0-9 ,.·\-]{1,30}\)){0,8}";
 
+    // Compiled on purpose, unlike the expressions around it (0.6.2): interpreted, repeated short address labels take it past five seconds.
     private static readonly Regex Value = new(
         @"\G(?<address>" +
         @"(?:(?:\(?우\)|우편번호[ ]?[:：]?)[ ]{0,2})?(?:[\(\[]?\d{5}[\)\]]?[ ]{0,2},?[ ]{0,2}(?:\r?\n[ \t]{0,6})?)?(?:대한민국[ ]{1,2})?" +
@@ -83,7 +84,8 @@ public sealed class KoreanAddressDetector : IDetector
         @"(?:(?<road>[가-힣A-Za-z0-9·.]{1,15}(?:로|길)(?:[ ]?\d{1,2}가(?![가-힣]))?)" + Gap + @"(?<number>" + Number + @")(?:[가번]?길" + Gap + Number + @")?" + NotContinued +
         @"|(?<lot>[가-힣0-9]{1,8}(?:동|리|가)" + Gap + @"(?:산[ ]?)?" + Number + @"(?:번지)?)" + NotContinued +
         @"|(?<complex>(?:[가-힣0-9]{1,8}(?:동|읍|면|리)(?![가-힣])" + Gap + @")?(?:[가-힣A-Za-z0-9·]{1,15}[ ]{1,2}){1,2}(?:" + DongHo + @"|" + DashedUnit + @")))" +
-        @"(?<core>)" + Detail + @")");
+        @"(?<core>)" + Detail + @")",
+        RegexOptions.Compiled);
 
     // Behind a road with no region word, a unit makes the number a count ("버스로 3정거장").
     private static readonly Regex Quantity = new(
