@@ -31,8 +31,7 @@ public sealed class KoreanNameDetector : IDetector
     private static readonly Regex Label = new(
         @"(?<strong>성[ ]{0,6}명|성[ ]{0,6}함|피의자|피해자|고객[ ]?명|환자[ ]?명|학생[ ]?명|직원[ ]?명|회원[ ]?명|사용자[ ]?명|예금주(?:[ ]?명)?|수취인(?:[ ]?명)?|수령인|수령자|참석자|" +
         @"받는[ ]?(?:분|사람)|보내는[ ]?(?:분|사람)|수신인|발신인|신청인|신청자(?:[ ]?명)?|예약자(?:[ ]?명)?|담당자(?:[ ]?명)?|대표자(?:[ ]?명)?|계약자(?:[ ]?명)?|" +
-        @"피보험자|보호자(?:[ ]?명)?|주문자(?:[ ]?명)?|작성자(?:[ ]?명)?)|(?<generic>이름)",
-        RegexOptions.Compiled);
+        @"피보험자|보호자(?:[ ]?명)?|주문자(?:[ ]?명)?|작성자(?:[ ]?명)?)|(?<generic>이름)");
 
     // What may stand between a label and its separator: the closing quote of a data key, Markdown emphasis, a short remark in parentheses.
     private const string AfterLabel = @"\G(?:[""'”’]|\*{1,2}|_{1,2})?(?:[ ]?\([^()\r\n]{1,20}\))?";
@@ -44,14 +43,14 @@ public sealed class KoreanNameDetector : IDetector
     private const string Bullet = @"(?:[-*•]|\d{1,2}[).])[ \t]{1,2}";
 
     private static readonly Regex Handed = new(
-        AfterLabel + @"[ \t]{0,6}(?:[:：=](?:\*{1,2})?|[\]】〉])[ \t]{0,6}(?:\r?\n[ \t]{0,6})?(?:\|[ \t]{0,6})?(?:" + Bullet + ")?" + BeforeValue, RegexOptions.Compiled);
+        AfterLabel + @"[ \t]{0,6}(?:[:：=](?:\*{1,2})?|[\]】〉])[ \t]{0,6}(?:\r?\n[ \t]{0,6})?(?:\|[ \t]{0,6})?(?:" + Bullet + ")?" + BeforeValue);
 
     private static readonly Regex Set = new(
-        AfterLabel + @"[ \t]{0,6}(?:->|=>|[|\t\)>\-–—→]|\r?\n)[ \t]{0,6}(?:\|[ \t]{0,6})?" + BeforeValue, RegexOptions.Compiled);
+        AfterLabel + @"[ \t]{0,6}(?:->|=>|[|\t\)>\-–—→]|\r?\n)[ \t]{0,6}(?:\|[ \t]{0,6})?" + BeforeValue);
 
-    private static readonly Regex Particle = new(@"\G(?:은|는|이|가)[ \t]{1,3}" + BeforeValue, RegexOptions.Compiled);
+    private static readonly Regex Particle = new(@"\G(?:은|는|이|가)[ \t]{1,3}" + BeforeValue);
 
-    private static readonly Regex Blank = new(AfterLabel + @"[ \t]{1,3}" + BeforeValue, RegexOptions.Compiled);
+    private static readonly Regex Blank = new(AfterLabel + @"[ \t]{1,3}" + BeforeValue);
 
     private const string FamilyNames = "김이박최정강조윤장임한오서신권황안송전홍유류고문양손배백허남심노하곽성차주우구민나진지엄채원천방공현함변염여추도소석선설마길연위표";
 
@@ -59,8 +58,7 @@ public sealed class KoreanNameDetector : IDetector
 
     // The value as written: spaced the way forms space a name, or one unbroken word that may carry an honorific or a particle.
     private static readonly Regex Value = new(
-        @"\G(?:(?<spaced>(?<compound>남궁|황보|제갈|선우|사공|서문|독고|동방)[ ][가-힣]{1,2}|[" + FamilyNames + @"][ ][가-힣][ ][가-힣]|[" + FamilyNames + @"][ ](?<given>[가-힣]{2,6}))|(?<run>[가-힣]{2,12}))(?![가-힣])",
-        RegexOptions.Compiled);
+        @"\G(?:(?<spaced>(?<compound>남궁|황보|제갈|선우|사공|서문|독고|동방)[ ][가-힣]{1,2}|[" + FamilyNames + @"][ ][가-힣][ ][가-힣]|[" + FamilyNames + @"][ ](?<given>[가-힣]{2,6}))|(?<run>[가-힣]{2,12}))(?![가-힣])");
 
     private const string Title = @"(?:[ \t]?(?:님|씨|선생님|과장님?|부장님?|차장님?|대리님?|팀장님?|실장님?|주임님?|교수님?|대표님?))?";
 
@@ -68,19 +66,18 @@ public sealed class KoreanNameDetector : IDetector
     // another separator, a remark, a number or the end of the line.
     private static readonly Regex Next = new(
         @"\G" + Title + @"(?:[ ]?\([^()\r\n]{1,10}\))?(?:[ \t]{0,2}[,、·/][ \t]{0,2}|[ \t]{0,2}\r?\n[ \t]{0,4}" + Bullet + @")(?<run>[가-힣]{2,8})(?=" + Title +
-        @"[ \t]{0,3}(?:$|[\r\n,、·/.()]|[0-9+]))", RegexOptions.Compiled);
+        @"[ \t]{0,3}(?:$|[\r\n,、·/.()]|[0-9+]))");
 
     // Behind a bare blank the name must be all that is there on that side: the end of the line, punctuation, a number.
     private static readonly Regex NothingElse = new(
-        @"\G[ \t]{0,3}(?:(?:님|씨|선생님|과장님?|부장님?|차장님?|대리님?|팀장님?|실장님?|주임님?|교수님?|대표님?)[ \t]{0,3})?(?=$|[\r\n.,;:/|()\[\]0-9+·\-""'”’*」]|(?:전화번호|전화|연락처|휴대전화|휴대폰|핸드폰|이메일)(?![가-힣]))",
-        RegexOptions.Compiled);
+        @"\G[ \t]{0,3}(?:(?:님|씨|선생님|과장님?|부장님?|차장님?|대리님?|팀장님?|실장님?|주임님?|교수님?|대표님?)[ \t]{0,3})?(?=$|[\r\n.,;:/|()\[\]0-9+·\-""'”’*」]|(?:전화번호|전화|연락처|휴대전화|휴대폰|핸드폰|이메일)(?![가-힣]))");
 
     // The subject particle starts a sentence ("이름은 …"): it names somebody only when the sentence ends with the name ("…입니다", "…라고 합니다").
     private static readonly Regex SentenceEnds = new(
-        @"\G[ \t]{0,3}(?:(?:합니다|해요|해)(?![가-힣])|(?=$|[\r\n.,;:!?~/|()\[\]0-9+·\-""'”’*」]))", RegexOptions.Compiled);
+        @"\G[ \t]{0,3}(?:(?:합니다|해요|해)(?![가-힣])|(?=$|[\r\n.,;:!?~/|()\[\]0-9+·\-""'”’*」]))");
 
     // ... and a number that begins like a phone number turns a person label and a blank into a contact line.
-    private static readonly Regex PhoneFollows = new(@"\G[ \t]{0,3}[(/,|\-]?[ \t]{0,2}(?:\+82|0\d)", RegexOptions.Compiled);
+    private static readonly Regex PhoneFollows = new(@"\G[ \t]{0,3}[(/,|\-]?[ \t]{0,2}(?:\+82|0\d)");
 
     private static readonly HashSet<string> LabelsOfAContactLine = new(StringComparer.Ordinal)
     {

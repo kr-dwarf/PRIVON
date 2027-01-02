@@ -27,13 +27,12 @@ public sealed class KoreanAddressDetector : IDetector
 
     public DetectorReadinessState Readiness => DetectorReadinessState.Ready;
 
-    private static readonly Regex Label = new(@"주[ ]?소지|주[ ]?소|거주지|배송지|받는[ ]?곳|소재지|자택", RegexOptions.Compiled);
+    private static readonly Regex Label = new(@"주[ ]?소지|주[ ]?소|거주지|배송지|받는[ ]?곳|소재지|자택");
 
     // After the label: the closing quote or emphasis of a key, a short remark, a particle; a separator, a table cell, a line break or a blank; an opening quote.
     private static readonly Regex Boundary = new(
         @"\G(?:[""'”’]|\*{1,2}|_{1,2})?(?:[ ]?\([^()\r\n]{1,10}\))?(?:은|는|가)?[ \t]{0,6}(?:[:：=](?:\*{1,2})?|[|\t\]\)】〉>\-–—]|\r?\n)?" +
-        @"[ \t]{0,6}(?:\r?\n[ \t]{0,6})?(?:\|[ \t]{0,6})?(?:\*{1,2}[ \t]{0,3})?[""'“‘「]?",
-        RegexOptions.Compiled);
+        @"[ \t]{0,6}(?:\r?\n[ \t]{0,6})?(?:\|[ \t]{0,6})?(?:\*{1,2}[ \t]{0,3})?[""'“‘「]?");
 
     private const string Gap = @"[ \t]{0,2}";
     private const string RegionGap = @"[ \t]{0,2},?[ \t]{0,2}";
@@ -44,7 +43,7 @@ public sealed class KoreanAddressDetector : IDetector
         @"전라[남북]도|전북(?:특별자치도)?|전남|경상[남북]도|경[남북]|제주(?:특별자치도|도)?)(?![가-힣])";
 
     // A road name that carries the city or district inside it ("서울특별시강남구테헤란로"), written without blanks.
-    private static readonly Regex UnspacedRegion = new(@"^[가-힣]{1,10}(?:특별시|광역시|시|군|구)[가-힣0-9]{1,12}(?:로|길)", RegexOptions.Compiled);
+    private static readonly Regex UnspacedRegion = new(@"^[가-힣]{1,10}(?:특별시|광역시|시|군|구)[가-힣0-9]{1,12}(?:로|길)");
 
     // What goes on after a house number is another value: more digits, a dotted, dashed, colon or slash part, an e-mail address, the groups of a card or account
     // (a phone number after a blank begins with 0 and leaves the house number as it is).
@@ -84,17 +83,15 @@ public sealed class KoreanAddressDetector : IDetector
         @"(?:(?<road>[가-힣A-Za-z0-9·.]{1,15}(?:로|길)(?:[ ]?\d{1,2}가(?![가-힣]))?)" + Gap + @"(?<number>" + Number + @")(?:[가번]?길" + Gap + Number + @")?" + NotContinued +
         @"|(?<lot>[가-힣0-9]{1,8}(?:동|리|가)" + Gap + @"(?:산[ ]?)?" + Number + @"(?:번지)?)" + NotContinued +
         @"|(?<complex>(?:[가-힣0-9]{1,8}(?:동|읍|면|리)(?![가-힣])" + Gap + @")?(?:[가-힣A-Za-z0-9·]{1,15}[ ]{1,2}){1,2}(?:" + DongHo + @"|" + DashedUnit + @")))" +
-        @"(?<core>)" + Detail + @")",
-        RegexOptions.Compiled);
+        @"(?<core>)" + Detail + @")");
 
     // Behind a road with no region word, a unit makes the number a count ("버스로 3정거장").
     private static readonly Regex Quantity = new(
-        @"\G[ ]?(?:일|개월|년|월|시간|시|분|초|개|건|원|명|회|차|배|%|만|억|번(?![길지])|부|줄|칸|통|위|정거장|가지|단계|쪽|페이지|곳|박스)", RegexOptions.Compiled);
+        @"\G[ ]?(?:일|개월|년|월|시간|시|분|초|개|건|원|명|회|차|배|%|만|억|번(?![길지])|부|줄|칸|통|위|정거장|가지|단계|쪽|페이지|곳|박스)");
 
     // With a region word only a count written onto its number is one ("3000원", "30분"): a building or a place named after the address stands behind a blank.
     private static readonly Regex AttachedQuantity = new(
-        @"\G(?:일|개월|년|월|시간|시|분|초|개|건|원|만원|억원|명|회|%|박스|줄|칸|통|정거장|가지|단계|쪽|페이지|곳)(?:[을를은는이가에씩만]|으로|로|간)?(?![가-힣])",
-        RegexOptions.Compiled);
+        @"\G(?:일|개월|년|월|시간|시|분|초|개|건|원|만원|억원|명|회|%|박스|줄|칸|통|정거장|가지|단계|쪽|페이지|곳)(?:[을를은는이가에씩만]|으로|로|간)?(?![가-힣])");
 
     // "주소" behind one of these is the address of something else.
     private static readonly HashSet<string> OtherAddresses = new(StringComparer.OrdinalIgnoreCase)
